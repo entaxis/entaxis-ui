@@ -118,24 +118,26 @@ struct Component {
 }
 
 // The forms of a body (§5: Body = Element | Call | TextRuns | Choose | Repeat
-// | SlotRef, and Query, a live data source). spec 0.1 has no union of record
+// | SlotRef, and Query, a live data source, and Program, the scope of a run
+// in the page, records/run-host-design.md §2). spec 0.1 has no union of record
 // types (`unsupported-union`), and an instance of a refining type does not
 // fit a field of the refined type, so a Body is tagged by its form and holds
 // the record of that form.
 #[seq(62)]
-enum BodyForm { Element, Call, TextRuns, Choose, Repeat, SlotRef, Query }
+enum BodyForm { Element, Call, TextRuns, Choose, Repeat, SlotRef, Query, Program }
 
 // Open: the record the form names is present and no other. Needs
 // `present` and `absent` evaluated at check time.
 #[seq(63)]
 #[rules([
-!(self.form == BodyForm.Element) || spec01::present(self.element) && spec01::absent(self.call) && spec01::absent(self.runs) && spec01::absent(self.choose) && spec01::absent(self.repeat) && spec01::absent(self.slot) && spec01::absent(self.query),
-!(self.form == BodyForm.Call) || spec01::present(self.call) && spec01::absent(self.element) && spec01::absent(self.runs) && spec01::absent(self.choose) && spec01::absent(self.repeat) && spec01::absent(self.slot) && spec01::absent(self.query),
-!(self.form == BodyForm.TextRuns) || spec01::present(self.runs) && spec01::absent(self.element) && spec01::absent(self.call) && spec01::absent(self.choose) && spec01::absent(self.repeat) && spec01::absent(self.slot) && spec01::absent(self.query),
-!(self.form == BodyForm.Choose) || spec01::present(self.choose) && spec01::absent(self.element) && spec01::absent(self.call) && spec01::absent(self.runs) && spec01::absent(self.repeat) && spec01::absent(self.slot) && spec01::absent(self.query),
-!(self.form == BodyForm.Repeat) || spec01::present(self.repeat) && spec01::absent(self.element) && spec01::absent(self.call) && spec01::absent(self.runs) && spec01::absent(self.choose) && spec01::absent(self.slot) && spec01::absent(self.query),
-!(self.form == BodyForm.SlotRef) || spec01::present(self.slot) && spec01::absent(self.element) && spec01::absent(self.call) && spec01::absent(self.runs) && spec01::absent(self.choose) && spec01::absent(self.repeat) && spec01::absent(self.query),
-!(self.form == BodyForm.Query) || spec01::present(self.query) && spec01::absent(self.element) && spec01::absent(self.call) && spec01::absent(self.runs) && spec01::absent(self.choose) && spec01::absent(self.repeat) && spec01::absent(self.slot)
+!(self.form == BodyForm.Element) || spec01::present(self.element) && spec01::absent(self.call) && spec01::absent(self.runs) && spec01::absent(self.choose) && spec01::absent(self.repeat) && spec01::absent(self.slot) && spec01::absent(self.query) && spec01::absent(self.program),
+!(self.form == BodyForm.Call) || spec01::present(self.call) && spec01::absent(self.element) && spec01::absent(self.runs) && spec01::absent(self.choose) && spec01::absent(self.repeat) && spec01::absent(self.slot) && spec01::absent(self.query) && spec01::absent(self.program),
+!(self.form == BodyForm.TextRuns) || spec01::present(self.runs) && spec01::absent(self.element) && spec01::absent(self.call) && spec01::absent(self.choose) && spec01::absent(self.repeat) && spec01::absent(self.slot) && spec01::absent(self.query) && spec01::absent(self.program),
+!(self.form == BodyForm.Choose) || spec01::present(self.choose) && spec01::absent(self.element) && spec01::absent(self.call) && spec01::absent(self.runs) && spec01::absent(self.repeat) && spec01::absent(self.slot) && spec01::absent(self.query) && spec01::absent(self.program),
+!(self.form == BodyForm.Repeat) || spec01::present(self.repeat) && spec01::absent(self.element) && spec01::absent(self.call) && spec01::absent(self.runs) && spec01::absent(self.choose) && spec01::absent(self.slot) && spec01::absent(self.query) && spec01::absent(self.program),
+!(self.form == BodyForm.SlotRef) || spec01::present(self.slot) && spec01::absent(self.element) && spec01::absent(self.call) && spec01::absent(self.runs) && spec01::absent(self.choose) && spec01::absent(self.repeat) && spec01::absent(self.query) && spec01::absent(self.program),
+!(self.form == BodyForm.Query) || spec01::present(self.query) && spec01::absent(self.element) && spec01::absent(self.call) && spec01::absent(self.runs) && spec01::absent(self.choose) && spec01::absent(self.repeat) && spec01::absent(self.slot) && spec01::absent(self.program),
+!(self.form == BodyForm.Program) || spec01::present(self.program) && spec01::absent(self.element) && spec01::absent(self.call) && spec01::absent(self.runs) && spec01::absent(self.choose) && spec01::absent(self.repeat) && spec01::absent(self.slot) && spec01::absent(self.query)
 ])]
 struct Body {
     form: BodyForm;
@@ -146,6 +148,7 @@ struct Body {
     repeat: Repeat?;
     slot: SlotRef?;
     query: Query?;
+    program: ProgramScope?;
 }
 
 // The primitives an element can be (§6 Primitives, the JSX elements and the

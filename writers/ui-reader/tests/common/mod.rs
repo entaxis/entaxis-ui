@@ -149,6 +149,11 @@ pub fn with_of(dir: &str) -> &'static [&'static str] {
             "writers/fixtures/kit",
             "writers/fixtures/jsx/stamp/model.spec",
         ],
+        "writers/fixtures/jsx/run" => &[
+            "writers/fixtures/model-01",
+            "writers/fixtures/kit",
+            "writers/fixtures/jsx/run/transport.spec",
+        ],
         "writers/fixtures/jsx/links" => &[
             "writers/fixtures/model-01",
             "writers/fixtures/kit",
@@ -156,6 +161,14 @@ pub fn with_of(dir: &str) -> &'static [&'static str] {
         ],
         _ => &["writers/fixtures/model-01", "writers/fixtures/kit"],
     }
+}
+
+/// The name of the source `rel` for the checker: its path, against whose
+/// directory the checker resolves a resource the source declares (spec
+/// docs/resources.md §2), such as the program of a run in the page
+/// (records/run-host-design.md §5.1).
+fn located(rel: &str) -> String {
+    root().join(rel).display().to_string()
 }
 
 /// The `.spec` files of `with`: a directory gives its own, sorted.
@@ -180,7 +193,7 @@ pub fn model_of(with: &[&str]) -> Model {
         .into_iter()
         .map(|name| SourceFile {
             text: text(&name),
-            name: root().join(&name).display().to_string(),
+            name: located(&name),
         })
         .collect();
     let checked = check_sources(&sources);
@@ -297,7 +310,7 @@ pub fn assert_check(answers: &[(&str, &ReaderAnswer)], with: &[&str]) {
         .into_iter()
         .map(|name| SourceFile {
             text: text(&name),
-            name,
+            name: located(&name),
         })
         .collect();
     sources.extend(beside.into_iter().map(|name| SourceFile {
@@ -473,8 +486,9 @@ pub fn assert_spans(request: &ReaderRequest, answer: &ReaderAnswer) {
                 | ("Call", "as")
                 | ("Repeat", "item")
                 | ("Query", "as")
+                | ("ProgramScope", "as")
                 | ("Parameter", "default") => literal(value),
-                ("Query" | "Element", "source") => value.clone(),
+                ("Query" | "Element", "source") | ("ProgramScope", "run") => value.clone(),
                 other => panic!("{node}: a value of {other:?}"),
             };
             assert_eq!(bytes, expected, "{node}");
@@ -487,7 +501,7 @@ pub fn assert_spans(request: &ReaderRequest, answer: &ReaderAnswer) {
             "Component" => assert_eq!(bytes, src, "{name}"),
             "Body" if fields["form"] == "SlotRef" => assert_eq!(bytes, "{children}", "{name}"),
             "Body" if fields["form"] != "TextRuns" => assert!(tagged, "{name}: {bytes}"),
-            "Call" | "Element" | "Choose" | "Repeat" | "Query" => {
+            "Call" | "Element" | "Choose" | "Repeat" | "Query" | "ProgramScope" => {
                 assert!(tagged, "{name}: {bytes}")
             }
             "Semantics" | "Appearance" | "Diagram" => {
@@ -573,7 +587,7 @@ pub fn assert_spans(request: &ReaderRequest, answer: &ReaderAnswer) {
         let kind = c.kind.as_deref().expect("a kind");
         let ok = match kind {
             "call" | "element:portable" | "control:if" | "control:else" | "control:each"
-            | "control:query" => bytes.starts_with('<') && bytes.ends_with('>'),
+            | "control:query" | "control:program" => bytes.starts_with('<') && bytes.ends_with('>'),
             "attribute:text" => bytes.ends_with('"') && bytes.contains("=\""),
             "attribute:expression" | "attribute:key" | "attribute:event" | "attribute:message" => {
                 bytes.ends_with('}') && bytes.contains("={")

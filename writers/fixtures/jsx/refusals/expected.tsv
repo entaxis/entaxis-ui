@@ -20,7 +20,7 @@
 21-hyphenated-name.jsx	attribute:form	unsupported	70	80	the slice reads a="text" and a={expr}, not a hyphenated name
 22-namespaced-name.jsx	attribute:form	unsupported	70	84	the slice reads a="text" and a={expr}, not a namespaced name
 23-key-outside-each.jsx	attribute:key	unsupported	70	77	not in the slice: a key belongs to the repeated child of an Each
-25-event-on-call.jsx	attribute:event	unsupported	70	91	not in the slice: a call binds onSubmit alone, on the form its component's body is; the IR binds onPress and onChange on a portable kind
+25-event-on-call.jsx	attribute:event	unsupported	70	92	not in the slice: a call binds onSubmit on the form its component's body is, or onPress on its button; the IR binds onChange on a portable kind
 25-event-positional.jsx	attribute:event	unsupported	114	115	the slice reads an action call with named arguments: action(name: expr, ...)
 25-event-row.jsx	attribute:event	unsupported	68	86	not in the slice: the slice binds events on a Column
 25-event-unknown.jsx	attribute:event	unsupported	71	92	not in the slice: the IR binds the events onPress, onSubmit and onChange
@@ -133,3 +133,6 @@ attribute-portable-ringpart-label.jsx	attribute:portable	invalid	113	126	RingPar
 attribute-portable-row-facet.jsx	attribute:portable	invalid	68	80	Row declares no attribute `facet`
 event-text-button.jsx	attribute:event	unsupported	105	123	not in the slice: a Text binds onPress with control="ActionButton"
 event-button-submit.jsx	attribute:event	unsupported	125	142	not in the slice: a Text with control="ActionButton" binds onPress alone
+control-program-without-as.jsx	control:form	invalid	71	94	a Program needs run="…" and as="…"
+control-program-message.jsx	control:form	invalid	103	137	a Program takes run, as and the messages isolationMessage, startMessage, loadMessage, refusedMessage, trapMessage; not `networkMessage`
+event-call-press-and-submit.jsx	attribute:event	unsupported	70	91	not in the slice: a second event on one element

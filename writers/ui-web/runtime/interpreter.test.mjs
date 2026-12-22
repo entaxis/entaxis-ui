@@ -1335,7 +1335,8 @@ test("the outcome of a request is not known without an answer, by its effect, or
   const unknown = [new NoAnswer(), new TypeError("Failed to fetch"), failed(502, ""), failed(503, "<p>busy</p>"), failed(504, "not JSON"),
     failed(504, '{"code":"store-unknown","error":"x","effect":"unknown"}'), failed(500, '{"code":"panic","error":"x","effect":"unknown"}')]
   const known = [failed(503, '{"code":"store-failed","error":"x","effect":"none"}'), failed(503, '{"code":"busy","error":"x"}'), failed(500, ""),
-    failed(422, '{"code":"key-reused","error":"x"}'), failed(404, "404 page not found"), new ValueError("no list"), new EntryError("cost"), new SyntaxError("no JSON")]
+    failed(422, '{"code":"key-reused","error":"x"}'), failed(404, "404 page not found"), new ValueError("no list"), new EntryError("cost"), new SyntaxError("no JSON"),
+    Object.assign(new TypeError("the run echo is not running"), {unsent: true})]
   assert.deepEqual(unknown.map(outcomeUnknown), unknown.map(() => true))
   assert.deepEqual(known.map(outcomeUnknown), known.map(() => false))
 })
@@ -1453,9 +1454,9 @@ test("the tones page's live program maps each state to its tone, its default for
 })
 
 test("a program of another schema is refused before anything is bound", () => {
-  assert.equal(SCHEMA, "ui-web/10")
-  for (let older = 4; older < 10; older += 1) {
-    assert.throws(() => mount({schema: `ui-web/${older}`, root: []}, null, {}), /no ui-web\/10/)
+  assert.equal(SCHEMA, "ui-web/11")
+  for (let older = 4; older < 11; older += 1) {
+    assert.throws(() => mount({schema: `ui-web/${older}`, root: []}, null, {}), /no ui-web\/11/)
   }
 })
 

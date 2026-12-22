@@ -2,6 +2,7 @@ version: "3"
 
 includes:
   layout: ./Layout.yml
+  run-host: ./RunHost.yml
 
 vars:
   SPEC_REV: 81573681137232595213fb6fbd8e4297cb9d2d26
@@ -57,8 +58,8 @@ tasks:
       - npx playwright install chromium-headless-shell
 
   writers:browser:
-    desc: Test the console's ui-web output in two browser contexts against the test server's API, ui-layout's wasm module beside the runtime
-    deps: [writers:browser:tools]
+    desc: Test the console's ui-web output in two browser contexts against the test server's API, ui-layout's wasm module beside the runtime, and the pages that run a program on the run host of task run-host
+    deps: [writers:browser:tools, run-host]
     dir: writers/ui-web/tests/browser
     cmds:
       - npx playwright test --workers=2
@@ -169,3 +170,4 @@ tasks:
       - task: writers:values
       - task: layout:cir:test
       - task: layout:wasm
+      - task: run-host:test

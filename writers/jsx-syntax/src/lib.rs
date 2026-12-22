@@ -218,6 +218,9 @@ pub enum Node {
     Each(Each),
     /// `<Query source as ...>` with one child (IR-2).
     Query(Query),
+    /// `<Program run as ...>` with one child: the scope of a run in the page
+    /// (records/run-host-design.md §3.1).
+    Program(Program),
     /// `{children}`, the one child of a portable kind that holds nodes (row
     /// 61).
     Insertion(Insertion),
@@ -232,6 +235,7 @@ impl Node {
             Node::If(n) => Some(&n.tag),
             Node::Each(n) => Some(&n.tag),
             Node::Query(n) => Some(&n.tag),
+            Node::Program(n) => Some(&n.tag),
             Node::Insertion(_) => None,
         }
     }
@@ -287,6 +291,7 @@ impl Node {
             }
             Node::Each(n) => vec![n.body.as_ref()],
             Node::Query(n) => vec![n.body.as_ref()],
+            Node::Program(n) => vec![n.body.as_ref()],
             Node::Insertion(_) => Vec::new(),
         }
     }
@@ -691,6 +696,26 @@ pub struct Query {
     pub messages: Vec<Attribute>,
     pub body: Box<Node>,
 }
+
+/// `<Program run="todoRun" as="run" ...>` and its one child: the scope of
+/// the page's run of a declared program (records/run-host-design.md §3.1).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Program {
+    pub tag: Tag,
+    /// The `run` attribute, a [`Value::Text`] identifier naming a
+    /// `ui::ProgramRun`.
+    pub run: Attribute,
+    /// The `as` attribute, a [`Value::Text`] identifier.
+    pub item: Attribute,
+    /// The messages of the run's `error`, `<code>Message`, each code one of
+    /// [`RUN_MESSAGES`].
+    pub messages: Vec<Attribute>,
+    pub body: Box<Node>,
+}
+
+/// The codes of the messages of a Program scope (`ui::ProgramScope`,
+/// records/run-host-design.md §2).
+pub const RUN_MESSAGES: [&str; 5] = ["isolation", "start", "load", "refused", "trap"];
 
 /// What [`parse`] makes of a file: the component when nothing is refused,
 /// and every refusal found.

@@ -83,6 +83,16 @@ console package of step 2.
    In a checkout `task install` builds the same program and installs it to `~/.local/bin`, or to
    `<prefix>/bin` with `PREFIX`.
 
+   A page that runs a program in the browser needs the run host, which this program does not carry.
+   Build it in a checkout, with the Rust target `wasm32-unknown-unknown` installed:
+
+   ```sh
+   task run-host
+   cargo install --locked --path writers/spec-ui --features run-host --root <prefix>
+   ```
+
+   The writer then puts the files of the run host beside such a page.
+
 2. Install the IR, the package `ui`. A project depends on one of the two packages below, never
    on both, since each holds `ui`. An installed package cannot depend on another, so the console
    package holds the IR too. `spec-ui source <directory>` writes the IR, `.model`, and the kit's

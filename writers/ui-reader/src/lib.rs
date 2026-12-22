@@ -35,6 +35,7 @@
 //! other instance is `<component>_<role>`, with `_n<k>` the Body of the
 //! k-th node in preorder (an Else is no node, `{children}` is) and `_p_`,
 //! `_s_children` (the SlotDecl), `_call`, `_repeat`, `_choose`, `_query`,
+//! `_program` (the ProgramScope of a `<Program>`, records/run-host-design.md),
 //! `_el`, `_sem`, `_app`, `_children`, `_text` (the Body of a call's text
 //! body), `_runs` (the TextRuns of a call's text body or of a Text),
 //! `_r<i>`, `_slot` (a SlotRef), `_a_<attr>`, `_x_<name>`, `_v`, `_test`,
@@ -53,8 +54,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use jsx_syntax::{
     Attribute, Call, CallBody, Class, CompareOp, Component, Each, Element, Expr, GRAPH_BINDINGS,
-    If, Key, LINK_DESTINATIONS, Node, PortableKind, Query, Refusal, Span, TextBody, TextRun, Value,
-    is_message, message_code,
+    If, Key, LINK_DESTINATIONS, Node, PortableKind, Program, Query, Refusal, Span, TextBody,
+    TextRun, Value, is_message, message_code,
 };
 use spec_model::{BinOp, Expr as SpecExpr, Value as SpecValue};
 use spec_protocol::{
@@ -69,8 +70,9 @@ pub const READER: &str = "jsx";
 /// input of one of these names is that kit component, written as the
 /// instance `kit<Name>` (D18, IR-8), so `spec read jsx kit` writes the kit
 /// and every call of it resolves without the kit among the inputs.
-pub const KIT: [&str; 98] = [
+pub const KIT: [&str; 102] = [
     "AccessNotice",
+    "ActionButton",
     "ActionRow",
     "AppShell",
     "Available",
@@ -148,6 +150,9 @@ pub const KIT: [&str; 98] = [
     "RingSlice",
     "RowHead",
     "RowList",
+    "RunLine",
+    "RunLog",
+    "RunStatus",
     "SectionHeading",
     "SegmentedTabs",
     "SiteShell",
@@ -956,6 +961,7 @@ impl<'a> Lower<'a> {
             Node::If(i) => self.choose(i, k),
             Node::Each(e) => self.repeat(e, k),
             Node::Query(q) => self.query(q, k),
+            Node::Program(p) => self.program(p, k),
             Node::Insertion(i) => self.insertion(i.span, k),
         }
     }
@@ -1872,6 +1878,41 @@ impl<'a> Lower<'a> {
         self.messages(&n, &messages);
         // The scope is in scope in the body, not in the arguments.
         self.scoped(Some(literal(&q.item)), |l| l.node(&q.body, k + 1));
+    }
+
+    /// A `<Program>`: the Body of form Program and its ProgramScope
+    /// `<n>_program`, the run it names, its scope and the messages of the
+    /// run's `error` (records/run-host-design.md §3.1).
+    fn program(&mut self, p: &Program, k: usize) {
+        let n = self.nk(k);
+        let span = p.tag.span;
+        self.cover(span, "control:program");
+        self.attribute_coverage(&p.run);
+        self.attribute_coverage(&p.item);
+        for a in &p.messages {
+            self.attribute_coverage(a);
+        }
+        self.body(&n, "Program", "program", span);
+        let literal = |a: &Attribute| match &a.value {
+            Value::Text { text, .. } => text.clone(),
+            _ => String::new(),
+        };
+        let mut fields = vec![
+            ("run", literal(&p.run)),
+            ("as", text(&literal(&p.item))),
+            ("body", self.nk(k + 1)),
+        ];
+        let messages: Vec<&Attribute> = p.messages.iter().collect();
+        let message_names: Vec<String> =
+            messages.iter().map(|a| format!("{n}_{}", a.name)).collect();
+        if !message_names.is_empty() {
+            fields.push(("messages", list(&message_names)));
+        }
+        self.inst(format!("{n}_program"), "ProgramScope", fields, span);
+        self.value(&format!("{n}_program"), "run", Some(&p.run));
+        self.value(&format!("{n}_program"), "as", Some(&p.item));
+        self.messages(&n, &messages);
+        self.scoped(Some(literal(&p.item)), |l| l.node(&p.body, k + 1));
     }
 }
 

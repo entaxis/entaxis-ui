@@ -96,6 +96,7 @@ use crate::messages;
 use crate::model::{Ir, Obj};
 use crate::records::{self, NO_UNKNOWN, Unread};
 use crate::routes::{self, FrontEnd, INVALID_ROUTE, Segment, held};
+use crate::run::Runs;
 use crate::types;
 
 /// Calls nest at most this deep; a component that calls itself is refused.
@@ -184,6 +185,12 @@ const DOCUMENT: [&str; 13] = [
 /// types of those uses' answers ([`crate::answer`]).
 pub(crate) struct Program {
     pub(crate) root: Vec<Json>,
+    /// The entries of the live program's `runs`: the programs the page
+    /// runs, by the index its scopes, actions and bases name them
+    /// (records/run-host-design.md §4.1).
+    pub(crate) runs: Vec<Json>,
+    /// The instances of those runs, in the same order.
+    pub(crate) run_instances: Vec<String>,
     pub(crate) uses: BTreeMap<String, Json>,
     pub(crate) types: BTreeMap<String, Json>,
     /// Whether the page holds its Main (D106), so its root is no `main`.
@@ -526,6 +533,14 @@ pub(crate) struct Compiler<'m, 'i> {
     /// The form scope and the submission a call of a form binds, which the
     /// root element of its body takes (records/console-design.md D142).
     forward: Option<Box<Forward>>,
+    /// The action a call of a button binds on Press, which the root element
+    /// of its body takes (records/run-host-design.md §3.1).
+    press: Option<Json>,
+    /// The program runs of the model (records/run-host-design.md §4.1).
+    runs: Option<&'i Runs>,
+    /// The runs the page names, by instance, in the order it names them:
+    /// each an index of the live program's `runs`.
+    page_runs: Vec<String>,
 }
 
 /// What a call of a form gives the form its body is (D142): the name of its
@@ -570,6 +585,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
             fill: None,
             digest: None,
             forward: None,
+            press: None,
+            runs: None,
+            page_runs: Vec::new(),
         }
     }
 
@@ -578,6 +596,32 @@ impl<'m, 'i> Compiler<'m, 'i> {
     pub(crate) fn with_digest(mut self, digest: Option<&'i str>) -> Self {
         self.digest = digest;
         self
+    }
+
+    /// The compiler with the program runs `runs` of the model, which the
+    /// page's Program scopes, run actions and bases name
+    /// (records/run-host-design.md §4.1).
+    pub(crate) fn with_runs(mut self, runs: &'i Runs) -> Self {
+        self.runs = Some(runs);
+        self
+    }
+
+    /// The index in the page's `runs` of the program run `instance`, which
+    /// the page names from here on.
+    fn run_index(&mut self, instance: &str, at: &Obj) -> Result<usize, Refusal> {
+        if let Some(i) = self.page_runs.iter().position(|r| r == instance) {
+            return Ok(i);
+        }
+        let known = self
+            .runs
+            .is_some_and(|r| r.by_instance.contains_key(instance));
+        if !known {
+            return Err(at.invalid(format!(
+                "the program run `{instance}` is no run the writer read"
+            )));
+        }
+        self.page_runs.push(instance.to_string());
+        Ok(self.page_runs.len() - 1)
     }
 
     /// The compiler with the brand `fill` of a branding overlay, which fills
@@ -694,8 +738,19 @@ impl<'m, 'i> Compiler<'m, 'i> {
         {
             return Err(refusal);
         }
+        self.bases(page)?;
+        let runs = match self.runs {
+            Some(all) => self
+                .page_runs
+                .iter()
+                .map(|r| all.by_instance[r].json.clone())
+                .collect(),
+            None => Vec::new(),
+        };
         Ok(Program {
             root,
+            runs,
+            run_instances: self.page_runs,
             uses: self.uses,
             types: self.answers.types,
             main: self.main,
@@ -727,6 +782,47 @@ impl<'m, 'i> Compiler<'m, 'i> {
             )));
         }
         Ok(PVal::record(vec![("digest", PVal::text(digest))]))
+    }
+
+    /// The page's bases (records/run-host-design.md §8): each sends the
+    /// requests of a use the page calls to a listener of a run in the page,
+    /// in place of the page's origin; one base per use.
+    fn bases(&mut self, page: &Obj<'m, 'i>) -> Result<(), Refusal> {
+        let ir = self.ir;
+        for b in page.references("bases")? {
+            let b = ir.obj(b, "ui::ApiBase")?;
+            let u = ir.obj(b.req_reference("use")?, "ui::HttpUse")?;
+            let key = u.req_text("name")?;
+            let instance = b.req_reference("run")?;
+            let listener = b.req_text("listener")?;
+            if !self.uses.contains_key(key) {
+                return Err(b.invalid(format!(
+                    "it sends the use `{key}` to the run `{instance}`, and no call of the page `{}` \
+                     makes it",
+                    page.name()
+                )));
+            }
+            let index = self.run_index(instance, &b)?;
+            let run = &self.runs.expect("a run read").by_instance[instance];
+            if !run.listeners.iter().any(|l| l == listener) {
+                return Err(b.invalid(format!(
+                    "it sends the use `{key}` to the listener `{listener}` of the run `{}`, which \
+                     declares {}",
+                    run.name,
+                    if run.listeners.is_empty() {
+                        "no listener".to_string()
+                    } else {
+                        format!("the listeners {}", run.listeners.join(", "))
+                    }
+                )));
+            }
+            let use_json = self.uses.get_mut(key).expect("a use of the page");
+            if use_json.get("base").is_some() {
+                return Err(b.invalid(format!("the use `{key}` has a second base on the page")));
+            }
+            use_json["base"] = json!({ "run": index, "listener": listener });
+        }
+        Ok(())
     }
 
     /// The value the page's argument `arg` gives the entry's parameter
@@ -1059,10 +1155,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
             "Repeat" => "repeat",
             "SlotRef" => "slot",
             "Query" => "query",
+            "Program" => "program",
             other => return Err(body.unsupported(format!("the body form {other}"))),
         };
         for other in [
-            "element", "call", "runs", "choose", "repeat", "slot", "query",
+            "element", "call", "runs", "choose", "repeat", "slot", "query", "program",
         ] {
             if other != field && body.has(other) {
                 return Err(body.invalid(format!("a body of form {form} holds `{other}`")));
@@ -1091,6 +1188,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             "Choose" => self.choose(&ir.obj(record, "ui::Choose")?, scope, place),
             "Repeat" => self.repeat(&ir.obj(record, "ui::Repeat")?, scope, place),
             "SlotRef" => self.slot(&ir.obj(record, "ui::SlotRef")?, scope, place),
+            "Program" => self.program(&ir.obj(record, "ui::ProgramScope")?, scope, place),
             _ => self.query(&ir.obj(record, "ui::Query")?, scope, place),
         }
     }
@@ -2007,9 +2105,13 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
         // A call of a form binds its scope for the content it gives and the
         // action it submits on the form its body is (D142).
-        let forward = self
-            .forward_of(call, &component, scope, &mut slots)?
-            .map(Box::new);
+        let press = self.press_of(call, &component, scope)?;
+        let forward = match press {
+            Some(_) => None,
+            None => self
+                .forward_of(call, &component, scope, &mut slots)?
+                .map(Box::new),
+        };
         let callee = Scope {
             env,
             component: symbol.to_string(),
@@ -2019,6 +2121,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             reads: scope.reads.clone(),
         };
         self.forward = forward;
+        self.press = press;
         let mut nodes = self.body(component.req_reference("body")?, &callee, place)?;
         if let Some(key) = call.reference("key")? {
             let seg = self.segment(key, scope, call)?;
@@ -2029,6 +2132,53 @@ impl<'m, 'i> Compiler<'m, 'i> {
             nodes = vec![json!({ "seg": id, "c": nodes })];
         }
         Ok(nodes)
+    }
+
+    /// The action a call of a button binds on Press (`Call.events`,
+    /// records/run-host-design.md §3.1), none when it binds no Press: the
+    /// body of its component is one element, a Text of the control
+    /// ActionButton, and the call binds Press once and no scope.
+    #[inline(never)]
+    fn press_of(
+        &mut self,
+        call: &Obj<'m, 'i>,
+        component: &Obj<'m, 'i>,
+        scope: &Scope,
+    ) -> Result<Option<Json>, Refusal> {
+        let ir = self.ir;
+        let events = call.references("events")?;
+        let [event] = events.as_slice() else {
+            return Ok(None);
+        };
+        let eb = ir.obj(event, "ui::EventBinding")?;
+        if eb.req_member("event")? != "Press" {
+            return Ok(None);
+        }
+        let symbol = component.req_text("symbol")?;
+        if call.has("as") {
+            return Err(call.invalid(format!(
+                "a call of {symbol} binds a scope (`as`) beside Press: a scope belongs to a form's Submit"
+            )));
+        }
+        let body = ir.obj(component.req_reference("body")?, "ui::Body")?;
+        let root = match body.req_member("form")? {
+            "Element" => Some(ir.obj(body.req_reference("element")?, "ui::Element")?),
+            _ => None,
+        };
+        let control = match root
+            .as_ref()
+            .map(|r| r.reference("semantics"))
+            .transpose()?
+        {
+            Some(Some(s)) => ir.obj(s, "ui::Semantics")?.member("control")?,
+            _ => None,
+        };
+        if root.is_none() || control != Some("ActionButton") {
+            return Err(call.invalid(format!(
+                "a call of {symbol} binds Press on the root of its body, which is no ActionButton"
+            )));
+        }
+        Ok(Some(self.action(&eb, scope)?))
     }
 
     /// The form scope and the submission a call binds (`Call.as`,
@@ -2503,6 +2653,50 @@ impl<'m, 'i> Compiler<'m, 'i> {
         Ok(vec![out])
     }
 
+    /// A Program scope (records/run-host-design.md §4.1): its body is a
+    /// template the runtime fills once in the scope of the page's run of the
+    /// program run it names, a `ui::RunState` bound under `as`, with the
+    /// messages of the run's error.
+    fn program(
+        &mut self,
+        scope_obj: &Obj<'m, 'i>,
+        scope: &Scope,
+        place: &Place,
+    ) -> Result<Vec<Json>, Refusal> {
+        let instance = scope_obj.req_reference("run")?;
+        let index = self.run_index(instance, scope_obj)?;
+        let as_name = scope_obj.req_text("as")?;
+        let var = self.fresh();
+        let inner = Scope {
+            env: bind(
+                &scope.env,
+                as_name,
+                Bound::Live(json!({ "p": [var] })),
+                Some(TypeRef::Named {
+                    name: "ui::RunState".into(),
+                    args: Vec::new(),
+                }),
+            ),
+            ..scope.clone()
+        };
+        let what = format!("the Program of `{as_name}`");
+        let texts = self.message_texts(
+            &scope_obj.references("messages")?,
+            scope,
+            messages::RUN,
+            &what,
+        )?;
+        let nodes = self.body(scope_obj.req_reference("body")?, &inner, &place.live())?;
+        if reads(&nodes, &var, "error") {
+            Self::require_messages(scope_obj, &texts, messages::RUN, &what)?;
+        }
+        let mut out = json!({ "program": index, "as": var, "c": nodes });
+        if !texts.is_empty() {
+            out["messages"] = Json::Object(texts);
+        }
+        Ok(vec![out])
+    }
+
     // ---- Transport ---------------------------------------------------------
 
     /// The use `name` in the program's table; its key is the use's name.
@@ -2657,6 +2851,38 @@ impl<'m, 'i> Compiler<'m, 'i> {
         let ir = self.ir;
         let action = ir.obj(binding.req_reference("action")?, "ui::Action")?;
         let action_name = action.req_text("name")?;
+        // An action on a run in the page starts or stops it
+        // (records/run-host-design.md §3.1).
+        if let Some(instance) = action.reference("run")? {
+            if action.has("transport") {
+                return Err(action.invalid("an action has a transport or a run, never both"));
+            }
+            if !action.references("parameters")?.is_empty()
+                || !binding.references("arguments")?.is_empty()
+            {
+                return Err(action.invalid(format!(
+                    "the action {action_name} on a run takes no parameters"
+                )));
+            }
+            let command = match action.member("command")? {
+                Some("Start") => "start",
+                Some("Stop") => "stop",
+                Some(other) => return Err(action.invalid(format!("the command {other}"))),
+                None => {
+                    return Err(action.invalid(format!(
+                        "the action {action_name} on a run names no command (Start or Stop)"
+                    )));
+                }
+            };
+            let index = self.run_index(instance, &action)?;
+            let exclusive = binding.req_member("concurrency")? == "Exclusive";
+            return Ok(json!({ "run": index, "command": command, "exclusive": exclusive }));
+        }
+        if action.has("command") {
+            return Err(action.invalid(format!(
+                "the action {action_name} names a command and no run"
+            )));
+        }
         let Some(transport) = action.reference("transport")? else {
             return Err(action.unsupported(
                 "an action without a transport: the page reaches its service through an HttpUse",
@@ -3172,6 +3398,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         // The form scope and the submission a call of this form binds
         // (D142): the root element of the called body takes them.
         let forward = self.forward.take();
+        let pressed = self.press.take();
         let id = el.req_text("id")?;
         if id.is_empty() {
             return Err(el.invalid("an empty ID"));
@@ -3759,9 +3986,19 @@ impl<'m, 'i> Compiler<'m, 'i> {
             Some(eb) => Some(self.action(&eb, &child_scope)?),
             None => forward.map(|f| f.submit),
         };
+        if submit.as_ref().is_some_and(|s| s.get("run").is_some()) {
+            return Err(el.invalid(
+                "a form submits an action on a run: a run starts and stops by a button's Press",
+            ));
+        }
         let press = match press {
+            Some(eb) if pressed.is_some() => {
+                return Err(eb.invalid(
+                    "a button binds Press of its own, which a call that binds its Press would hide",
+                ));
+            }
             Some(eb) => Some(self.action(&eb, &child_scope)?),
-            None => None,
+            None => pressed,
         };
         let parent = match (kind, control) {
             (_, "Tabs") => Some(Parent::Tabs(Rc::new(Cell::new(false)))),
@@ -4201,6 +4438,16 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     if let Some(l) = given(&label) {
                         node.attr("aria-label", l);
                     }
+                } else if role == Some("Log") {
+                    // The lines a run in the page writes
+                    // (records/run-host-design.md §3.2): a polite live region
+                    // whose new lines are read, named by its label.
+                    node.tag = "div";
+                    node.attr("role", json!("log"));
+                    let Some(l) = label.clone().filter(|l| l != &json!("")) else {
+                        return Err(el.invalid("a log needs its label, its accessible name"));
+                    };
+                    node.attr("aria-label", l);
                 } else if !matches!(role, None | Some("Group")) {
                     return Err(el.unsupported(format!(
                         "a {kind} of role {} without its control",

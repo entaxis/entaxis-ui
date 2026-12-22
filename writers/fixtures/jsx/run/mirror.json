@@ -1,0 +1,22 @@
+{"format":"cir/1","name":"main",
+"reader":{"language":"go","name":"entaxis-ui","version":"0.1.0"},
+"types":[],
+"funcs":[{"name":"main","exported":true,"params":[],"results":[],"body":[
+{"x":{"k":"extern","path":"entaxis/boundary","name":"stdout","args":[{"k":"lit","value":"\"starting\\n\"","t":{"k":"string"}}],"t":{"k":"unit"}},"k":"expr","pos":"mirror:1"},
+{"k":"let","names":["posts"],"rhs":[{"k":"lit","value":"0","t":{"k":"int","width":"platform","signed":true}}],"pos":"mirror:2"},
+{"k":"let","names":["listener","_","_","_"],"rhs":[{"k":"extern","path":"entaxis/boundary","name":"http_listen","args":[{"k":"lit","value":"\"api\"","t":{"k":"string"}}],"t":{"k":"tuple","elems":[{"k":"int","width":"platform","signed":true},{"k":"string"},{"k":"string"},{"k":"string"}]}}],"pos":"mirror:3"},
+{"body":[
+{"k":"let","names":["exchange","method","target","_","content","failure","_"],"rhs":[{"k":"extern","path":"entaxis/boundary","name":"http_accept","args":[{"k":"var","name":"listener","t":{"k":"int","width":"platform","signed":true}}],"t":{"k":"tuple","elems":[{"k":"int","width":"platform","signed":true},{"k":"string"},{"k":"string"},{"k":"map","key":{"k":"string"},"elem":{"k":"string"}},{"k":"string"},{"k":"string"},{"k":"string"}]}}],"pos":"mirror:4"},
+{"k":"if","cond":{"k":"binop","op":"!=","x":{"k":"var","name":"failure","t":{"k":"string"}},"y":{"k":"lit","value":"\"\"","t":{"k":"string"}},"t":{"k":"bool"}},"then":[{"x":{"k":"extern","path":"entaxis/boundary","name":"stdout","args":[{"k":"intrinsic","name":"sprintf","args":[{"k":"lit","value":"\"%s\\n\"","t":{"k":"string"}},{"k":"var","name":"failure","t":{"k":"string"}}],"t":{"k":"string"}}],"t":{"k":"unit"}},"k":"expr","pos":"mirror:5"},{"results":[],"k":"return","pos":"mirror:6"}],"else":[],"pos":"mirror:7"},
+{"x":{"k":"extern","path":"entaxis/boundary","name":"stdout","args":[{"k":"intrinsic","name":"sprintf","args":[{"k":"lit","value":"\"%s %s\\n\"","t":{"k":"string"}},{"k":"var","name":"target","t":{"k":"string"}},{"k":"var","name":"content","t":{"k":"string"}}],"t":{"k":"string"}}],"t":{"k":"unit"}},"k":"expr","pos":"mirror:8"},
+{"k":"if","cond":{"k":"binop","op":"==","x":{"k":"var","name":"method","t":{"k":"string"}},"y":{"k":"lit","value":"\"POST\"","t":{"k":"string"}},"t":{"k":"bool"}},"then":[{"lhs":[{"k":"var","name":"posts","t":{"k":"int","width":"platform","signed":true}}],"rhs":[{"k":"binop","op":"+","x":{"k":"var","name":"posts","t":{"k":"int","width":"platform","signed":true}},"y":{"k":"lit","value":"1","t":{"k":"int","width":"platform","signed":true}},"t":{"k":"int","width":"platform","signed":true}}],"k":"assign","pos":"mirror:9"}],"else":[],"pos":"mirror:10"},
+{"k":"let","names":["_","_"],"rhs":[{"k":"extern","path":"entaxis/boundary","name":"http_respond","args":[{"k":"var","name":"exchange","t":{"k":"int","width":"platform","signed":true}},{"k":"lit","value":"200","t":{"k":"int","width":"platform","signed":true}},{"k":"make","t":{"k":"map","key":{"k":"string"},"elem":{"k":"string"}}},{"k":"intrinsic","name":"sprintf","args":[{"k":"lit","value":"\"{\\\"target\\\":\\\"%s\\\",\\\"posts\\\":%d}\"","t":{"k":"string"}},{"k":"var","name":"target","t":{"k":"string"}},{"k":"var","name":"posts","t":{"k":"int","width":"platform","signed":true}}],"t":{"k":"string"}}],"t":{"k":"tuple","elems":[{"k":"bool"},{"k":"string"}]}}],"pos":"mirror:11"}
+],"k":"for","pos":"mirror:12"}
+],"pos":"mirror:13"}],
+"layout":["func:main"],
+"externs":[
+{"path":"entaxis/boundary","name":"http_accept","params":[{"k":"int","width":"platform","signed":true}],"results":[{"k":"int","width":"platform","signed":true},{"k":"string"},{"k":"string"},{"k":"map","key":{"k":"string"},"elem":{"k":"string"}},{"k":"string"},{"k":"string"},{"k":"string"}]},
+{"path":"entaxis/boundary","name":"http_listen","params":[{"k":"string"}],"results":[{"k":"int","width":"platform","signed":true},{"k":"string"},{"k":"string"},{"k":"string"}]},
+{"path":"entaxis/boundary","name":"http_respond","params":[{"k":"int","width":"platform","signed":true},{"k":"int","width":"platform","signed":true},{"k":"map","key":{"k":"string"},"elem":{"k":"string"}},{"k":"string"}],"results":[{"k":"bool"},{"k":"string"}]},
+{"path":"entaxis/boundary","name":"stdout","params":[{"k":"string"}],"results":[]}
+]}

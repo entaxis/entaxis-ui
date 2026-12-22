@@ -10,8 +10,10 @@ package ui
 # Main and Navigation are the landmarks of a page, its banner, its content
 # information, its one main content and a set of links (D106). A Brand is
 # the brand of a page in its Header, the page's heading of level 1, which a
-# branding overlay's brand fills with its name and logo (D118).
-type Role = Link | Button | Heading | Subheading | Paragraph | Code | Group | Collection | Dialog | Choice | Option | Field | Checkbox | Status | Image | Meter | Header | Footer | Main | Navigation | Brand
+# branding overlay's brand fills with its name and logo (D118). A Log is a
+# polite live region whose new lines are read and old ones are not, the lines
+# a run in the page writes (records/run-host-design.md §3.2).
+type Role = Link | Button | Heading | Subheading | Paragraph | Code | Group | Collection | Dialog | Choice | Option | Field | Checkbox | Status | Image | Meter | Header | Footer | Main | Navigation | Brand | Log
 
 # The behavior a control has (0.6.x UiControl, and NaturalField,
 # DecimalField and DurationField, the fields whose value is a natural

@@ -99,6 +99,18 @@
 // spec-model/2 of its parameter's type (argumentProblem4): a member with its enum's name (`type`),
 // a map as {kind: map, entries}. The fixture's copies stand in for the
 // outcomes' effects. No Idempotency-Key is required (/4 ignores it).
+// The synthetic pages of programs run in the page (records/run-host-design.md §9.2,
+// tests/golden/run-page) lie at /echo.html, /mirror.html, /actors.html, /pair.html and
+// /narrow.html, beside the files of the run host as `task run-host` writes them to build/run-host/
+// and the programs /echo-api.wasm and /mirror.json, the fixtures' bytes. The golden pages name the
+// digests of a stand-in of the host (tests/run.rs), so a page is served with those of the files here
+// in their place. They and their files come cross-origin isolated (Cross-Origin-Opener-Policy:
+// same-origin, Cross-Origin-Embedder-Policy: require-corp, Cross-Origin-Resource-Policy:
+// same-origin, as serve.mjs sends them) while `run.isolated` holds; `run.csp` adds a
+// Content-Security-Policy to the pages and to the module, the worker's script; `run.program`
+// replaces the bytes of /echo-api.wasm, a file changed after the build. The runs' requests never
+// reach this server: the page sends them to the program in its worker.
+import {createHash} from "node:crypto"
 import http from "node:http"
 import {readFileSync} from "node:fs"
 import {MODEL2, canonical, parseJson, stringifyJson} from "../../runtime/app.js"
@@ -154,6 +166,31 @@ const FILES = {
   "/v2/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
   "/app.css": ["text/css; charset=utf-8", new URL("app.css", golden)],
   "/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
+}
+const RUN_PAGES = new URL("../golden/run-page/", import.meta.url)
+const RUN_HOST = new URL("../../../../build/run-host/", import.meta.url)
+const RUN_FILES = {
+  "/echo.html": ["text/html; charset=utf-8", new URL("echo.html", RUN_PAGES)],
+  "/actors.html": ["text/html; charset=utf-8", new URL("actors.html", RUN_PAGES)],
+  "/pair.html": ["text/html; charset=utf-8", new URL("pair.html", RUN_PAGES)],
+  "/narrow.html": ["text/html; charset=utf-8", new URL("narrow.html", RUN_PAGES)],
+  "/mirror.html": ["text/html; charset=utf-8", new URL("mirror.html", RUN_PAGES)],
+  "/entaxis-host-web.js": ["text/javascript; charset=utf-8", new URL("entaxis-host-web.js", RUN_HOST)],
+  "/entaxis_host_web.js": ["text/javascript; charset=utf-8", new URL("entaxis_host_web.js", RUN_HOST)],
+  "/entaxis_host_web_bg.wasm": ["application/wasm", new URL("entaxis_host_web_bg.wasm", RUN_HOST)],
+  "/cir_run_web.js": ["text/javascript; charset=utf-8", new URL("cir_run_web.js", RUN_HOST)],
+  "/cir_run_web_bg.wasm": ["application/wasm", new URL("cir_run_web_bg.wasm", RUN_HOST)],
+  "/mirror.json": ["application/json", new URL("../../../fixtures/jsx/run/mirror.json", import.meta.url)],
+  "/echo-api.wasm": ["application/wasm", new URL("../../../fixtures/jsx/run/echo-api.wasm", import.meta.url)],
+}
+/** The run page `html` with the digest of each file of the run host as it is served here. */
+const withServedDigests = html =>
+  html.replace(/"([a-z_-]+\.(?:js|wasm))":"sha256:[0-9a-f]{64}"/g, (_, file) =>
+    `"${file}":"sha256:${createHash("sha256").update(readFileSync(new URL(file, RUN_HOST))).digest("hex")}"`)
+const ISOLATION = {
+  "cross-origin-opener-policy": "same-origin",
+  "cross-origin-embedder-policy": "require-corp",
+  "cross-origin-resource-policy": "same-origin",
 }
 const FIXTURE = JSON.parse(readFileSync(new URL("api.json", import.meta.url), "utf8"))
 const FIXTURE4 = JSON.parse(readFileSync(new URL("api4.json", import.meta.url), "utf8"))
@@ -301,6 +338,7 @@ export async function start() {
   const studio = {types: [], sims: {}}
   const report = {jobs: []}
   const machine = {sims: {}, live: {}}
+  const run = {isolated: true, csp: null, program: null}
   const workbench = {diagnostics: {errors: [], warnings: [], obligations: {}, decided: {kind: "member", name: "1.0"}}, scenarios: [], past: [], future: [], seed: null, plan: null, params: [], fired: null}
   let step = 0
 
@@ -354,6 +392,21 @@ export async function start() {
       const path = url.pathname
       const body = Buffer.concat(chunks).toString("utf8")
       log.push({method: req.method, path, query: url.search, headers: req.headers, body})
+      const runFile = RUN_FILES[path]
+      if (req.method === "GET" && runFile) {
+        let bytes
+        try {
+          bytes = path === "/echo-api.wasm" && run.program ? run.program : readFileSync(runFile[1])
+        } catch {
+          return noRoute(res, 404)
+        }
+        if (path.endsWith(".html")) bytes = withServedDigests(bytes.toString("utf8"))
+        const headers = {"content-type": runFile[0], ...(run.isolated ? ISOLATION : {})}
+        if (run.csp && (path.endsWith(".html") || path === "/entaxis-host-web.js")) headers["content-security-policy"] = run.csp
+        res.writeHead(200, headers)
+        res.end(bytes)
+        return
+      }
       const file = FILES[path]
       if (req.method === "GET" && file) {
         let bytes
@@ -586,6 +639,7 @@ export async function start() {
     report,
     machine,
     workbench,
+    run,
     close: () => new Promise(resolve => {
       server.close(resolve)
       server.closeAllConnections()

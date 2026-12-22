@@ -1,0 +1,14 @@
+[package]
+name = "run-host-pins"
+description = "The pinned revision of cir's interpreter for the browser and, through it, of entaxis-host's page host, which `task run-host` builds (records/run-host-design.md §5.2); this package compiles nothing of its own"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "pins.rs"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+cir-run-web = { git = "https://github.com/entaxis/cir.git", rev = "2cf559dd98a46480943c040bcf02a339f7dd2664" }
+
+[workspace]

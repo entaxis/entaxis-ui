@@ -902,7 +902,7 @@ Refusals of the near misses, beyond §3.5 and D23 (`writers/fixtures/jsx/refusal
 | a literal message attribute with a brace outside its placeholders (D83) | `attribute:form` | unsupported | not a `{` without its `}` |
 | a call with positional arguments as an attribute value; a message call names its arguments, `{key(name: value)}` (D83) | `expression:form` | unsupported | a function call |
 | an event on a Row or a Text | `attribute:event` | unsupported | the slice binds events on a Column |
-| an event on a call other than `onSubmit`; `onSubmit` on a call without `as`, `as` without `onSubmit`, or a bound `as` (D142) | `attribute:event` | unsupported; invalid | a call binds onSubmit alone, on the form its component's body is; a call's onSubmit binds the form scope it names; a call's form scope, as, belongs to the onSubmit it binds; as names the form scope a call binds with an identifier |
+| an event on a call other than `onSubmit` and `onPress` (records/run-host-design.md §3.1); `onSubmit` on a call without `as`, `as` without `onSubmit`, or a bound `as` (D142) | `attribute:event` | unsupported; invalid | a call binds onSubmit on the form its component's body is, or onPress on its button; a call's onSubmit binds the form scope it names; a call's form scope, as, belongs to the onSubmit it binds; as names the form scope a call binds with an identifier |
 | `kit/X.jsx` with `X` no kit component | `file` | invalid | the kit has no component named X |
 
 ## 4. ui-web runtime contract
@@ -1823,3 +1823,15 @@ releases it. `key-expired` releases it too, and its outcome counts as not known,
 
 `console.spec.mjs` holds the rule against a stand-in that keeps its answers by key, `service.spec.mjs` against
 the Go service.
+
+**D209 A page runs a program (records/run-host-design.md, approved 2026-12-18; extends D165).** A page may
+declare a program that runs in its worker, show its status, output and exit, start and stop it, and send
+chosen uses to it. The run host design holds the rules; this entry holds how it joined main.
+- **One pin.** cir's `cir-run-web` links the page host, so one pinned revision of cir gives the module, the host
+  and the interpreter, and none can be paired with another revision.
+- **The files are built, not tracked.** They come from two private repositories. `task run-host` builds them
+  and spec-ui holds them with its feature `run-host`. A spec-ui without the feature refuses a page that runs a
+  program and names both.
+- **Publishing.** No public site with a page that runs a program is published before the owner has said yes to it.
+- **A form on a run.** A request to a run that is not running was never sent: the form keeps nothing for it
+  (D208), and a read that fails so is no read of the state.

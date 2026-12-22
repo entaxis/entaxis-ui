@@ -25,6 +25,9 @@ package ui
 # An entry parameter of type `Service` takes the service view of the model
 # and no argument (records/console-design.md §2.1, D47), and one of type
 # `Model` the model the page is built from and no argument (D171).
+# `bases` send the requests of a use to a run in the page in place of the
+# page's origin, one base per use (records/run-host-design.md §8): where a
+# screen's service lives is the page's binding, as routes are a build's.
 type Page {
     file : Text
     title : Text
@@ -35,12 +38,15 @@ type Page {
     theme : Theme = nightTheme
     mode : ThemeMode = Dark
     unknownText : Text = "unknown"
+    bases : List<ApiBase> = []
 
     check trim(title) != ""
     # RFC 5646 §2.1, the language, optional script and optional region.
     check matches(language, "[A-Za-z]{2,3}") or matches(language, "[A-Za-z]{2,3}-[A-Za-z]{4}") or matches(language, "[A-Za-z]{2,3}-[A-Za-z]{2}") or matches(language, "[A-Za-z]{2,3}-[0-9]{3}") or matches(language, "[A-Za-z]{2,3}-[A-Za-z]{4}-[A-Za-z]{2}") or matches(language, "[A-Za-z]{2,3}-[A-Za-z]{4}-[0-9]{3}")
     check trim(unknownText) != ""
     check unique(arguments)
+    check unique(bases)
+    check unique(bases.use)
     # A document of the site, in its root directory (`index.html`) or below
     # it (`guide/start.html`, records/console-design.md D58).
     check endsWith(file, ".html")

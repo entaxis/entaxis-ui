@@ -1,7 +1,8 @@
 // Tests of the development server serve.mjs: it serves a temporary directory and forwards /api to a
 // stub upstream on another loopback port, whose requests and answers are held to pass through
 // unchanged: method, path and query, status and reason, headers but the hop-by-hop ones, and bodies
-// byte for byte, a chunked one and a large one included.
+// byte for byte, a chunked one and a large one included; every answer of its own isolates the page
+// (records/run-host-design.md §6), and without an upstream every path is a file.
 import assert from "node:assert/strict"
 import {spawn} from "node:child_process"
 import {randomBytes} from "node:crypto"
@@ -11,7 +12,7 @@ import {tmpdir} from "node:os"
 import path from "node:path"
 import {after, before, test} from "node:test"
 import {fileURLToPath} from "node:url"
-import {createServer, endToEnd, seed, upstreamOf} from "./serve.mjs"
+import {ISOLATION, createServer, endToEnd, seed, upstreamOf} from "./serve.mjs"
 
 const DATE = "Thu, 01 Jan 2026 00:00:00 GMT"
 const BINARY = Buffer.from(Array.from({length: 256}, (_, i) => i))
@@ -110,6 +111,7 @@ test("a file of the root comes with its type, its exact bytes and no-store", asy
     assert.equal(res.status, 200, target)
     assert.equal(res.headers["content-type"], type, target)
     assert.equal(res.headers["cache-control"], "no-store", target)
+    for (const [name, value] of Object.entries(ISOLATION)) assert.equal(res.headers[name], value, `${target} ${name}`)
     assert.deepEqual(res.body, await readFile(path.join(root, file)), target)
   }
   const head = await request(port, {method: "HEAD", path: "/"})
@@ -156,6 +158,36 @@ test("a request under the prefix reaches the upstream unchanged, and its answer 
   ])
   assert.deepEqual(res.body, Buffer.concat([Buffer.from("echo:"), body]))
   assert.equal(res.headers["cache-control"], undefined, "a forwarded answer gets no header of the server's")
+  assert.equal(res.headers["cross-origin-embedder-policy"], undefined, "nor the isolation, a same-origin answer")
+})
+
+test("the page is cross-origin isolated: COOP, COEP and CORP on its files and on the server's refusals", async () => {
+  assert.deepEqual(ISOLATION, {
+    "cross-origin-opener-policy": "same-origin",
+    "cross-origin-embedder-policy": "require-corp",
+    "cross-origin-resource-policy": "same-origin",
+  })
+  for (const target of ["/missing.html", "/sub"]) {
+    const res = await request(port, {path: target})
+    for (const [name, value] of Object.entries(ISOLATION)) assert.equal(res.headers[name], value, `${target} ${name}`)
+  }
+})
+
+test("without an upstream every path is a file, the prefix's too", async () => {
+  await mkdir(path.join(root, "api"), {recursive: true})
+  await writeFile(path.join(root, "api", "items.json"), "[]\n")
+  const alone = createServer({root})
+  const at = await listen(alone)
+  const from = seen.length
+  const file = await request(at, {path: "/api/items.json"})
+  const missing = await request(at, {path: "/api/todotasks"})
+  const wasm = await request(at, {path: "/data.bin"})
+  await close(alone)
+  await rm(path.join(root, "api"), {recursive: true})
+  assert.deepEqual([file.status, file.body.toString(), file.headers["cross-origin-embedder-policy"]], [200, "[]\n", "require-corp"])
+  assert.equal(missing.status, 404)
+  assert.deepEqual(wasm.body, BINARY)
+  assert.equal(seen.length, from, "nothing reaches the upstream")
 })
 
 test("a large body passes both ways byte for byte", async () => {
@@ -217,6 +249,18 @@ test("endToEnd drops the hop-by-hop fields and those Connection names; upstreamO
   assert.equal(upstreamOf("http://localhost:9").origin, "http://localhost:9")
   for (const bad of ["127.0.0.1", "https://127.0.0.1:1", "http://127.0.0.1:1/api", "http://u@127.0.0.1:1"]) {
     assert.throws(() => upstreamOf(bad), /is no http/, bad)
+  }
+})
+
+test("a seed or a command without an upstream is refused by name", async () => {
+  for (const extra of [["--seed", "seed.json"], ["--", process.execPath, "-e", ""]]) {
+    const serve = spawn(process.execPath, [
+      fileURLToPath(new URL("serve.mjs", import.meta.url)), "--root", root, "--port", "0", ...extra,
+    ], {stdio: ["ignore", "ignore", "pipe"]})
+    const err = read(serve.stderr)
+    const code = await new Promise(resolve => serve.on("exit", resolve))
+    assert.equal(code, 1)
+    assert.equal((await err).toString(), "serve: a seed and a command after -- are the upstream's: they need --upstream\n")
   }
 })
 

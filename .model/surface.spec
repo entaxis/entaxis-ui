@@ -7,7 +7,7 @@ package ui;
 
 // The controls a target supplies and the application bindings it accepts,
 // each with the numbers of operands it takes.
-#[seq(127)]
+#[seq(138)]
 #[rules([
 spec01::unique(self.controls)
 ])]
@@ -17,7 +17,7 @@ struct SurfaceProfile {
 }
 
 // What a term computes (0.6.x surface_arity).
-#[seq(128)]
+#[seq(139)]
 enum TermOp { Control, Binding, Record, List, NonemptyText, Field, Slot, Literal, Missing, Reference, Not, If, Different, Or, Fallback }
 
 // A literal or a typed reference to earlier terms of the component: `args`
@@ -36,7 +36,7 @@ fn earlierOperands(args: List<Natural>) -> Bool;
 #[undeclared]
 fn knownToProfile(op: TermOp, symbol: String, args: List<Natural>) -> Bool;
 
-#[seq(129)]
+#[seq(140)]
 #[rules([
 !(self.op == TermOp.Not || self.op == TermOp.NonemptyText || self.op == TermOp.Field || self.op == TermOp.Slot) || spec01::count(self.args) == spec01::natural(1),
 !(self.op == TermOp.Literal || self.op == TermOp.Missing || self.op == TermOp.Reference) || spec01::empty(self.args),
@@ -63,7 +63,7 @@ struct Term {
 
 // A named result or tuple from the application's client, bound to an
 // earlier term.
-#[seq(130)]
+#[seq(141)]
 #[rules([
 spec01::nonempty(self.names),
 spec01::unique(self.names)
@@ -83,7 +83,7 @@ struct Local {
 #[undeclared]
 fn validView(terms: List<Term>, bindings: List<Local>, root: Natural) -> Bool;
 
-#[seq(131)]
+#[seq(142)]
 #[rules([
 spec01::nonempty(self.terms),
 spec01::count(self.terms) <= spec01::natural(4096),
@@ -109,7 +109,7 @@ struct SurfaceView {
 #[undeclared]
 fn validSurface(views: List<SurfaceView>) -> Bool;
 
-#[seq(132)]
+#[seq(143)]
 #[rules([
 spec01::nonempty(self.views),
 spec01::count(self.views) <= spec01::natural(128),

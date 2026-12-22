@@ -94,11 +94,12 @@ type Component {
 }
 
 # The forms of a body (§5: Body = Element | Call | TextRuns | Choose | Repeat
-# | SlotRef, and Query, a live data source). spec 0.1 has no union of record
+# | SlotRef, and Query, a live data source, and Program, the scope of a run
+# in the page, records/run-host-design.md §2). spec 0.1 has no union of record
 # types (`unsupported-union`), and an instance of a refining type does not
 # fit a field of the refined type, so a Body is tagged by its form and holds
 # the record of that form.
-type BodyForm = Element | Call | TextRuns | Choose | Repeat | SlotRef | Query
+type BodyForm = Element | Call | TextRuns | Choose | Repeat | SlotRef | Query | Program
 
 type Body {
     form : BodyForm
@@ -109,16 +110,18 @@ type Body {
     repeat : Option<Repeat>
     slot : Option<SlotRef>
     query : Option<Query>
+    program : Option<ProgramScope>
 
     # Open: the record the form names is present and no other. Needs
     # `present` and `absent` evaluated at check time.
-    check form == Element implies present(element) and absent(call) and absent(runs) and absent(choose) and absent(repeat) and absent(slot) and absent(query)
-    check form == Call implies present(call) and absent(element) and absent(runs) and absent(choose) and absent(repeat) and absent(slot) and absent(query)
-    check form == TextRuns implies present(runs) and absent(element) and absent(call) and absent(choose) and absent(repeat) and absent(slot) and absent(query)
-    check form == Choose implies present(choose) and absent(element) and absent(call) and absent(runs) and absent(repeat) and absent(slot) and absent(query)
-    check form == Repeat implies present(repeat) and absent(element) and absent(call) and absent(runs) and absent(choose) and absent(slot) and absent(query)
-    check form == SlotRef implies present(slot) and absent(element) and absent(call) and absent(runs) and absent(choose) and absent(repeat) and absent(query)
-    check form == Query implies present(query) and absent(element) and absent(call) and absent(runs) and absent(choose) and absent(repeat) and absent(slot)
+    check form == Element implies present(element) and absent(call) and absent(runs) and absent(choose) and absent(repeat) and absent(slot) and absent(query) and absent(program)
+    check form == Call implies present(call) and absent(element) and absent(runs) and absent(choose) and absent(repeat) and absent(slot) and absent(query) and absent(program)
+    check form == TextRuns implies present(runs) and absent(element) and absent(call) and absent(choose) and absent(repeat) and absent(slot) and absent(query) and absent(program)
+    check form == Choose implies present(choose) and absent(element) and absent(call) and absent(runs) and absent(repeat) and absent(slot) and absent(query) and absent(program)
+    check form == Repeat implies present(repeat) and absent(element) and absent(call) and absent(runs) and absent(choose) and absent(slot) and absent(query) and absent(program)
+    check form == SlotRef implies present(slot) and absent(element) and absent(call) and absent(runs) and absent(choose) and absent(repeat) and absent(query) and absent(program)
+    check form == Query implies present(query) and absent(element) and absent(call) and absent(runs) and absent(choose) and absent(repeat) and absent(slot) and absent(program)
+    check form == Program implies present(program) and absent(element) and absent(call) and absent(runs) and absent(choose) and absent(repeat) and absent(slot) and absent(query)
 }
 
 # The primitives an element can be (§6 Primitives, the JSX elements and the

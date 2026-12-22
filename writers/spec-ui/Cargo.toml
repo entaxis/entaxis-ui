@@ -5,6 +5,13 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[features]
+run-host = []
+
+[[test]]
+name = "run_host"
+required-features = ["run-host"]
+
 [dependencies]
 serde_json.workspace = true
 spec-protocol.workspace = true

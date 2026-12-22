@@ -15,7 +15,7 @@
 //!   maps each element to HTML, [`html`] writes everything production as
 //!   HTML the browser shows without script, one `<template>` per live node,
 //!   and the bindings and declared answer types of the live program (schema
-//!   `ui-web/10`) as JSON.
+//!   `ui-web/11`) as JSON.
 //! - `app.css` is the theme's tokens, light and dark, above the fixed style
 //!   sheet of `runtime/app.css` and `runtime/site.css`.
 //! - `app.js` is `runtime/app.js` verbatim, the same bytes for every page
@@ -127,6 +127,7 @@ mod page;
 mod records;
 mod ring;
 mod routes;
+mod run;
 mod service;
 mod types;
 pub mod v4;
@@ -159,7 +160,7 @@ pub const STYLE: &str = concat!(
 );
 
 /// The schema of the live program in `index.html`.
-pub const SCHEMA: &str = "ui-web/10";
+pub const SCHEMA: &str = "ui-web/11";
 
 /// The file of the glue of ui-layout's wasm module beside `app.js`
 /// (records/console-design.md D125).
@@ -183,6 +184,63 @@ pub struct LayoutModule {
     pub glue: &'static str,
     /// The wasm module (`graph.wasm`).
     pub wasm: &'static [u8],
+}
+
+/// The page's module of entaxis-host-web beside `app.js`, which is its
+/// worker too (records/run-host-design.md §4.2, §5.2).
+pub const RUN_MODULE: &str = "entaxis-host-web.js";
+
+/// The wasm-bindgen glue of entaxis-host's page host, beside the module, for
+/// a compiled program (the module's default `program.host`).
+pub const RUN_HOST_GLUE: &str = "entaxis_host_web.js";
+
+/// entaxis-host's page host as wasm, which its glue loads beside it.
+pub const RUN_HOST_WASM: &str = "entaxis_host_web_bg.wasm";
+
+/// The wasm-bindgen glue of cir's interpreter cir-run-web, for a cir/1
+/// program.
+pub const RUN_INTERPRETER_GLUE: &str = "cir_run_web.js";
+
+/// cir's interpreter as wasm with the page host linked in, which its glue
+/// loads beside it.
+pub const RUN_INTERPRETER_WASM: &str = "cir_run_web_bg.wasm";
+
+/// What a page needs to run a program in a worker (records/run-host-design.md
+/// §5.2): entaxis-host's page module, its host for a compiled program and
+/// cir's interpreter for a cir/1 program with that host linked in, built at
+/// one pinned revision (`task run-host`), which spec-ui builds in with its
+/// feature `run-host`. A writer that carries them ([`Options::run_host`])
+/// holds their files as files of its front end, and answers the module and
+/// the files of the forms its pages run beside the pages; without them a page
+/// that runs a program is refused by name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RunHost {
+    /// The page's module and its worker ([`RUN_MODULE`]).
+    pub module: &'static str,
+    /// The host's glue ([`RUN_HOST_GLUE`]).
+    pub host_glue: &'static str,
+    /// The host ([`RUN_HOST_WASM`]).
+    pub host_wasm: &'static [u8],
+    /// The interpreter's glue ([`RUN_INTERPRETER_GLUE`]).
+    pub interpreter_glue: &'static str,
+    /// The interpreter ([`RUN_INTERPRETER_WASM`]).
+    pub interpreter_wasm: &'static [u8],
+}
+
+impl RunHost {
+    /// The files a program of `form` needs beside the module, by name.
+    fn of(&self, form: run::Form) -> [(&'static str, &'static [u8]); 2] {
+        match form {
+            run::Form::Compiled => [
+                (RUN_HOST_GLUE, self.host_glue.as_bytes()),
+                (RUN_HOST_WASM, self.host_wasm),
+            ],
+            run::Form::Interpreted => [
+                (RUN_INTERPRETER_GLUE, self.interpreter_glue.as_bytes()),
+                (RUN_INTERPRETER_WASM, self.interpreter_wasm),
+            ],
+        }
+    }
 }
 
 /// The code of an IR that breaks a rule the writer relies on.
@@ -239,10 +297,48 @@ pub const OUTPUT: &str = "output";
 /// (records/console-design.md D99).
 pub const OVERLAY: &str = "overlay";
 
+/// The option that says how the site is served, [`Serving`]
+/// (records/run-host-design.md §6).
+pub const SERVING: &str = "serving";
+
 /// The options the writer reads, of its plugin's declaration
 /// (`std::plugin::Plugin.options`, spec `docs/plugins.md` §6.1), which a
-/// context block amends per profile: [`OUTPUT`] and [`OVERLAY`].
-pub const OPTIONS: [&str; 2] = [OUTPUT, OVERLAY];
+/// context block amends per profile: [`OUTPUT`], [`OVERLAY`] and
+/// [`SERVING`].
+pub const OPTIONS: [&str; 3] = [OUTPUT, OVERLAY, SERVING];
+
+/// How a site is served (records/run-host-design.md §6): by a host that
+/// sends no response header of its own (`static`, the default: GitHub
+/// Pages, a file server), or by a server that sends
+/// `Cross-Origin-Opener-Policy: same-origin` and
+/// `Cross-Origin-Embedder-Policy: require-corp` on every page and file
+/// (`isolated`: serve.mjs), which a page that runs a program needs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Serving {
+    #[default]
+    Static,
+    Isolated,
+}
+
+impl Serving {
+    /// The serving the option `serving` names, `static` when it is absent;
+    /// another value is refused by name.
+    pub fn of(value: Option<&str>) -> Result<Serving, Refusal> {
+        match value {
+            None | Some("static") => Ok(Serving::Static),
+            Some("isolated") => Ok(Serving::Isolated),
+            Some(value) => Err(Refusal::invalid(
+                format!(
+                    "the option `{SERVING}` is `{value}`: it is `static`, a host that sends no \
+                     header of its own, or `isolated`, a server that sends \
+                     Cross-Origin-Opener-Policy: same-origin and Cross-Origin-Embedder-Policy: \
+                     require-corp"
+                ),
+                None,
+            )),
+        }
+    }
+}
 
 /// How the pages are written: a site, each page beside `app.css` and
 /// `app.js` in the site's root directory (`site`, the default), or each page
@@ -279,6 +375,9 @@ pub struct Options {
     /// How the pages are written, the option `output`
     /// (records/console-design.md D104).
     pub output: Output,
+    /// How the site is served, the option `serving`
+    /// (records/run-host-design.md §6).
+    pub serving: Serving,
     /// The name of the `ui::Overlay` laid over every page, the option
     /// `overlay` (records/console-design.md D99).
     pub overlay: Option<String>,
@@ -303,6 +402,11 @@ pub struct Options {
     /// in a call on a model without a request, such a parameter shows the
     /// model's own digest.
     pub digest: Option<String>,
+    /// entaxis-host's page host and cir's interpreter, which the writer
+    /// answers beside a page that runs a program (records/run-host-design.md
+    /// §5.2): spec-ui builds them in; a build without them refuses such a
+    /// page by name.
+    pub run_host: Option<RunHost>,
 }
 
 impl Options {
@@ -317,8 +421,8 @@ impl Options {
         if !unknown.is_empty() {
             return Err(Refusal::invalid(
                 format!(
-                    "the writer ui-web reads the options `{OUTPUT}` (`site` or `single-file`) and \
-                     `{OVERLAY}` alone; given: {}",
+                    "the writer ui-web reads the options `{OUTPUT}` (`site` or `single-file`), \
+                     `{OVERLAY}` and `{SERVING}` (`static` or `isolated`) alone; given: {}",
                     unknown.join(", ")
                 ),
                 None,
@@ -326,11 +430,13 @@ impl Options {
         }
         Ok(Options {
             output: Output::of(options.get(OUTPUT).map(String::as_str))?,
+            serving: Serving::of(options.get(SERVING).map(String::as_str))?,
             overlay: options.get(OVERLAY).cloned(),
             resources: Vec::new(),
             routes: None,
             layout: None,
             digest: None,
+            run_host: None,
         })
     }
 }
@@ -350,12 +456,25 @@ pub fn write(request: &WriterRequest) -> WriterAnswer {
 /// wasm module and its glue, which it answers beside the pages when a page
 /// draws a graph known at run time alone (records/console-design.md D165).
 pub fn write_with(request: &WriterRequest, layout: Option<LayoutModule>) -> WriterAnswer {
+    write_carrying(request, layout, None)
+}
+
+/// The answer of [`write`] by a writer that carries `layout` and
+/// `run_host`, entaxis-host's page host and cir's interpreter, which it
+/// answers beside a page that runs a program (records/run-host-design.md
+/// §5.2).
+pub fn write_carrying(
+    request: &WriterRequest,
+    layout: Option<LayoutModule>,
+    run_host: Option<RunHost>,
+) -> WriterAnswer {
     let result = Options::of(&request.options).and_then(|o| {
         let options = Options {
             routes: request.routes.clone(),
             resources: request.resources.clone(),
             layout,
             digest: Some(request.digest.clone()),
+            run_host,
             ..o
         };
         render_with(&request.model, &options)
@@ -575,6 +694,56 @@ fn brand(
     Ok(Some((name, picture)))
 }
 
+/// The digests of the run host's files a page that runs `program` loads,
+/// which the runtime checks before it starts a run (org's ORG-2,
+/// records/run-host-design.md §4.2), or the refusal of the page by name: a
+/// single file or a site served by a static host, which sends no
+/// cross-origin isolation, or a writer that carries no run host.
+fn run_host_of(
+    page: &model::Obj,
+    file: &str,
+    program: &compile::Program,
+    runs: &run::Runs,
+    options: &Options,
+) -> Result<serde_json::Value, Refusal> {
+    let first = &runs.by_instance[&program.run_instances[0]];
+    let named = format!(
+        "the page {file} runs the program {} (ui::ProgramRun {})",
+        first.name, program.run_instances[0]
+    );
+    const ISOLATION: &str = "Cross-Origin-Opener-Policy: same-origin and \
+                             Cross-Origin-Embedder-Policy: require-corp";
+    if options.output == Output::SingleFile {
+        return Err(page.unsupported(format!(
+            "{named}, which needs a cross-origin isolated page; output = single-file writes a file \
+             that no server sends {ISOLATION} with"
+        )));
+    }
+    if options.serving == Serving::Static {
+        return Err(page.unsupported(format!(
+            "{named}, which needs a cross-origin isolated page; serving = static is a host that \
+             sends no headers: build with serving = isolated for a server that sends {ISOLATION}"
+        )));
+    }
+    let Some(host) = options.run_host else {
+        return Err(page.unsupported(format!(
+            "{named}, and this writer carries no run host: build spec-ui with the feature \
+             `run-host` after `task run-host`, in a checkout of entaxis-ui"
+        )));
+    };
+    let mut digests = serde_json::Map::new();
+    digests.insert(
+        RUN_MODULE.into(),
+        json!(run::digest(host.module.as_bytes())),
+    );
+    for instance in &program.run_instances {
+        for (name, bytes) in host.of(runs.by_instance[instance].form) {
+            digests.insert(name.into(), json!(run::digest(bytes)));
+        }
+    }
+    Ok(serde_json::Value::Object(digests))
+}
+
 /// A binary file of the answer.
 fn binary_file(path: impl Into<String>, bytes: Vec<u8>) -> WrittenFile {
     WrittenFile::from(BinaryFile {
@@ -683,6 +852,34 @@ fn render_pages(
         }
         written.push(path);
     }
+    // The programs the pages run, each read with its program's bytes, and
+    // the files of the run host, which the site names whether or not a page
+    // runs a form of program (records/run-host-design.md §5).
+    let runs = run::runs(&ir, &options.resources, options.routes.as_ref())?;
+    if !runs.by_instance.is_empty() && options.output == Output::Site {
+        written.extend([
+            RUN_MODULE,
+            RUN_HOST_GLUE,
+            RUN_HOST_WASM,
+            RUN_INTERPRETER_GLUE,
+            RUN_INTERPRETER_WASM,
+        ]);
+        let mut programs: Vec<&str> = runs.by_instance.values().map(|r| r.path.as_str()).collect();
+        programs.sort();
+        programs.dedup();
+        for path in programs {
+            if written.contains(&path) {
+                return Err(Refusal::invalid(
+                    format!(
+                        "the program `{path}` would be written over a file of the front end \
+                         ui-web writes"
+                    ),
+                    None,
+                ));
+            }
+            written.push(path);
+        }
+    }
     let table = options
         .routes
         .as_ref()
@@ -716,6 +913,7 @@ fn render_pages(
     // style sheet is known.
     let mut staged = Vec::new();
     let mut live_graph = false;
+    let mut used_runs: BTreeSet<String> = BTreeSet::new();
     let mut names = BTreeSet::new();
     let mut theme: Option<(&str, &str)> = None;
     for p in &pages {
@@ -777,7 +975,15 @@ fn render_pages(
         let program = compile::Compiler::new(&ir, &root, &front, &pictures, single)
             .with_brand(fill.as_ref())
             .with_digest(options.digest.as_deref())
+            .with_runs(&runs)
             .page(p, &mut cached)?;
+        // A page that runs a program needs a cross-origin isolated page and
+        // the run host (records/run-host-design.md §5.2, §6).
+        let host = if program.runs.is_empty() {
+            None
+        } else {
+            Some(run_host_of(p, file, &program, &runs, options)?)
+        };
         if let Some((name, _)) = &branded
             && program.header
             && !program.brand
@@ -821,6 +1027,11 @@ fn render_pages(
         });
         if !root.is_empty() {
             live["root"] = json!(root);
+        }
+        if let Some(host) = host {
+            live["runs"] = json!(program.runs);
+            live["host"] = host;
+            used_runs.extend(program.run_instances.iter().cloned());
         }
         // What the page shows for an unknown value of a spec-model/2 answer:
         // the IR's text, never the runtime's (records/console-design.md D144).
@@ -899,6 +1110,30 @@ fn render_pages(
             if let Some(module) = layout.filter(|_| live_graph) {
                 files.push(text_file(LAYOUT_MODULE, module.glue));
                 files.push(binary_file(LAYOUT_WASM, module.wasm.to_vec()));
+            }
+            // The run host and the programs the pages run, once, in the site's
+            // root directory and at each program's path
+            // (records/run-host-design.md §5).
+            if !used_runs.is_empty() {
+                let host = options
+                    .run_host
+                    .expect("a page ran a program with the run host");
+                let used: Vec<&run::Run> = used_runs.iter().map(|r| &runs.by_instance[r]).collect();
+                files.push(text_file(RUN_MODULE, host.module));
+                for form in [run::Form::Compiled, run::Form::Interpreted] {
+                    if used.iter().any(|r| r.form == form) {
+                        let [(glue, text), (wasm, bytes)] = host.of(form);
+                        let text = std::str::from_utf8(text).expect("a glue is text");
+                        files.push(text_file(glue, text));
+                        files.push(binary_file(wasm, bytes.to_vec()));
+                    }
+                }
+                let mut written_programs = BTreeSet::new();
+                for r in used {
+                    if written_programs.insert(r.path.as_str()) {
+                        files.push(binary_file(r.path.clone(), r.bytes.clone()));
+                    }
+                }
             }
         }
         Output::SingleFile => {

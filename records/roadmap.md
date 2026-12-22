@@ -250,5 +250,22 @@ a finite model. The served test uses the packaged Shelf owner exclusively.
    assets in dev builds before moving the navigation emitter into separate
    files. The dev source reader currently rejects these inputs.
 
+7. **Run programs in the page.** The [run host](run-host-design.md) runs a
+   declared program on entaxis-host's page host in a page that ui-web writes. It
+   shows the run's status, output and exit, gives Start and Stop, and sends
+   chosen uses to the run instead of the origin. The browser tests B1 to B4,
+   CSP and the refusals pass for a compiled program and a cir/1 one. No public
+   site with such a page is published before the owner has said yes to it.
+   Open, each by name:
+   - B5, the todo console against a todo service in the page, needs the
+     runner's service main (SPEC-1) and record collections in the page host
+     (HOST-4).
+   - spec's deploy proxy sends no isolation headers (SPEC-3).
+   - A secret bound to a page run is refused once spec has its secret type
+     (B14).
+   - The host drops the bytes it holds at a run's end (HOST-7).
+   - A writer of another target refuses the `Program` form by name when it
+     exists.
+
 See [scenario tooling](scenarios.md) and [interaction evidence](interactions.md)
 for implemented interfaces and current proof boundaries.

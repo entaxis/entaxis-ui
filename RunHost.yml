@@ -1,0 +1,29 @@
+version: "3"
+
+vars:
+  BINDGEN: 0.2.130
+  BINDGEN_ROOT: '{{.ROOT_DIR}}/build/wasm-bindgen/{{.BINDGEN}}'
+  WORK: build/run-host-work
+  WASM: '{{.WORK}}/wasm32-unknown-unknown/release'
+
+tasks:
+  default:
+    desc: Build entaxis-host's page host and cir's interpreter for the browser at the revision writers/run-host/Cargo.toml pins into build/run-host, which the feature run-host of spec-ui builds in
+    run: once
+    vars:
+      CARGO_DIR: '{{.CARGO_HOME | default (print .HOME "/.cargo")}}'
+    env:
+      CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS: '--remap-path-prefix={{.CARGO_DIR}}=/cargo'
+    cmds:
+      - cargo install --locked --version {{.BINDGEN}} --root "{{.BINDGEN_ROOT}}" wasm-bindgen-cli
+      - cargo build --locked --release --lib --target wasm32-unknown-unknown --manifest-path writers/run-host/Cargo.toml --target-dir {{.WORK}} -p entaxis-host-web -p cir-run-web
+      - '"{{.BINDGEN_ROOT}}/bin/wasm-bindgen" --target web --no-typescript --out-dir build/run-host {{.WASM}}/entaxis_host_web.wasm'
+      - '"{{.BINDGEN_ROOT}}/bin/wasm-bindgen" --target web --no-typescript --out-dir build/run-host {{.WASM}}/cir_run_web.wasm'
+      - cargo vendor --locked --quiet --manifest-path writers/run-host/Cargo.toml {{.WORK}}/vendor
+      - cp {{.WORK}}/vendor/entaxis-host-web/js/entaxis-host-web.js build/run-host/entaxis-host-web.js
+
+  test:
+    desc: Test the files of the run host that spec-ui carries with its feature run-host
+    deps: [default]
+    cmds:
+      - cargo test --locked --manifest-path writers/Cargo.toml --target-dir build/writers -p spec-ui --features run-host --test run_host

@@ -31,7 +31,10 @@
 //! binary file, when a page draws a graph known at run time alone
 //! (records/console-design.md D125, D165). The module belongs to the writer,
 //! not to a project: no project declares it, and every build of one program
-//! answers the same bytes.
+//! answers the same bytes. Built with the feature `run-host`, it carries
+//! entaxis-host's page host and cir's interpreter too, [`RUN_HOST`], which
+//! `ui-web` answers beside a page that runs a program
+//! (records/run-host-design.md §5.2).
 //!
 //! It also carries the unit `ui`, the plan and the kit of its own revision,
 //! [`SOURCE`], and [`write_source`] writes them into a directory
@@ -70,6 +73,24 @@ pub const LAYOUT: LayoutModule = LayoutModule {
     glue: include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/layout/graph.mjs")),
     wasm: include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/layout/graph.wasm")),
 };
+
+/// entaxis-host's page host and cir's interpreter for the browser, which the
+/// writer `ui-web` answers beside a page that runs a program
+/// (records/run-host-design.md §5.2). Both come from private repositories, so
+/// no file of theirs is tracked here: `task run-host` builds them at the
+/// revision `writers/run-host/Cargo.toml` pins into `build/run-host`, and the
+/// feature `run-host` builds them in. A program without it carries none.
+#[cfg(not(feature = "run-host"))]
+pub const RUN_HOST: Option<ui_web::RunHost> = None;
+/// entaxis-host's page host and cir's interpreter, of `build/run-host`.
+#[cfg(feature = "run-host")]
+pub const RUN_HOST: Option<ui_web::RunHost> = Some(ui_web::RunHost {
+    module: include_str!("../../../build/run-host/entaxis-host-web.js"),
+    host_glue: include_str!("../../../build/run-host/entaxis_host_web.js"),
+    host_wasm: include_bytes!("../../../build/run-host/entaxis_host_web_bg.wasm"),
+    interpreter_glue: include_str!("../../../build/run-host/cir_run_web.js"),
+    interpreter_wasm: include_bytes!("../../../build/run-host/cir_run_web_bg.wasm"),
+});
 
 /// The files of the unit `ui` (`.model/<name>`), of the plan, a package of
 /// its own (`.model/plan/<name>`), and of the kit (`kit/<name>.jsx`), each by
@@ -162,7 +183,7 @@ fn serve_4(text: &str) -> Result<String, ProtocolError> {
 /// The answer of the writer the request names.
 pub fn write(request: &WriterRequest) -> WriterAnswer {
     let mut answer = if request.plugin == ui_web::WRITER {
-        ui_web::write_with(request, Some(LAYOUT))
+        ui_web::write_carrying(request, Some(LAYOUT), RUN_HOST)
     } else {
         WriterAnswer {
             diagnostics: vec![unknown("writer", &request.plugin)],
