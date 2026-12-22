@@ -450,7 +450,7 @@ fn a_label_is_written_or_refused() {
             + &runs("a_l", "Ports by layer")
             + &runs("a_t", "Ports")
     };
-    for kind in ["Column", "Row", "Scroll"] {
+    for kind in ["Column", "Row", "Grid", "Stack", "Scroll", "Group"] {
         let files =
             probe(&["a"], &labelled(kind, "Group", "")).unwrap_or_else(|r| panic!("{}", r.message));
         let page = file(&files, "probe.html");
@@ -486,6 +486,7 @@ fn a_label_is_written_or_refused() {
         ("Text", "Status"),
         ("Text", "Code"),
         ("Text", "Checkbox\n    control = Checkbox"),
+        ("Text", "Option\n    control = Option"),
         ("Heading", "Heading"),
     ] {
         refused(
