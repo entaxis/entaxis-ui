@@ -1,0 +1,12 @@
+spec 0.3
+
+use ui;
+
+use ui::console;
+
+Page servicePage {
+    file: "index.html";
+    title: "Service console";
+    language: "en";
+    entry: ui::console::console;
+}

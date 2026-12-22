@@ -1,0 +1,14 @@
+spec 0.3
+
+Build site {
+    sources: @sources@;
+    out: "out";
+@routes@}
+
+Plugin uiWeb {
+    name: "ui-web";
+    version: "0.1.0";
+    protocol: 3;
+    contributes: [Contribution.Writer];
+    program: @writer@;
+}

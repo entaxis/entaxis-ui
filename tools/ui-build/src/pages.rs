@@ -1,0 +1,491 @@
+//! The fixture pages over the active model in Spec 0.3 (adr-0194).
+//!
+//! The sources of a page are staged in Spec 0.1 at their paths below
+//! writers/fixtures, beside the frozen model and kit, and `spec upgrade`
+//! rewrites them as one project. What it writes for the model, the kit and
+//! the console package, upgraded without a page, has to be their active files
+//! byte for byte. A page is upgraded with the frozen ones and built on the
+//! active ones, and it has to be the golden file that the tests of the writer
+//! render from the frozen model. The published protocol 3 builds every page,
+//! the draft 4 all but those that name what it does not carry. The reader over
+//! the draft 4 reads the active JSX into the active units.
+use std::collections::BTreeSet;
+use std::ffi::OsString;
+use std::fs::{self, File};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use super::{Build, FIXTURES, Fixture, GOLDEN, Result, compare, copy, output, run};
+
+const MODEL: &str = "model-01";
+const SINGLE: &str = "single-file";
+/// The build of a page on a route table.
+const SITE: &str = "site.spec";
+
+/// The frozen sources that have active files, by their directories.
+const ACTIVE: [(&str, &str); 4] = [
+    (MODEL, ".model"),
+    ("kit", "writers/fixtures/kit-03"),
+    ("console", "writers/fixtures/console-03"),
+    ("console-01", "console"),
+];
+
+/// The service whose types a page shows and whose route table it calls.
+#[derive(PartialEq)]
+pub struct Service {
+    /// The unit that declares its `Api`.
+    unit: &'static str,
+    /// The unit of the route table and the build it declares.
+    routes: &'static str,
+    build: &'static str,
+}
+
+const KINDS: Service = Service {
+    unit: "console-kinds/kinds.spec",
+    routes: "console-kinds/routes/build.spec",
+    build: "kinds",
+};
+
+impl Service {
+    pub fn sources(&self) -> [String; 2] {
+        [self.unit, self.routes].map(String::from)
+    }
+
+    /// Take its units out of the project of the page. A service of Spec 0.3
+    /// serves systems alone, and a page is upgraded with the records of `ui`.
+    fn leave(&self, project: &Path) -> Result<()> {
+        for unit in [self.unit, self.routes].map(|u| project.join(u)) {
+            if unit.exists() {
+                fs::remove_file(unit)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Put its units, upgraded in the project `own`, beside those of the page.
+    fn join(&self, own: &Path, project: &Path) -> Result<()> {
+        for unit in [self.unit, self.routes] {
+            let dest = project.join(unit);
+            let dir = dest.parent().ok_or("a unit without a directory")?;
+            fs::create_dir_all(dir)?;
+            copy(&own.join(unit), dir)?;
+        }
+        Ok(())
+    }
+}
+
+/// The refusal over the draft 4 of the build whose routes a page takes. The
+/// draft carries no route table, by which the writer knows that this build
+/// holds a service alone (spec docs/plugins.md §6.7).
+const NO_ROUTES: &str = "the model holds no ui::Page";
+
+pub struct Page {
+    pub name: &'static str,
+    /// The files held to the golden ones.
+    pub files: &'static [&'static str],
+    pub service: Option<&'static Service>,
+    /// The refusal over the draft 4, for what it does not carry.
+    pub draft: Option<&'static str>,
+}
+
+const fn page(name: &'static str, files: &'static [&'static str]) -> Page {
+    Page {
+        name,
+        files,
+        service: None,
+        draft: None,
+    }
+}
+
+pub const PAGES: &[Page] = &[
+    page("document", &["docs/guide.html"]),
+    page("editor", &["editor.html"]),
+    page("figures", &["figures.html"]),
+    page("links", &["links.html", "guide/about.html"]),
+    page("report", &["report.html"]),
+    page(SINGLE, &["figures.html"]),
+    page("studio", &["studio.html"]),
+    page("tones", &["tones.html"]),
+    page("trace", &["trace.html"]),
+    Page {
+        draft: Some("ui-web-invalid"),
+        ..page("images", &["images.html"])
+    },
+    Page {
+        draft: Some("ui-web-unsupported"),
+        ..page("livegraph", &["live.html", "current.html", "hidden.html"])
+    },
+    Page {
+        service: Some(&Service {
+            unit: "jsx/machine/service.spec",
+            routes: "machine/routes/build.spec",
+            build: "machine",
+        }),
+        ..page("machine", &["machines.html"])
+    },
+    Page {
+        service: Some(&Service {
+            unit: "jsx/marks/transport.spec",
+            routes: "marks/routes/build.spec",
+            build: "marks",
+        }),
+        ..page("marks", &["marks.html", "app.css"])
+    },
+    Page {
+        service: Some(&KINDS),
+        ..page("messages", &["messages.html"])
+    },
+    Page {
+        service: Some(&KINDS),
+        ..page("workbench", &["workbench.html"])
+    },
+];
+
+/// The manifest of a project that only has units.
+fn units(sources: &[String]) -> Result<String> {
+    Ok(include_str!("../fixtures/units.spec.in")
+        .replace("@sources@", &serde_json::to_string(sources)?))
+}
+
+/// A build in Spec 0.3, on the routes of the build `routes`.
+fn site(sources: &[String], routes: Option<&str>, writer: &Path) -> Result<String> {
+    let routes = routes.map_or(String::new(), |b| format!("    routesOf: {b};\n"));
+    Ok(include_str!("../fixtures/site.spec.in")
+        .replace("@sources@", &serde_json::to_string(sources)?)
+        .replace("@routes@", &routes)
+        .replace("@writer@", &serde_json::to_string(writer)?))
+}
+
+/// A console built from the sources of this repository, which its project
+/// holds as its own. [`Build::todo`] and [`Build::console4`] build the same
+/// pages with the installed package.
+struct Console {
+    /// The service and its page over the draft 4.
+    fixture: &'static Fixture,
+    /// The units of the service and, after them, those of its route table.
+    service: &'static [&'static str],
+    routes: &'static [&'static str],
+    /// The page on the route table, over the published protocol.
+    golden: &'static str,
+    files: &'static [&'static str],
+}
+
+const CONSOLES: [Console; 2] = [
+    Console {
+        fixture: &FIXTURES[0],
+        service: &["todo-docker/todo.spec", "todo-docker/renamed.spec"],
+        routes: &["todo-docker/build.spec", "todo-docker/routes.spec"],
+        golden: "todo-docker",
+        files: &["index.html", "routes.json"],
+    },
+    Console {
+        fixture: &FIXTURES[1],
+        service: &[KINDS.unit],
+        routes: &[KINDS.routes],
+        golden: "console-kinds",
+        files: &["index.html", "app.css"],
+    },
+];
+
+impl Page {
+    pub fn golden(&self) -> PathBuf {
+        Path::new(GOLDEN).join(match self.name {
+            SINGLE => SINGLE.to_owned(),
+            name => format!("{name}-page"),
+        })
+    }
+
+    /// Its units below writers/fixtures, the model first, without those of
+    /// its service.
+    pub fn sources(&self) -> Vec<String> {
+        let mut out = vec![MODEL.to_owned()];
+        match self.name {
+            "images" => out.push("images".into()),
+            name => {
+                let name = if name == SINGLE { "figures" } else { name };
+                out.extend(["kit".into(), name.into(), format!("jsx/{name}")]);
+            }
+        }
+        out
+    }
+
+    /// The Spec 0.1 manifest its units are upgraded with. A manifest names no
+    /// build of another file, so the build of a page that calls the routes of
+    /// a service stands in [`Page::site`].
+    pub fn manifest(&self, writer: &Path) -> Result<String> {
+        let sources = self.sources();
+        if self.service.is_some() {
+            return units(&sources);
+        }
+        let options = match self.name {
+            SINGLE => "    options = [[\"output\", \"single-file\"]]\n",
+            _ => "",
+        };
+        Ok(include_str!("../fixtures/page.spec.in")
+            .replace("@name@", self.name)
+            .replace("@sources@", &serde_json::to_string(&sources)?)
+            .replace("@options@", options)
+            .replace("@writer@", &serde_json::to_string(writer)?))
+    }
+
+    /// The build of a page on the route table of a service, read beside the
+    /// file that declares the table.
+    pub fn site(&self, writer: &Path) -> Result<Option<String>> {
+        let Some(service) = self.service else {
+            return Ok(None);
+        };
+        let mut sources = self.sources();
+        if !sources
+            .iter()
+            .any(|s| Path::new(service.unit).starts_with(s))
+        {
+            sources.push(service.unit.into());
+        }
+        Ok(Some(site(&sources, Some(service.build), writer)?))
+    }
+}
+
+/// The names in `dir` that a project takes: not its manifest, nor the JSX
+/// beside the units the reader wrote from it, nor its notes.
+fn names(dir: &Path) -> Result<BTreeSet<OsString>> {
+    let mut out = BTreeSet::new();
+    for entry in fs::read_dir(dir)? {
+        let name = entry?.file_name();
+        let left = [&b".jsx"[..], b".md"]
+            .iter()
+            .any(|e| name.as_encoded_bytes().ends_with(e));
+        if !left && !name.as_encoded_bytes().starts_with(b".") {
+            out.insert(name);
+        }
+    }
+    Ok(out)
+}
+
+fn stage(from: &Path, to: &Path) -> Result<()> {
+    fs::create_dir_all(to)?;
+    for name in names(from)? {
+        let path = from.join(&name);
+        if path.is_dir() {
+            stage(&path, &to.join(name))?;
+        } else {
+            copy(&path, to)?;
+        }
+    }
+    Ok(())
+}
+
+/// The upgraded units are the active ones: the same names, the same bytes.
+pub fn compare_units(upgraded: &Path, active: &Path) -> Result<()> {
+    let units = |dir: &Path| -> Result<BTreeSet<OsString>> {
+        let mut names = names(dir)?;
+        names.retain(|n| n.as_encoded_bytes().ends_with(b".spec"));
+        Ok(names)
+    };
+    let expected = units(active)?;
+    if expected.is_empty() || units(upgraded)? != expected {
+        return Err(format!(
+            "{} and {} hold other units",
+            upgraded.display(),
+            active.display()
+        )
+        .into());
+    }
+    for name in expected {
+        compare(&upgraded.join(&name), &active.join(&name))?;
+    }
+    Ok(())
+}
+
+/// The manifest with the draft protocol instead of the published one.
+pub fn draft(manifest: &str) -> Result<String> {
+    const PUBLISHED: &str = "    protocol: 3;\n";
+    if manifest.matches(PUBLISHED).count() != 1 {
+        return Err("the upgraded manifest declares no single protocol 3".into());
+    }
+    Ok(manifest.replace(PUBLISHED, "    protocol: 4;\n"))
+}
+
+impl Build {
+    /// Stage `sources` in Spec 0.1 below `project` with `manifest`.
+    fn staged(&self, project: &Path, sources: &[String], manifest: &str) -> Result<()> {
+        let fixtures = self.root.join("writers/fixtures");
+        for source in sources {
+            let from = fixtures.join(source);
+            if from.is_dir() {
+                stage(&from, &project.join(source))?;
+            } else {
+                let to = project.join(source);
+                let dir = to.parent().ok_or("a source without a directory")?;
+                fs::create_dir_all(dir)?;
+                copy(&from, dir)?;
+            }
+        }
+        File::create_new(project.join(".spec"))?.write_all(manifest.as_bytes())?;
+        Ok(())
+    }
+
+    /// Put the active files in the place of the upgraded copies of the model
+    /// and the kit, as a project uses them. The copies count their places with
+    /// the declarations of the page, so their marks can hold other numbers.
+    fn activate(&self, project: &Path, sources: &[String]) -> Result<()> {
+        for (frozen, active) in ACTIVE {
+            if sources.iter().any(|s| s == frozen) {
+                let copies = project.join(frozen);
+                fs::remove_dir_all(&copies)?;
+                stage(&self.root.join(active), &copies)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Upgrade and build every page of [`PAGES`], and the console package.
+    pub fn pages(&self, out: &Path) -> Result<()> {
+        let mut owned = vec!["console", "consoles", "reader", "services"];
+        owned.extend(PAGES.iter().map(|p| p.name));
+        let dir = self.fresh(out, &owned)?;
+        let package = ACTIVE.map(|(frozen, _)| frozen.to_owned());
+        let console = dir.join("console");
+        self.staged(&console, &package, &units(&package)?)?;
+        self.upgrade(&console)?;
+        for (frozen, active) in ACTIVE {
+            compare_units(&console.join(frozen), &self.root.join(active))?;
+        }
+        let writer = self.root.join("build/writers/release/spec-ui");
+        self.read(&dir.join("reader"), &writer)?;
+        for page in PAGES {
+            let project = dir.join(page.name);
+            let sources = page.sources();
+            self.staged(&project, &sources, &page.manifest(&writer)?)?;
+            let service = page
+                .service
+                .map(|s| (s, dir.join("services").join(page.name)));
+            if let Some((service, own)) = &service {
+                let sources = service.sources();
+                self.staged(own, &sources, &units(&sources)?)?;
+                self.upgrade(own)?;
+                service.leave(&project)?;
+            }
+            self.upgrade(&project)?;
+            self.activate(&project, &sources)?;
+            if let Some((service, own)) = &service {
+                service.join(own, &project)?;
+                fs::remove_file(project.join(".spec"))?;
+                let site = page.site(&writer)?.ok_or("no build of the page")?;
+                File::create_new(project.join(SITE))?.write_all(site.as_bytes())?;
+            }
+            self.page(page, &project)?;
+        }
+        for console in &CONSOLES {
+            let project = dir.join("consoles").join(console.fixture.name);
+            self.console(console, &project, &writer)?;
+        }
+        output::inspect(&dir)
+    }
+
+    fn console(&self, console: &Console, project: &Path, writer: &Path) -> Result<()> {
+        let mut sources: Vec<String> = console.service.iter().map(|s| (*s).into()).collect();
+        let mut service = sources.clone();
+        service.extend(console.routes.iter().map(|s| (*s).to_owned()));
+        self.staged(project, &service, &units(&service)?)?;
+        self.upgrade(project)?;
+        fs::remove_file(project.join(".spec"))?;
+        for (name, active) in ACTIVE {
+            stage(&self.root.join(active), &project.join(name))?;
+            sources.push(name.into());
+        }
+        let manifest = project.join(SITE);
+        let build = |routes: &[&str]| {
+            let mut cmd = self.command(project);
+            cmd.arg("build").arg(SITE).args(routes);
+            cmd.args(["--target", "ui-web"]);
+            cmd
+        };
+        fs::write(&manifest, draft(&site(&sources, None, writer)?)?)?;
+        run(&mut build(&[]))?;
+        let out = project.join("out/ui-web");
+        self.compare_console4(&out, console.fixture)?;
+        fs::remove_dir_all(project.join("out"))?;
+        fs::write(
+            &manifest,
+            site(&sources, Some(console.fixture.name), writer)?,
+        )?;
+        run(&mut build(console.routes))?;
+        let golden = self.root.join(GOLDEN).join(console.golden);
+        for file in console.files {
+            compare(&out.join(file), &golden.join(file))?;
+        }
+        Ok(())
+    }
+
+    /// Read the kit, then the screens of the console with it, as
+    /// records/console-design.md section 2.5 does.
+    fn read(&self, project: &Path, writer: &Path) -> Result<()> {
+        fs::create_dir_all(project)?;
+        let manifest = include_str!("../fixtures/reader4.spec.in")
+            .replace("@writer@", &serde_json::to_string(writer)?);
+        File::create_new(project.join(".spec"))?.write_all(manifest.as_bytes())?;
+        for dir in ["kit", "console/screens"] {
+            fs::create_dir_all(project.join(dir))?;
+            for entry in fs::read_dir(self.root.join(dir))? {
+                copy(&entry?.path(), &project.join(dir))?;
+            }
+        }
+        let read = |input: &str, package: &str, out: &str| {
+            let mut cmd = self.command(project);
+            cmd.args(["read", "jsx", input, "--out", out, "--option"])
+                .arg(format!("package={package}"))
+                .arg("--with")
+                .arg(self.root.join(".model"));
+            cmd
+        };
+        run(&mut read("kit", "ui::kit", "units/kit"))?;
+        run(read("console/screens", "ui::console", "units/console")
+            .arg("--with")
+            .arg(self.root.join("console/console.spec"))
+            .args(["--with", "units/kit"]))?;
+        for (units, frozen) in [("units/kit", "kit"), ("units/console", "console")] {
+            let active = ACTIVE.iter().find(|(name, _)| *name == frozen);
+            let (_, active) = active.ok_or("no active units")?;
+            compare_units(&project.join(units), &self.root.join(active))?;
+        }
+        Ok(())
+    }
+
+    fn page(&self, page: &Page, project: &Path) -> Result<()> {
+        let files = page.service.map(|s| [SITE, s.routes]);
+        let manifest = project.join(files.map_or(".spec", |[site, _]| site));
+        let published = fs::read_to_string(&manifest)?;
+        let build = || {
+            let mut cmd = self.command(project);
+            cmd.arg("build").args(files.into_iter().flatten());
+            cmd.args(["--target", "ui-web"]);
+            cmd
+        };
+        fs::write(&manifest, draft(&published)?)?;
+        if let Some(code) = page.draft.or(page.service.map(|_| NO_ROUTES)) {
+            let out = build().output()?;
+            let text = String::from_utf8_lossy(&out.stderr).into_owned()
+                + &String::from_utf8_lossy(&out.stdout);
+            if out.status.success() || !text.contains(code) {
+                return Err(
+                    format!("{}: expected {code} over the draft 4: {text}", page.name).into(),
+                );
+            }
+        } else {
+            run(&mut build())?;
+            self.compare_page(page, project)?;
+            fs::remove_dir_all(project.join("out"))?;
+        }
+        fs::write(&manifest, published)?;
+        run(&mut build())?;
+        self.compare_page(page, project)
+    }
+
+    pub fn compare_page(&self, page: &Page, project: &Path) -> Result<()> {
+        let golden = self.root.join(page.golden());
+        for file in page.files {
+            compare(&project.join("out/ui-web").join(file), &golden.join(file))?;
+        }
+        Ok(())
+    }
+}

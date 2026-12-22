@@ -1,0 +1,13 @@
+spec 0.3
+
+version = 2;
+
+Project project {
+    name: "ui-reader";
+}
+
+Plugin jsx {
+    contributes: [Contribution.Reader];
+    protocol: 4;
+    program: @writer@;
+}

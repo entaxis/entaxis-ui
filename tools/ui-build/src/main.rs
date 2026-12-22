@@ -2,6 +2,7 @@
 //! executable, including those started from a fixture or the browser tests.
 
 mod output;
+mod pages;
 mod spec;
 #[cfg(test)]
 mod tests;
@@ -18,10 +19,36 @@ use output::compare;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 const TODO: &str = "build/writers/todo-console";
-const LIVE: &str = "build/writers/livegraph-site";
+const PAGES: &str = "build/writers/pages";
+const LIVE: &str = "build/writers/pages/livegraph/out/ui-web";
 const CONSOLES: &str = "build/writers/console4";
 const GOLDEN: &str = "writers/ui-web/tests/golden";
 const RUNTIME: &str = "writers/ui-web/runtime/app.js";
+const INSTALLED: &str = "build/writers/installed";
+/// The page of a console in Spec 0.3: the package holds the component, its
+/// consumer the page.
+const PAGE: &str = include_str!("../fixtures/service.spec.in");
+
+/// The Spec version of a project with the installed console package. A unit
+/// has one version, so the package and the units of the service share it.
+#[derive(Clone, Copy, PartialEq)]
+enum Line {
+    /// The units as they are, with the frozen package.
+    Spec01,
+    /// The units upgraded, with the active package. Red until a field of
+    /// Spec can name a declaration: a component names its types as text,
+    /// which reaches nothing of a package (gap spec-field-cannot-name-a-type).
+    Spec03,
+}
+
+impl Line {
+    fn package(self) -> &'static str {
+        match self {
+            Self::Spec01 => "writers/fixtures/console-01",
+            Self::Spec03 => "console",
+        }
+    }
+}
 
 struct Fixture {
     name: &'static str,
@@ -81,14 +108,43 @@ impl Build {
         cmd
     }
 
-    fn dependency(&self, dir: &Path) -> Result<String> {
+    fn dependency(&self, dir: &Path, line: Line) -> Result<String> {
         let file = dir.join("dependency");
         run(self
             .command(&self.root)
             .env("XDG_DATA_HOME", dir.join("data"))
-            .args(["install", "console"])
+            .args(["install", line.package()])
             .stdout(File::create_new(&file)?))?;
         Ok(spec::digest(&fs::read_to_string(file)?)?.to_owned())
+    }
+
+    /// The units of a service. `spec upgrade` writes those in Spec 0.3 from
+    /// the fixtures, which the published service protocol keeps reading, and
+    /// the manifest of the console replaces theirs.
+    fn service_units(&self, project: &Path, from: &str, units: &[&str], line: Line) -> Result<()> {
+        for unit in units {
+            copy(&self.root.join(from).join(unit), project)?;
+        }
+        if line == Line::Spec01 {
+            return Ok(());
+        }
+        let manifest = project.join(".spec");
+        let text = include_str!("../fixtures/units.spec.in")
+            .replace("@sources@", &serde_json::to_string(units)?);
+        File::create_new(&manifest)?.write_all(text.as_bytes())?;
+        self.upgrade(project)?;
+        fs::remove_file(manifest)?;
+        File::create_new(project.join("page.spec"))?.write_all(PAGE.as_bytes())?;
+        Ok(())
+    }
+
+    /// Rewrite the project from Spec 0.1. Its files are copies.
+    fn upgrade(&self, project: &Path) -> Result<()> {
+        run(self
+            .command(&self.root)
+            .arg("upgrade")
+            .arg(project)
+            .args(["--project", "--allow-dirty"]))
     }
 
     fn manifest(&self, path: &Path, template: &str, name: &str, digest: &str) -> Result<()> {
@@ -103,7 +159,7 @@ impl Build {
 
     /// Keep all three binding profiles. The demo uses the default service,
     /// the browser test the moved and renamed service.
-    fn todo(&self, out: &Path, profiles: &str) -> Result<()> {
+    fn todo(&self, out: &Path, profiles: &str, line: Line) -> Result<()> {
         let dir = self.fresh(
             out,
             &[
@@ -119,16 +175,19 @@ impl Build {
         )?;
         let project = dir.join("project");
         fs::create_dir(&project)?;
-        for file in ["todo.spec", "renamed.spec", "build.spec", "routes.spec"] {
-            copy(
-                &self.root.join("writers/fixtures/todo-docker").join(file),
-                &project,
-            )?;
-        }
-        let digest = self.dependency(&dir)?;
+        self.service_units(
+            &project,
+            "writers/fixtures/todo-docker",
+            &["todo.spec", "renamed.spec", "build.spec", "routes.spec"],
+            line,
+        )?;
+        let digest = self.dependency(&dir, line)?;
         self.manifest(
             &project.join("console.spec"),
-            include_str!("../fixtures/todo.spec.in"),
+            match line {
+                Line::Spec01 => include_str!("../fixtures/todo.spec.in"),
+                Line::Spec03 => include_str!("../fixtures/todo-03.spec.in"),
+            },
             "todo",
             &digest,
         )?;
@@ -173,61 +232,23 @@ impl Build {
         cmd
     }
 
-    fn livegraph(&self, out: &Path) -> Result<()> {
-        let dir = self.fresh(out, &["project", "site"])?;
-        let project = dir.join("project");
-        fs::create_dir(&project)?;
-        for (source, target) in [(".model", "model"), ("writers/fixtures/kit", "kit")] {
-            let dest = project.join(target);
-            fs::create_dir(&dest)?;
-            let mut found = false;
-            for entry in fs::read_dir(self.root.join(source))? {
-                let entry = entry?;
-                let path = entry.path();
-                if path.extension().is_some_and(|ext| ext == "spec")
-                    && !entry.file_name().as_encoded_bytes().starts_with(b".")
-                {
-                    copy(&path, &dest)?;
-                    found = true;
-                }
-            }
-            if !found {
-                return Err(format!("no spec files in {source}").into());
-            }
-        }
-        for source in [
-            "livegraph/Live.spec",
-            "livegraph/Current.spec",
-            "livegraph/Hidden.spec",
-            "jsx/livegraph/page.spec",
-            "jsx/livegraph/transport.spec",
-        ] {
-            copy(&self.root.join("writers/fixtures").join(source), &project)?;
-        }
-        self.manifest(
-            &project.join("live.spec"),
-            include_str!("../fixtures/live.spec.in"),
-            "",
-            "",
-        )?;
-        run(self
-            .command(&project)
-            .args(["build", "live.spec", "--target", "ui-web"]))?;
-        output::inspect(&project)?;
-        fs::rename(project.join("out/ui-web"), dir.join("site"))?;
-        Ok(())
-    }
-
-    fn console4(&self, out: &Path) -> Result<()> {
+    fn console4(&self, out: &Path, line: Line) -> Result<()> {
         let dir = self.fresh(out, &["data", "dependency", "todo", "kinds"])?;
-        let digest = self.dependency(&dir)?;
+        let digest = self.dependency(&dir, line)?;
         for fixture in &FIXTURES {
             let project = dir.join(fixture.name);
             fs::create_dir(&project)?;
-            copy(&self.root.join(fixture.source), &project)?;
+            let (from, unit) = fixture
+                .source
+                .rsplit_once('/')
+                .ok_or("no fixture directory")?;
+            self.service_units(&project, from, &[unit], line)?;
             self.manifest(
                 &project.join(".spec"),
-                include_str!("../fixtures/console4.spec.in"),
+                match line {
+                    Line::Spec01 => include_str!("../fixtures/console4.spec.in"),
+                    Line::Spec03 => include_str!("../fixtures/console4-03.spec.in"),
+                },
                 fixture.name,
                 &digest,
             )?;
@@ -281,12 +302,7 @@ impl Build {
     }
 
     fn compare_sites(&self) -> Result<()> {
-        let golden = self.root.join(GOLDEN);
-        let todo = self.root.join(TODO);
-        let site = self.root.join(LIVE).join("site");
-        for file in ["live.html", "current.html", "hidden.html"] {
-            compare(&site.join(file), &golden.join("livegraph-page").join(file))?;
-        }
+        let site = self.root.join(LIVE);
         compare(&site.join("app.js"), &self.root.join(RUNTIME))?;
         for file in ["graph.mjs", "graph.wasm"] {
             compare(
@@ -294,6 +310,11 @@ impl Build {
                 &self.root.join("build/layout-wasm").join(file),
             )?;
         }
+        self.compare_todo(&self.root.join(TODO))
+    }
+
+    fn compare_todo(&self, todo: &Path) -> Result<()> {
+        let golden = self.root.join(GOLDEN);
         for file in ["index.html", "routes.json"] {
             compare(
                 &todo.join("default").join(file),
@@ -330,7 +351,7 @@ impl Build {
             .env("UI_WEB_CONSOLE", todo.join("renamed"))
             .env("UI_WEB_CONSOLE_MOVED", todo.join("moved"))
             .env("UI_WEB_PROJECT", todo.join("project"))
-            .env("UI_WEB_SITE", self.root.join(LIVE).join("site"))
+            .env("UI_WEB_SITE", self.root.join(LIVE))
             .args([
                 "playwright",
                 "test",
@@ -380,9 +401,9 @@ impl Build {
     }
 
     fn service(&self) -> Result<()> {
-        self.todo(Path::new(TODO), "moved renamed")?;
-        self.livegraph(Path::new(LIVE))?;
-        self.console4(Path::new(CONSOLES))?;
+        self.todo(Path::new(TODO), "moved renamed", Line::Spec01)?;
+        self.pages(Path::new(PAGES))?;
+        self.console4(Path::new(CONSOLES), Line::Spec01)?;
         self.compare_sites()?;
         for fixture in &FIXTURES {
             self.service4(fixture)?;
@@ -390,7 +411,18 @@ impl Build {
         let [mut install, mut browser] = self.browser();
         self.browser_outputs(browser.get_current_dir().unwrap())?;
         run(&mut install)?;
-        run(&mut browser)
+        run(&mut browser)?;
+        self.installed()
+    }
+
+    /// The consoles of the active package, each equal to the page of the
+    /// Spec 0.1 project that the browser tests cover.
+    fn installed(&self) -> Result<()> {
+        let out = Path::new(INSTALLED);
+        self.console4(&out.join("console4"), Line::Spec03)?;
+        let todo = out.join("todo");
+        self.todo(&todo, "moved renamed", Line::Spec03)?;
+        self.compare_todo(&self.root.join(todo))
     }
 }
 
@@ -408,11 +440,15 @@ fn task() -> Result<()> {
     match (task.to_str(), args) {
         (Some("spec-cli"), []) => Ok(()),
         (Some("service"), []) => ui.service(),
-        (Some("console4"), [out]) => ui.console4(Path::new(out)),
-        (Some("livegraph"), [out]) => ui.livegraph(Path::new(out)),
-        (Some("todo"), [out]) => ui.todo(Path::new(out), ""),
+        (Some("console4"), [out]) => {
+            ui.console4(Path::new(out), Line::Spec01)?;
+            ui.installed()
+        }
+        (Some("pages"), [out]) => ui.pages(Path::new(out)),
+        (Some("todo"), [out]) => ui.todo(Path::new(out), "", Line::Spec01),
         (Some("todo"), [out, profiles]) => {
-            ui.todo(Path::new(out), profiles.to_str().ok_or("invalid profiles")?)
+            let profiles = profiles.to_str().ok_or("invalid profiles")?;
+            ui.todo(Path::new(out), profiles, Line::Spec01)
         }
         _ => Err("invalid task or arguments".into()),
     }

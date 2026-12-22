@@ -138,15 +138,17 @@ fn a_change_to_any_expected_artifact_fails_the_comparison() {
     let golden = ui.root.join(GOLDEN);
     let todo = ui.root.join(TODO);
     let mut files = vec![ui.root.join(RUNTIME)];
+    let pages = ui.root.join(PAGES);
+    for page in pages::PAGES {
+        for dir in [
+            pages.join(page.name).join("out/ui-web"),
+            ui.root.join(page.golden()),
+        ] {
+            files.extend(page.files.iter().map(|name| dir.join(name)));
+        }
+    }
     for (dir, names) in [
-        (
-            ui.root.join(LIVE).join("site"),
-            "live.html current.html hidden.html app.js graph.mjs graph.wasm",
-        ),
-        (
-            golden.join("livegraph-page"),
-            "live.html current.html hidden.html",
-        ),
+        (ui.root.join(LIVE), "app.js graph.mjs graph.wasm"),
         (ui.root.join("build/layout-wasm"), "graph.mjs graph.wasm"),
         (todo.join("default"), "index.html routes.json"),
         (golden.join("todo-docker"), "index.html routes.json"),
@@ -167,6 +169,9 @@ fn a_change_to_any_expected_artifact_fails_the_comparison() {
         ui.compare_sites()?;
         for fixture in &FIXTURES {
             ui.compare_console4(&ui.root.join(fixture.name), fixture)?;
+        }
+        for page in pages::PAGES {
+            ui.compare_page(page, &pages.join(page.name))?;
         }
         Ok(())
     };
@@ -310,7 +315,7 @@ fn playwright_receives_the_checked_spec_and_every_site_and_service() {
         ("UI_WEB_CONSOLE", "todo-console/renamed"),
         ("UI_WEB_CONSOLE_MOVED", "todo-console/moved"),
         ("UI_WEB_PROJECT", "todo-console/project"),
-        ("UI_WEB_SITE", "livegraph-site/site"),
+        ("UI_WEB_SITE", "pages/livegraph/out/ui-web"),
         ("UI_WEB_SERVICE4", "todo-docker-service-v2/build/go/todo"),
         ("UI_WEB_CONSOLE4", "console4/todo/out/ui-web"),
         (
@@ -331,38 +336,122 @@ fn fixture_manifests_use_the_selected_protocol_and_local_writer() {
     let tmp = Scratch::new();
     let ui = tmp.ui();
     let digest = format!("sha256:{}", "a".repeat(64));
-    for (name, template, protocol, input) in [
+    let program = format!("\"{}/build/writers/release/spec-ui\"", ui.root.display());
+    for (name, template, spec, inputs) in [
         (
             "todo",
             include_str!("../fixtures/todo.spec.in"),
-            3,
-            "routesOf = todo",
-        ),
-        (
-            "live",
-            include_str!("../fixtures/live.spec.in"),
-            3,
-            r#""Live.spec", "Current.spec", "Hidden.spec", "page.spec", "transport.spec""#,
+            "spec 0.1\n",
+            ["protocol = 3", "routesOf = todo", "program = "],
         ),
         (
             "kinds",
             include_str!("../fixtures/console4.spec.in"),
-            4,
-            r#"name = "kinds-console4""#,
+            "spec 0.1\n",
+            ["protocol = 4", r#"name = "kinds-console4""#, "program = "],
+        ),
+        (
+            "todo-03",
+            include_str!("../fixtures/todo-03.spec.in"),
+            "spec 0.3\n",
+            ["protocol: 3;", "routesOf: todo;", "program: "],
+        ),
+        (
+            "kinds-03",
+            include_str!("../fixtures/console4-03.spec.in"),
+            "spec 0.3\n",
+            ["protocol: 4;", r#"name: "kinds-03-console4";"#, "program: "],
         ),
     ] {
         let path = tmp.0.join(name);
         ui.manifest(&path, template, name, &digest).unwrap();
         let text = fs::read_to_string(&path).unwrap();
-        assert!(text.contains(&format!("protocol = {protocol}")));
-        assert!(text.contains(input));
-        assert!(text.contains(&format!(
-            r#"program = "{}/build/writers/release/spec-ui""#,
-            ui.root.display()
-        )));
-        assert_eq!(text.contains(&digest), name != "live");
-        assert_eq!(text.contains("Hidden.spec"), name == "live");
+        for input in inputs {
+            assert!(text.contains(input), "{name}: {input}");
+        }
+        assert!(text.starts_with(spec) && text.contains(&program));
+        assert_eq!(text.contains(r#""page.spec""#), spec == "spec 0.3\n");
+        assert!(text.contains(&digest));
         assert!(!text.contains('@'));
         assert!(ui.manifest(&path, template, name, &digest).is_err());
     }
+}
+
+#[test]
+fn every_page_names_its_units_and_its_golden_files() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .unwrap();
+    let fixtures = root.join("writers/fixtures");
+    for page in pages::PAGES {
+        for source in page.sources() {
+            assert!(fixtures.join(&source).exists(), "{}: {source}", page.name);
+        }
+        for file in page.files {
+            let golden = root.join(page.golden()).join(file);
+            assert!(golden.is_file(), "{}", golden.display());
+        }
+        let writer = Path::new("/tools/spec-ui");
+        let text = page.manifest(writer).unwrap();
+        assert!(text.starts_with("spec 0.1\n") && !text.contains('@'));
+        assert_eq!(text.contains("single-file\"]]"), page.name == "single-file");
+        if let Some(service) = page.service {
+            for unit in service.sources() {
+                assert!(fixtures.join(&unit).is_file(), "{unit}");
+                assert!(!page.sources().contains(&unit));
+            }
+        }
+        let site = page.site(writer).unwrap();
+        assert_eq!(
+            site.is_some(),
+            ["machine", "marks", "messages", "workbench"].contains(&page.name)
+        );
+        match site {
+            Some(site) => {
+                assert!(site.starts_with("spec 0.3\n") && !site.contains('@'));
+                assert!(site.contains("    routesOf: "));
+                assert!(site.contains(r#"program: "/tools/spec-ui";"#));
+                assert!(!text.contains("Plugin"));
+                pages::draft(&site).unwrap();
+            }
+            None => assert!(text.contains(r#"program = "/tools/spec-ui""#)),
+        }
+    }
+}
+
+#[test]
+fn a_page_is_built_over_the_draft_by_one_changed_line() {
+    let text = "Plugin uiWeb {\n    protocol: 3;\n}\n";
+    assert_eq!(
+        pages::draft(text).unwrap(),
+        "Plugin uiWeb {\n    protocol: 4;\n}\n"
+    );
+    assert!(pages::draft("").is_err());
+    assert!(pages::draft(&text.repeat(2)).is_err());
+}
+
+#[test]
+fn upgraded_units_are_the_active_ones() {
+    let tmp = Scratch::new();
+    let [upgraded, active] = ["upgraded", "active"].map(|n| tmp.0.join(n));
+    for dir in [&upgraded, &active] {
+        fs::create_dir(dir).unwrap();
+        assert!(pages::compare_units(&upgraded, &active).is_err());
+    }
+    let unit = |dir: &Path, name: &str, text: &str| fs::write(dir.join(name), text).unwrap();
+    for dir in [&upgraded, &active] {
+        unit(dir, "page.spec", "expected");
+    }
+    unit(&active, "README.md", "notes");
+    unit(&active, ".spec", "a manifest");
+    unit(&active, "Page.jsx", "its source");
+    pages::compare_units(&upgraded, &active).unwrap();
+    unit(&upgraded, "page.spec", "unexpected");
+    assert!(pages::compare_units(&upgraded, &active).is_err());
+    unit(&upgraded, "page.spec", "expected");
+    unit(&active, "other.spec", "added");
+    assert!(pages::compare_units(&upgraded, &active).is_err());
+    unit(&upgraded, "other.spec", "added");
+    pages::compare_units(&upgraded, &active).unwrap();
 }

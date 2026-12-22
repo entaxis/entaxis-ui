@@ -362,15 +362,14 @@ tasks:
     cmds:
       - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- todo {{.SPEC | default "spec" | shellQuote}} {{.DIR | shellQuote}} {{.PROFILES | default "" | shellQuote}}
 
-  writers:livegraph:
-    desc: Build the synthetic live graph pages with the layout module and glue into DIR/site
-    internal: true
+  writers:pages:
+    desc: Upgrade the frozen model, kit, console and page fixtures to the active Spec 0.3 files, read the active JSX over spec-plugin/4 and check each built page against its golden
     deps: [writers]
     cmds:
-      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- livegraph {{.SPEC | default "spec" | shellQuote}} {{.DIR | shellQuote}}
+      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- pages {{.SPEC | default "spec" | shellQuote}} {{.OUT | default "build/writers/pages" | shellQuote}}
 
   writers:service:
-    desc: Compare the todo, live graph and spec-service/4 consoles with their goldens and test the sites and Go services in the browser
+    desc: Compare the todo and spec-service/4 consoles and the pages of the fixtures with their goldens and test the sites and Go services in the browser
     deps: [spec-cli]
     cmds:
       - task: writers:tools:test
@@ -378,7 +377,7 @@ tasks:
       - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- service {{.SPEC | default "spec" | shellQuote}}
 
   writers:console4:
-    desc: Build the todo and kinds consoles with spec-plugin/4 into OUT and check each page against its golden
+    desc: Build the todo and kinds consoles with spec-plugin/4 into OUT from Spec 0.1 projects, then those of the active package from Spec 0.3 projects, and check each page against its golden
     deps: [writers]
     cmds:
       - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- console4 {{.SPEC | default "spec" | shellQuote}} {{.OUT | default "build/writers/console4" | shellQuote}}

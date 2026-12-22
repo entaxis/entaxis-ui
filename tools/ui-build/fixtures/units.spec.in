@@ -1,0 +1,8 @@
+spec 0.1
+
+version = 2
+
+project : Project {
+    name = "fixture"
+    sources = @sources@
+}

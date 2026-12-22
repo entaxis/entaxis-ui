@@ -1,7 +1,14 @@
 spec 0.1
 
-live : Build {
-    sources = ["model", "kit", "Live.spec", "Current.spec", "Hidden.spec", "page.spec", "transport.spec"]
+version = 2
+
+project : Project {
+    name = "@name@-page"
+    sources = @sources@
+}
+
+site : Build {
+    sources = @sources@
     out = "out"
 }
 
@@ -11,4 +18,4 @@ uiWeb : Plugin {
     protocol = 3
     contributes = [Writer]
     program = @writer@
-}
+@options@}

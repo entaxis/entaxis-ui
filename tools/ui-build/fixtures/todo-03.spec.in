@@ -1,0 +1,21 @@
+spec 0.3
+
+Dependency entaxisUiConsole {
+    name: "entaxis-ui-console";
+    digest: "@digest@";
+}
+
+Build console {
+    sources: ["todo.spec", "renamed.spec", "page.spec"];
+    deps: [entaxisUiConsole];
+    out: "out";
+    routesOf: todo;
+}
+
+Plugin uiWeb {
+    name: "ui-web";
+    version: "0.1.0";
+    protocol: 3;
+    contributes: [Contribution.Writer];
+    program: @writer@;
+}
