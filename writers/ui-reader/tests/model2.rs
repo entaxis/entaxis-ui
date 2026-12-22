@@ -361,17 +361,6 @@ fn every_reader_directory_reads_its_expected_units_over_an_embedded_model() {
         let published = ui_reader::read(&v1);
         same_units(&published, &answer, common::package_of(dir));
         members += hold_enum_members(request.model.as_ref().unwrap(), &answer);
-        // The units of the console's package (console/.spec), byte for byte.
-        if let "kit" | "console/screens" = dir {
-            common::assert_expected_units(
-                &answer,
-                &format!("{fixtures}-03"),
-                &format!(
-                    "build/writers/model2-units/{}-03",
-                    common::package_of(dir).replace("::", "-")
-                ),
-            );
-        }
         common::assert_expected_units(
             &published,
             fixtures,
@@ -382,6 +371,131 @@ fn every_reader_directory_reads_its_expected_units_over_an_embedded_model() {
         );
     }
     assert_ne!(members, 0);
+}
+
+/// The model of `spec 0.3` sources, checked by themselves.
+fn checked_draft(with: &[&str]) -> v2::Model {
+    let sources: Vec<SourceFile> = common::sources(with)
+        .into_iter()
+        .map(|name| SourceFile {
+            text: common::text(&name),
+            name,
+        })
+        .collect();
+    let checked = check_sources(&sources);
+    let errors: Vec<_> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.is_error())
+        .collect();
+    assert!(errors.is_empty(), "{with:?}: {errors:#?}");
+    checked
+        .systems
+        .unwrap_or_else(|| panic!("{with:?}: sources of spec 0.3 alone"))
+}
+
+/// The units of the console package (console/.spec) are what the draft reader
+/// writes from the components of kit/ and console/screens over the package's
+/// own model, byte for byte, and the whole package checks.
+#[test]
+fn the_console_package_holds_the_units_of_its_components() {
+    const KIT: &str = "writers/fixtures/kit-03";
+    const SCREENS: &str = "writers/fixtures/console-03";
+    for (dir, with, units) in [
+        ("kit", &[".model"][..], KIT),
+        (
+            "console/screens",
+            &[".model", "console/console.spec", KIT][..],
+            SCREENS,
+        ),
+    ] {
+        let package = common::package_of(dir);
+        let request = v4::ReaderRequest {
+            protocol: v4::PROTOCOL.into(),
+            contribution: "reader".into(),
+            plugin: "jsx".into(),
+            options: [("package".into(), package.into())].into(),
+            inputs: common::active(dir),
+            model: Some(checked_draft(with)),
+        };
+        let answer = v4::read(&request);
+        assert_eq!(answer.diagnostics, vec![], "{dir}");
+        assert_ne!(
+            hold_enum_members(request.model.as_ref().unwrap(), &answer),
+            0,
+            "{dir}"
+        );
+        common::assert_expected_units(
+            &answer,
+            units,
+            &format!("build/writers/draft-units/{}", package.replace("::", "-")),
+        );
+    }
+    checked_draft(&[".model", "console", KIT, SCREENS]);
+}
+
+/// The first declaration, field, member or value of `old` that `new` lacks.
+/// A declaration may grow and stand elsewhere; `seq` and places are no part
+/// of what it says.
+fn lost(old: &Json, new: &Json, at: &str) -> Option<String> {
+    match (old, new) {
+        (Json::Object(old), Json::Object(new)) => old
+            .iter()
+            .filter(|(key, _)| !matches!(key.as_str(), "seq" | "span" | "spans"))
+            .find_map(|(key, value)| match new.get(key) {
+                Some(kept) => lost(value, kept, &format!("{at}.{key}")),
+                None => Some(format!("{at}.{key}")),
+            }),
+        (Json::Array(old), Json::Array(new)) => old.iter().enumerate().find_map(|(i, item)| {
+            if let Some(name) = item.get("name") {
+                let at = format!("{at}[{name}]");
+                let mut losses = new
+                    .iter()
+                    .filter(|n| n.get("name") == Some(name))
+                    .map(|kept| lost(item, kept, &at));
+                let Some(first) = losses.next() else {
+                    return Some(at);
+                };
+                return first.filter(|_| losses.all(|l| l.is_some()));
+            }
+            let kept = new.iter().any(|n| lost(item, n, at).is_none());
+            (!kept).then(|| format!("{at}[{i}]"))
+        }),
+        _ => (old != new).then(|| at.to_owned()),
+    }
+}
+
+/// Both directions of the upgrade (records/spec-0.3.md): the active package
+/// holds every declaration of the frozen `spec 0.1` package as spec embeds
+/// it, and projects to a `spec-model/1` with every one of the original, which
+/// is what a writer of `spec-plugin/3` reads.
+#[test]
+fn the_active_package_keeps_every_frozen_declaration() {
+    let frozen = common::model_of(&[
+        "writers/fixtures/model-01",
+        "writers/fixtures/console-01/console.spec",
+    ])
+    .without_locations();
+    let active = checked_draft(&[".model", "console/console.spec"]).without_locations();
+    let json = |m: Result<Json, serde_json::Error>| m.expect("a model as JSON");
+    let embedded = v2::embed(&frozen).expect("the frozen package embeds");
+    assert_eq!(
+        lost(
+            &json(serde_json::to_value(embedded.without_locations())),
+            &json(serde_json::to_value(&active)),
+            "model"
+        ),
+        None
+    );
+    let projected = v2::project(&active).expect("the active package projects");
+    assert_eq!(
+        lost(
+            &json(serde_json::to_value(&frozen)),
+            &json(serde_json::to_value(projected.without_locations())),
+            "model"
+        ),
+        None
+    );
 }
 
 /// Root references in the checked context have no package in their model

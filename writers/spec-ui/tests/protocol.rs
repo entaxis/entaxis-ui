@@ -595,43 +595,43 @@ fn a_request_of_an_earlier_version_is_refused() {
 const SCREENS: [(&str, &str); 10] = [
     (
         "Console",
-        include_str!("../../../console/screens/Console.jsx"),
+        include_str!("../../fixtures/jsx/console/Console.jsx"),
     ),
     (
         "EventForm",
-        include_str!("../../../console/screens/EventForm.jsx"),
+        include_str!("../../fixtures/jsx/console/EventForm.jsx"),
     ),
     (
         "EventForm4",
-        include_str!("../../../console/screens/EventForm4.jsx"),
+        include_str!("../../fixtures/jsx/console/EventForm4.jsx"),
     ),
     (
         "InputControl",
-        include_str!("../../../console/screens/InputControl.jsx"),
+        include_str!("../../fixtures/jsx/console/InputControl.jsx"),
     ),
     (
         "InstanceView",
-        include_str!("../../../console/screens/InstanceView.jsx"),
+        include_str!("../../fixtures/jsx/console/InstanceView.jsx"),
     ),
     (
         "InstanceView4",
-        include_str!("../../../console/screens/InstanceView4.jsx"),
+        include_str!("../../fixtures/jsx/console/InstanceView4.jsx"),
     ),
     (
         "TraceLine",
-        include_str!("../../../console/screens/TraceLine.jsx"),
+        include_str!("../../fixtures/jsx/console/TraceLine.jsx"),
     ),
     (
         "TraceLine4",
-        include_str!("../../../console/screens/TraceLine4.jsx"),
+        include_str!("../../fixtures/jsx/console/TraceLine4.jsx"),
     ),
     (
         "TypeScreen",
-        include_str!("../../../console/screens/TypeScreen.jsx"),
+        include_str!("../../fixtures/jsx/console/TypeScreen.jsx"),
     ),
     (
         "TypeView",
-        include_str!("../../../console/screens/TypeView.jsx"),
+        include_str!("../../fixtures/jsx/console/TypeView.jsx"),
     ),
 ];
 
@@ -757,9 +757,9 @@ fn an_unknown_reader_is_refused() {
 
 #[test]
 fn the_reader_jsx_reads_the_kit() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../kit");
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/jsx/kit");
     let mut names: Vec<String> = std::fs::read_dir(&dir)
-        .expect("kit/")
+        .expect("the published kit")
         .map(|e| {
             e.expect("an entry")
                 .file_name()

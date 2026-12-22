@@ -15,14 +15,43 @@ pub fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-pub fn text(rel: &str) -> String {
-    std::fs::read_to_string(root().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
+/// The components the published protocols read, under the directory their
+/// requests name: the texts of 2026-12-22, frozen as the model they are read
+/// with is (writers/fixtures/model-01). The active components belong to the
+/// Spec 0.3 package and may use what that model does not declare
+/// (records/spec-0.3.md).
+const PUBLISHED: [(&str, &str); 2] = [
+    ("kit", "writers/fixtures/jsx/kit"),
+    ("console/screens", "writers/fixtures/jsx/console"),
+];
+
+fn stored(rel: &str) -> PathBuf {
+    let dir = PUBLISHED.iter().find_map(|(named, kept)| {
+        let rest = rel.strip_prefix(named)?;
+        (rest.is_empty() || rest.starts_with('/')).then(|| format!("{kept}{rest}"))
+    });
+    root().join(dir.as_deref().unwrap_or(rel))
 }
 
-/// The files of `dir` with `ext`, sorted, as `dir/<name>`.
-pub fn files(dir: &str, ext: &str) -> Vec<String> {
-    let mut out: Vec<String> = std::fs::read_dir(root().join(dir))
-        .unwrap_or_else(|e| panic!("{dir}: {e}"))
+pub fn text(rel: &str) -> String {
+    std::fs::read_to_string(stored(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
+}
+
+/// The active `.jsx` files of `dir`, not the published copy `request` reads.
+pub fn active(dir: &str) -> Vec<File> {
+    names_in(&root().join(dir), ".jsx")
+        .into_iter()
+        .map(|name| File {
+            path: format!("{dir}/{name}"),
+            text: std::fs::read_to_string(root().join(dir).join(&name))
+                .unwrap_or_else(|e| panic!("{dir}/{name}: {e}")),
+        })
+        .collect()
+}
+
+fn names_in(dir: &Path, ext: &str) -> Vec<String> {
+    let mut out: Vec<String> = std::fs::read_dir(dir)
+        .unwrap_or_else(|e| panic!("{}: {e}", dir.display()))
         .map(|e| {
             e.expect("an entry")
                 .file_name()
@@ -30,10 +59,17 @@ pub fn files(dir: &str, ext: &str) -> Vec<String> {
                 .expect("UTF-8")
         })
         .filter(|n| n.ends_with(ext) && n != ext)
-        .map(|n| format!("{dir}/{n}"))
         .collect();
     out.sort();
     out
+}
+
+/// The files of `dir` with `ext`, sorted, as `dir/<name>`.
+pub fn files(dir: &str, ext: &str) -> Vec<String> {
+    names_in(&stored(dir), ext)
+        .into_iter()
+        .map(|n| format!("{dir}/{n}"))
+        .collect()
 }
 
 /// The `--with` sources of `spec read jsx <dir>` (records/console-design.md
