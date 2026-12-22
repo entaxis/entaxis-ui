@@ -165,11 +165,9 @@ impl Build {
         let dir = self.fresh(OUT.as_ref(), &["values.spec", "out"])?;
         let writer = self.root.join("build/writers/release/spec-ui");
         let sources = UNITS.map(|unit| format!("../../../{unit}"));
-        let manifest = include_str!("../fixtures/page.spec.in")
-            .replace("@name@", "values")
+        let manifest = include_str!("../fixtures/values.spec.in")
             .replace("@sources@", &serde_json::to_string(&sources)?)
-            .replace("@writer@", &serde_json::to_string(&writer)?)
-            .replace("@options@", "");
+            .replace("@writer@", &serde_json::to_string(&writer)?);
         let path = dir.join("values.spec");
         File::create_new(&path)?.write_all(manifest.as_bytes())?;
         run(self

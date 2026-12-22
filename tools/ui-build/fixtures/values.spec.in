@@ -1,0 +1,14 @@
+spec 0.1
+
+values : Build {
+    sources = @sources@
+    out = "out"
+}
+
+uiWeb : Plugin {
+    name = "ui-web"
+    version = "0.1.0"
+    protocol = 3
+    contributes = [Writer]
+    program = @writer@
+}
