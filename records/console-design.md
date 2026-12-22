@@ -1634,11 +1634,13 @@ the kit's components, and both came from a checkout of this repository, whose re
 the program's. `spec-ui source <directory>` now writes `.model` and `kit` of the revision the program was
 built from, byte for byte, and with them `.model/plan`, the roadmap as a package of its own, which
 another repository's records may link. A build script lists the files, so a new component needs no second
-entry. The command refuses a directory that holds one of the two, because a component a later revision
-removed would stay in it. Two alternatives were left out. An installed package of Spec holds `*.spec`
-files and their resources, so it has no place for JSX, and `spec install` fetches nothing by a revision.
-The kit's generated units would do without JSX, but a project reads them with its own options. The
-console package still needs a checkout, since it takes the console's units too.
+entry. The command refuses a directory that holds something, because a component a later revision removed
+would stay in it. It writes into a directory beside the one it names, `<directory>.partial-<process>`,
+and renames that at the end, so a run that is cut off leaves nothing a project could take for the whole.
+Two alternatives were left out. An installed package of Spec holds `*.spec` files and their resources, so
+it has no place for JSX, and `spec install` fetches nothing by a revision. The kit's generated units
+would do without JSX, but a project reads them with its own options. The console package still needs a
+checkout, since it takes the console's units too.
 
 **D198 A list the writer reads as empty is empty in the model too.** A use of a binding that takes no input
 left `HttpUse.fields` out, and the writer and the reader read that as an empty list. The model declared no

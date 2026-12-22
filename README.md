@@ -86,9 +86,9 @@ console package of step 2.
 2. Install the IR, the package `ui`. A project depends on one of the two packages below, never
    on both, since each holds `ui`. An installed package cannot depend on another, so the console
    package holds the IR too. `spec-ui source <directory>` writes the IR, `.model`, and the kit's
-   components, `kit`, of the program's own revision into a directory that holds neither. The plan of
-   entaxis-ui, a package of its own, comes with them in `.model/plan`. The console package is
-   installed in a checkout.
+   components, `kit`, of the program's own revision into a new directory, which is there whole or
+   not at all. The plan of entaxis-ui, a package of its own, comes with them in `.model/plan`. The
+   console package is installed in a checkout.
 
    ```sh
    spec-ui source build/ui

@@ -77,23 +77,38 @@ pub const LAYOUT: LayoutModule = LayoutModule {
 /// its path in this repository, which the build script lists.
 pub const SOURCE: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/source.rs"));
 
-/// Writes [`SOURCE`] below `to`, which it creates. A directory that holds
-/// `.model` or `kit` is refused and left as it is, since a file of another
-/// revision would stay beside the new ones.
+/// Writes [`SOURCE`] as the directory `to`, whole or not at all: the files go
+/// into a directory of this process beside it, which takes the name `to` at
+/// the end. A run that is cut off leaves that one, `<to>.partial-<process>`,
+/// and no `to`. A directory that holds anything is refused and left as it is,
+/// since a file of another revision would stay beside the new ones.
 pub fn write_source(to: &Path) -> Result<(), String> {
-    for dir in [".model", "kit"] {
-        if to.join(dir).symlink_metadata().is_ok() {
-            return Err(format!(
-                "`{}` already holds `{dir}`: remove it first",
-                to.display()
-            ));
-        }
+    let shown = to.display();
+    match std::fs::read_dir(to).map(|mut entries| entries.next().is_some()) {
+        Ok(true) => return Err(format!("`{shown}` is not empty: remove it first")),
+        Ok(false) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("cannot read `{shown}`: {e}")),
     }
+    let Some(name) = to.file_name() else {
+        return Err(format!("`{shown}` names no directory to create"));
+    };
+    let mut partial = name.to_os_string();
+    partial.push(format!(".partial-{}", std::process::id()));
+    let partial = to.with_file_name(partial);
+    let written = write_files(&partial).and_then(|()| std::fs::rename(&partial, to));
+    written.map_err(|e| {
+        // What this run wrote is of no use to anyone.
+        let _ = std::fs::remove_dir_all(&partial);
+        format!("cannot write `{shown}`: {e}")
+    })
+}
+
+fn write_files(to: &Path) -> std::io::Result<()> {
     for (path, bytes) in SOURCE {
         let file = to.join(path);
-        std::fs::create_dir_all(file.parent().expect("a directory"))
-            .and_then(|()| std::fs::write(&file, bytes))
-            .map_err(|e| format!("cannot write `{}`: {e}", file.display()))?;
+        std::fs::create_dir_all(file.parent().expect("a directory"))?;
+        std::fs::write(&file, bytes)?;
     }
     Ok(())
 }
