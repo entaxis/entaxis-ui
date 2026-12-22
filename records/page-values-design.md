@@ -2,18 +2,17 @@
 
 Design of how an authored page (JSX read into the IR, rendered by `ui-web`) shows values of the
 model it is built from: records, their fields, derived fields and answers, resolved when the page
-is built and written into the one static file. No code exists for it. Nothing is built on this
-record before the owner has answered §6: how a page gets a model's values is architecture, which
-the owner decides (org adr-0009, adr-0082). The record is written for the owner and for the
-sessions that maintain this repository and spec.
+is built and written into the one static file. No code existed for it when it was written. The
+record is written for the owner and for the sessions that maintain this repository and spec.
 
-Built after this record was written, on entaxis-org's order of 2026-12-19, which needs no answer
-to §6: part 1 of §3, the same whoever evaluates later. The two argument forms of §2.2 for stored
-values and the refusals of §4.2 that need no evaluator are `records/console-design.md` D170. A
-derived field and an answer are refused there by name until §6 is answered. The digest as a value
-a page shows (§5.4) is D171; the digest in the head of every page (§4.1) is not built. A link in
-authored JSX (§5.1) is D172. The filter control and the dependency graph (§5.2, §5.3) are not
-built.
+The owner chose A of §6 on 2026-12-22 (org adr-0235): the `spec` that checks a unit evaluates the
+values, and the writer's request carries them. Part 1 of §3 is built and the same whoever
+evaluates. The two argument forms of §2.2 for stored values and the refusals of §4.2 that need no
+evaluator are `records/console-design.md` D170. A derived field and an answer are refused there by
+name until the request carries them (`spec-writer-request-carries-no-evaluated-values`). `task
+writers:values` holds the pages to what spec prints (D202). The digest as a value a page shows
+(§5.4) is D171; the digest in the head of every page (§4.1) is not built. A link in authored JSX
+(§5.1) is D172. The filter control and the dependency graph (§5.2, §5.3) are not built.
 
 How to read it:
 
@@ -66,7 +65,7 @@ The requirement, each part with what a test observes:
 | R1 | An authored page declares in its own source which values of the model it shows: typed entry parameters and field paths from them. No value is typed by hand and no program stands between the model and the page. | The fixture's JSX and page record hold no figure of the fixture's records. |
 | R2 | The build resolves every such value and writes it as production HTML. The page has no live binding. | `output = single-file` accepts the page; the golden file holds the values; they show with scripting off. |
 | R3 | A value the model cannot give fails the build with one error that names the page, the path and the instance and field. Nothing is written. | One negative fixture each for an unknown value, an evaluation that stops and a query that does not answer (§4.2). |
-| R4 | The page says which state of the model it shows: the model's digest. A check tells a stale file. | The digest in the page equals `spec model --digest` of the fixture; a changed record changes it; the freshness check of §4.1 fails on an edited file. |
+| R4 | The page says which state of the model it shows: the model's digest. A check tells a stale file. | The digest in the page equals the one `spec check --json --phase build` prints for the fixture (D202); a changed record changes it; the freshness check of §4.1 fails on an edited file. |
 | R5 | Every value in the page is the value `spec` gives for the same model. The page computes none by rules of its own. | The fixture's values equal the state `spec sim --step --initial` prints for the unit. |
 | R6 | The structure stays authored: the writer adds no element the JSX does not hold, and a list shows in the order its value has. The page does not sort, filter or count a subset. | The golden's elements map one to one to the JSX; a ranked list is in the order of the value. |
 
@@ -402,7 +401,7 @@ So the parts of the first consumer's page split three ways:
 - The page carries the digest of the model it was built from, `WriterRequest.digest` (E8, E16):
   as a value the page shows (§5.4) and, *Proposed*, in the head of every page the writer writes.
 - Two checks, of different strength. The digest in the tracked file against
-  `spec model --digest` (spec `crates/cli/src/lib.rs:178-180`) tells that the records moved
+  the one `spec check --json --phase build` prints (D202) tells that the records moved
   since the build, without a writer. A fresh build compared byte for byte with the tracked file
   tells everything else too: the writer, the kit, the theme, the evaluator. It needs a build
   that gives the same bytes for the same request, and a command that compares, which spec does
@@ -469,8 +468,8 @@ here.
 4. **The build's digest as a page value.** E6. Place: `writers/ui-web/src/lib.rs:313-325` and a
    type-directed entry parameter as `ui::Service` is (`compile.rs:532-540`;
    `.model/page.spec`). *Closing test:* a fixture page shows `sha256:` and 64 hex digits equal
-   to `spec model --digest` of its unit; changing a record's value changes it; reformatting the
-   source does not.
+   to the one spec prints for its unit in the phase `build` (D202); changing a record's value
+   changes it; reformatting the source does not.
 
 ## 6. Options for the owner
 

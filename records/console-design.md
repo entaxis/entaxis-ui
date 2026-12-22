@@ -1736,3 +1736,13 @@ starts by hand only, and its name says why. The published site stays as the run 
 change of the documentation is published once the site is built by `spec build --target ui-web`.
 `task check:release` says in its description that it is not to be run. Its tasks and the workflow's
 steps go one by one, each when its row of the [parity ledger](parity.md) is proven.
+
+**D202 The pages of a model's records are held to what spec prints (extends D170 and D171).** The tests
+of the writer compared a page with the writer's own reading of the model. `task writers:values` builds
+the pages of `writers/fixtures/jsx/records` and `jsx/stamp` with `spec build` and reads two answers of the
+same `spec` over the same files. Every text of the board beside its column heads is computed from the
+state `spec sim --step --initial` prints and compared by element, so a value the page adds, drops or
+changes fails by name. The digest on the stamped page is the one of `spec check --json --phase build`. It
+is not the one of `spec model --digest`, which D171 and the design named: a digest covers the active
+contexts (spec `docs/manifest.md` §7), a build has the phase `build` and `spec model` has none, so the two
+differ for every page. A check of a stale page compares with the phase `build`.
