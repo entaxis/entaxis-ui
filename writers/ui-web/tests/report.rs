@@ -439,6 +439,64 @@ fn the_landmarks_of_a_page_are_held_to_their_rules() {
     );
 }
 
+/// A label is written or refused, never dropped (D200): a group, a link and
+/// a button are named by it, and a text, which its own words name, takes
+/// none. A link and a button have no other role than their own.
+#[test]
+fn a_label_is_written_or_refused() {
+    let labelled = |kind: &str, role: &str, fields: &str| {
+        el("a", kind, &format!("{fields}    semantics = a_sem\n"))
+            + &sem("a_sem", role, "    label = a_l\n")
+            + &runs("a_l", "Ports by layer")
+            + &runs("a_t", "Ports")
+    };
+    for kind in ["Column", "Row", "Grid", "Stack", "Scroll", "Group"] {
+        let files =
+            probe(&["a"], &labelled(kind, "Group", "")).unwrap_or_else(|r| panic!("{}", r.message));
+        let page = file(&files, "probe.html");
+        assert!(
+            page.contains("id=\"probe.a\" aria-label=\"Ports by layer\"")
+                && page.contains("role=\"group\""),
+            "{kind}: {page}"
+        );
+    }
+    let link = |role: &str| {
+        labelled("Link", role, "    text = a_t\n    destination = a_d\n")
+            + "a_d : Destination {\n    href = a_h\n}\n\n"
+            + &runs("a_h", "#ports")
+    };
+    let filtered = labelled("Column", "Group\n    control = Filtered", "");
+    for named in [link("Link"), filtered, labelled("Button", "Button", "")] {
+        let files = probe(&["a"], &named).unwrap_or_else(|r| panic!("{}", r.message));
+        let page = file(&files, "probe.html");
+        assert!(page.contains("aria-label=\"Ports by layer\""), "{page}");
+    }
+    for (role, unit) in [
+        ("Heading", link("Heading")),
+        ("Link", labelled("Button", "Link", "")),
+    ] {
+        refused(
+            probe(&["a"], &unit),
+            "ui-web-unsupported",
+            &format!("of role {role}"),
+        );
+    }
+    for (kind, role) in [
+        ("Text", "Paragraph"),
+        ("Text", "Status"),
+        ("Text", "Code"),
+        ("Text", "Checkbox\n    control = Checkbox"),
+        ("Text", "Option\n    control = Option"),
+        ("Heading", "Heading"),
+    ] {
+        refused(
+            probe(&["a"], &labelled(kind, role, "    text = a_t\n")),
+            "ui-web-invalid",
+            "is named by its text, and takes no label",
+        );
+    }
+}
+
 /// A meter needs its value and its label; its numbers are digits with an
 /// optional point and at most nine digits after it, its min no more than
 /// its max; and a meter's numbers belong to a meter alone (D105).

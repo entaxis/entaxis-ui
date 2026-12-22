@@ -92,7 +92,8 @@ requests keep their existing version. Model 2 values use Spec's canonical
 byte text. The UI rejects supplied secret contents and masks secret markers
 in a trace. A marker cannot be replayed as a credential.
 
-Use `task writers:service SPEC=<path>` with the exact compiler from that pin.
+`task writers:service` builds the compiler of that pin, or takes the one that
+`SPEC=<path>` names (since [D199](console-design.md)).
 The [build commands](../tools/ui-build/src/main.rs) check its commit and
 clean status before building the two service versions. They exercise the
 generated services with Chromium and compare the console pages with their
@@ -520,6 +521,10 @@ instances only, so the IR's types alone block their models.
 ## Status at a578054
 
 ### Coded on this branch
+
+The branch is `eui-spec03` (acc7bab). It and `eui-spec03-main` (8d85de6) were deleted on 22 December
+2026, after 399d8df had brought their content to main. entaxis-org keeps both with their full history in
+`entaxis-ui-spec03-branches-20261222.bundle`, where the commits this record names resolve.
 
 | Commit | What |
 |---|---|

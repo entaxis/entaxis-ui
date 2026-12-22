@@ -1698,3 +1698,41 @@ and `Theme.tokens` have none. The reader took a missing list as empty too. It no
 the model it is given, in both versions of the model, and refuses a list without one at the place in the
 JSX that names the record. It reads `HttpUse.fields` and the `parameters` of an `Action` and a
 `Component`, all empty by default. The digest of the package `entaxis-ui` changes with the model.
+
+**D199 The gate runs on any machine with a toolchain (revises D74, D190 and the gate's stages).**
+`task check` mixed the checks of the writers with those of UI 0.6.x, which need two Entaxis releases,
+installed browsers, Qt 6 and a checkout of the tutorial. It could run on one workstation only, and
+since org's adr-0075 stopped that engine it could not run at all: each landing ran the writers' tasks one
+by one. `task check` now holds these and nothing else. It adds the format, clippy, the check of the model
+and the tests of the roadmap, which no task ran, and `writers:service`, which was a part of the stage of
+Studio. The checks of 0.6.x keep their names under `task check:release`; the parity ledger still lists
+each. The gate installs what it reads: the Spec command line at `SPEC_REV`, as D74 had it, held to the
+pin of `writers/Cargo.lock` by `task spec-cli`; cir at `CIR_REV`; Playwright by its lock file and the
+Chromium of that version. `SPEC=<path>` still names another build of the pinned revision.
+
+Two scripts went. `layout:cir` read the layout library a third time and counted the functions in an
+inline program. The translation reads the same functions and prints what it refuses, and `cir test`
+fails on a refused test, so the task is gone and the translation fails unless cir refuses nothing. A
+shell test for `spec` on the `PATH` went with the installed command line. Every other block script,
+`sh:` and inline program belongs to a task that runs an Entaxis release. They were not written again:
+no session may run that engine, so a new form could not be tested.
+
+**D200 A label and a role are written or refused.** A plain container of role Group, or of none, took a
+label and the page did not show it: no attribute, no message. A page that names a region of a wide table
+lost that name. A Filtered, a Button, an Option and a Checkbox lost theirs too, and a Link or a Button
+lost a role that was not its own. A plain container and a Filtered are now `role="group"` with the label
+as their accessible name; a `div` without a role has none to read. The label of a Link and of a Button
+names it in place of its text, as an ActionButton's does (D146). A Text or a Heading without a field is
+named by its words, so its label is refused by name, as a Bar's is (D107), and so is another role of a
+Link or a Button. A label that is absent when the page is built is none. The other fields of an element
+were read for the same loss: each is written or refused. No component of the kit gives such a label, so
+no page of the kit changes.
+
+**D201 The documentation is published by hand until the new writer builds it.** The workflow
+`site.yml` ran at every push to `main` and at every pull request: it downloaded Entaxis 0.7.3, rendered
+the site with it and published the result. So a change of the writers alone started the engine that org's
+adr-0075 stopped, and published the same 41 files again with a new record of its browser timings. It now
+starts by hand only, and its name says why. The published site stays as the run of `3ad1761` left it. A
+change of the documentation is published once the site is built by `spec build --target ui-web`.
+`task check:release` says in its description that it is not to be run. Its tasks and the workflow's
+steps go one by one, each when its row of the [parity ledger](parity.md) is proven.

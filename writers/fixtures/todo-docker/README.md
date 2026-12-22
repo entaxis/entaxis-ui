@@ -17,8 +17,8 @@ the model's collections, and spec refused `moved` alone (`table-not-served`, S-1
 A console's Build names `todo` in `routesOf` and calls the table of the active profiles
 (records/console-design.md D160). The writer's test holds the console of the default table to
 `writers/ui-web/tests/golden/todo-docker/` (`index.html`, `routes.json`). `task writers:service`,
-part of `task check:studio`, needs the pinned Spec CLI installed on `PATH` or supplied using
-`SPEC=<path>`. The `task spec-cli` check verifies its clean revision against `writers/Cargo.lock`.
+part of `task check`, builds the Spec CLI of the pinned revision into `build/spec`, or takes the one
+that `SPEC=<path>` names. `task spec-cli` holds its clean revision to the one in `writers/Cargo.lock`.
 It builds the console with `spec build --target ui-web` for the default table, byte for
 byte the golden files, for the profile `moved`, and for the profiles `moved` and `renamed`, byte for
 byte the console of `moved`, and the Go service of `todo` with both profiles

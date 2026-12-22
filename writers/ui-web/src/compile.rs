@@ -3504,8 +3504,23 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 "a {kind} with a role: the kind of a ring and of its part is its semantics"
             )));
         }
-        if matches!(kind, "Bar" | "RingPart") && label.is_some() {
+        let text_alone = matches!(kind, "Text" | "Heading")
+            && matches!(
+                control,
+                "" | "AccessNotice" | "FilterCount" | "Option" | "Checkbox"
+            )
+            && role != Some("Meter");
+        if matches!(kind, "Bar" | "RingPart") && label.is_some()
+            || text_alone && given(&label).is_some()
+        {
             return Err(el.invalid(format!("a {kind} is named by its text, and takes no label")));
+        }
+        if matches!(kind, "Link" | "Button")
+            && let Some(other) = role.filter(|r| *r != kind)
+        {
+            return Err(el.unsupported(format!(
+                "a {kind} of role {other}: the kind of a link and of a button is its role"
+            )));
         }
         if (code.markers.is_some() || code.lines.is_some() || code.file.is_some())
             && !matches!(control, "CodeEditor" | "CodeView")
@@ -4142,6 +4157,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     "class",
                     class(&[json!(kind), json!("ui-filtered")], &variant),
                 );
+                node.group_name(&label);
                 node.extra.insert("filtered".into(), json!(true));
                 node.kids = kids;
             }
@@ -4172,14 +4188,16 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 // one (D106).
                 if let Some((_, tag)) = LANDMARKS.iter().find(|(l, _)| Some(*l) == landmark) {
                     node.tag = tag;
-                    if let Some(l) = &label {
-                        node.attr("aria-label", l.clone());
+                    if let Some(l) = given(&label) {
+                        node.attr("aria-label", l);
                     }
                 } else if !matches!(role, None | Some("Group")) {
                     return Err(el.unsupported(format!(
                         "a {kind} of role {} without its control",
                         role.unwrap_or_default()
                     )));
+                } else {
+                    node.group_name(&label);
                 }
                 node.attr("class", kind_class(kind));
                 node.kids = kids;
@@ -4413,7 +4431,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 // A label names the button in place of its text, such as the
                 // row it acts on, filled per row (D146); an absent one, the
                 // empty text, leaves the button named by its text.
-                if let Some(label) = label.clone().filter(|l| l != &json!("")) {
+                if let Some(label) = given(&label) {
                     node.attr("aria-label", label);
                 }
                 node.kids = text_nodes();
@@ -4519,6 +4537,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 )?;
                 node.tag = "a";
                 self.link(&d, scope, &mut node)?;
+                // A label names the link in place of its text, as a button's
+                // does (D146, D200).
+                if let Some(l) = given(&label) {
+                    node.attr("aria-label", l);
+                }
                 if variant.is_some() {
                     node.attr("class", variant_class(&[]));
                 }
@@ -4755,6 +4778,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     };
                     node.bools.insert("disabled".into(), off);
                 }
+                if let Some(l) = given(&label) {
+                    node.attr("aria-label", l);
+                }
                 node.kids = kids;
             }
             (kind, control) => {
@@ -4906,6 +4932,15 @@ impl El {
 
     fn attr(&mut self, name: &str, parts: Json) {
         self.attrs.insert(name.into(), parts);
+    }
+
+    /// The name of a group (D200): an assistive technology reads the name
+    /// of a `div` only with its role, so a group without one has neither.
+    fn group_name(&mut self, label: &Option<Json>) {
+        if let Some(l) = given(label) {
+            self.attr("role", json!("group"));
+            self.attr("aria-label", l);
+        }
     }
 
     fn json(self) -> Json {
@@ -5591,6 +5626,12 @@ fn set_bar_widths(nodes: &mut [Json], widths: &mut dyn Iterator<Item = String>) 
             set_bar_widths(kids, widths);
         }
     }
+}
+
+/// The label an element has: an absent one is the empty text and names
+/// nothing.
+fn given(label: &Option<Json>) -> Option<Json> {
+    label.clone().filter(|l| l != &json!(""))
 }
 
 /// Each item of a collection in its own list item: every element and text,

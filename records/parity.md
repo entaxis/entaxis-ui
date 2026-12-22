@@ -367,7 +367,7 @@ Note on the `random-walk` row U-cli-11 (P-commands-41 and 43): when `random-walk
 
 | id | 0.6.x evidence | feature | packages | phase | new line |
 |---|---|---|---|---|---|
-| U-task-01 | `task` and `task check`: the whole ledger | Run the conformance suite | all | 8 | open |
+| U-task-01 | `task check:release`, `task` and `task check` until D199: the whole ledger | Run the conformance suite | all | 8 | open |
 | U-task-02 | `task check:build`: P-pins to P-commands, P-check-build | Check model, targets and CLI and build the pair used by Studio | all up to `entaxis-ui-command` (8) | 8 | open |
 | U-task-03 | `task check:studio`: P-studio, P-check-studio, P-library, P-pages, P-reviewed | Check Studio and the installation against the pair | `ui-install` (8) | 8 | open |
 | U-task-04 | `task releases`: added after 5e03c91, not in the gate | Download the pinned 0.3.0 and 0.7.3 releases and check their SHA-256 | toolchain | 1 | open |

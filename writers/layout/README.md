@@ -9,11 +9,12 @@ The crate has no dependencies.
 
 ## Reading rules
 
-`task layout:cir` reads the library and its tests with `cir-read-rust` into
-`build/layout-cir` and fails on every function the reader refuses, naming its
-position, code and reason; `check:build` runs it. The reader is cir's Rust
-front-end at the revision `CIR_REV` of `Layout.yml`, which `task layout:cir:tools`
-installs into `build/cir` with cir itself; no cir on `PATH` is read.
+`task layout:wasm` translates the library and fails on every function cir's
+reader refuses, naming its position, code and reason. `task layout:cir:test`
+does the same for the tests, which it then runs on cir's interpreter.
+`task check` runs both. The reader is cir's Rust front-end at the revision
+`CIR_REV` of `Layout.yml`, which `task layout:cir:tools` installs into
+`build/cir` with cir itself; no cir on `PATH` is read.
 
 The crate stays inside what cir `docs/cir.md` §6.4 reads:
 
