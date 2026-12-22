@@ -1716,3 +1716,14 @@ fails on a refused test, so the task is gone and the translation fails unless ci
 shell test for `spec` on the `PATH` went with the installed command line. Every other block script,
 `sh:` and inline program belongs to a task that runs an Entaxis release. They were not written again:
 no session may run that engine, so a new form could not be tested.
+
+**D200 A label and a role are written or refused.** A plain container of role Group, or of none, took a
+label and the page did not show it: no attribute, no message. A page that names a region of a wide table
+lost that name. A Filtered, a Button, an Option and a Checkbox lost theirs too, and a Link or a Button
+lost a role that was not its own. A plain container and a Filtered are now `role="group"` with the label
+as their accessible name; a `div` without a role has none to read. The label of a Link and of a Button
+names it in place of its text, as an ActionButton's does (D146). A Text or a Heading without a field is
+named by its words, so its label is refused by name, as a Bar's is (D107), and so is another role of a
+Link or a Button. A label that is absent when the page is built is none. The other fields of an element
+were read for the same loss: each is written or refused. No component of the kit gives such a label, so
+no page of the kit changes.

@@ -438,6 +438,10 @@ instances only, so the IR's types alone block their models.
 
 ### Coded on this branch
 
+The branch is `eui-spec03` (acc7bab). It and `eui-spec03-main` (8d85de6) were deleted on 22 December
+2026, after 399d8df had brought their content to main. entaxis-org keeps both with their full history in
+`entaxis-ui-spec03-branches-20261222.bundle`, where the commits this record names resolve.
+
 | Commit | What |
 |---|---|
 | 80cab5b, 06f45e6, cacb83b | the pin: `w16-plugin-4` 1eb126a, then 2346679, then `w16-embed` 6c0b98a. cacb83b also reads a struct's `compat.collection` as the served record's collection and an `inferred` lifecycle (G11) |
