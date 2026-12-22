@@ -23,47 +23,7 @@ use spec_protocol::WrittenFile;
 /// its `Api` for Article, as `spec routes --default --build machine` prints
 /// it, on which the page is built (records/console-design.md D160): the
 /// page's service types are the types the table's targets name.
-const ROUTES: &str = "spec 0.1
-
-machine : Build {
-    sources = [\"transport.spec\"]
-}
-
-articleList : Route {
-    build = machine
-    method = GET
-    path = \"/api/articles\"
-    target = \"list Article\"
-}
-
-articleShow : Route {
-    build = machine
-    method = GET
-    path = \"/api/articles/{id}\"
-    target = \"show Article\"
-}
-
-articleFire : Route {
-    build = machine
-    method = POST
-    path = \"/api/articles/{id}/{event}\"
-    target = \"fire Article\"
-}
-
-articleAsk : Route {
-    build = machine
-    method = GET
-    path = \"/api/articles/{id}/queries/{query}\"
-    target = \"ask Article\"
-}
-
-articleAskBody : Route {
-    build = machine
-    method = POST
-    path = \"/api/articles/{id}/queries/{query}\"
-    target = \"ask Article\"
-}
-";
+const ROUTES: &str = include_str!("../../fixtures/machine/routes/build.spec");
 
 /// The page's build on [`ROUTES`].
 fn on_machine() -> ui_web::Options {
@@ -366,7 +326,7 @@ fn a_graph_known_when_built_ships_no_layout_module() {
 #[test]
 fn an_unsupported_graph_is_refused_by_its_reason() {
     let model = checked(&|name, t| {
-        if name.ends_with("jsx/machine/transport.spec") {
+        if name.ends_with("jsx/machine/service.spec") {
             t.replace("Published", "PublishedEverywhere")
         } else {
             t

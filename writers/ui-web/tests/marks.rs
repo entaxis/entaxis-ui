@@ -23,47 +23,7 @@ use spec_protocol::WrittenFile;
 /// The route table of the marks service's build: the default table of its
 /// `Api` for Task, as `spec routes --default --build marks` prints it, on
 /// which the page is built (records/console-design.md D160).
-const ROUTES: &str = "spec 0.1
-
-marks : Build {
-    sources = [\"transport.spec\"]
-}
-
-taskList : Route {
-    build = marks
-    method = GET
-    path = \"/api/tasks\"
-    target = \"list Task\"
-}
-
-taskShow : Route {
-    build = marks
-    method = GET
-    path = \"/api/tasks/{id}\"
-    target = \"show Task\"
-}
-
-taskFire : Route {
-    build = marks
-    method = POST
-    path = \"/api/tasks/{id}/{event}\"
-    target = \"fire Task\"
-}
-
-taskAsk : Route {
-    build = marks
-    method = GET
-    path = \"/api/tasks/{id}/queries/{query}\"
-    target = \"ask Task\"
-}
-
-taskAskBody : Route {
-    build = marks
-    method = POST
-    path = \"/api/tasks/{id}/queries/{query}\"
-    target = \"ask Task\"
-}
-";
+const ROUTES: &str = include_str!("../../fixtures/marks/routes/build.spec");
 
 fn on_marks() -> ui_web::Options {
     ui_web::Options {
