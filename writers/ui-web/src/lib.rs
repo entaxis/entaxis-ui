@@ -31,8 +31,8 @@
 //! live bindings is refused by name: a page that talks to an API is served
 //! same-origin by the service at `/`. Filters read the rows the page shows
 //! and call nothing, so a single file holds them (D187). Its raster images
-//! and an overlay's logo are data URLs of their bytes, its SVG images stand
-//! in it (D161).
+//! and an overlay's logo, icon and font files are data URLs of their bytes,
+//! its SVG images stand in it (D161, D194).
 //!
 //! A model may hold documents of the catalog contract `contracts::document`
 //! beside or instead of `ui::Page`s (records/console-design.md D70): before
@@ -74,7 +74,9 @@
 //! shows one banner (D118); a page whose Header holds no Brand is refused
 //! under a brand. The logo is a resource the build ships, an SVG or a
 //! raster image, written beside the pages at its path, or in a single file
-//! as the data URL of its bytes (D161).
+//! as the data URL of its bytes (D161). So are the overlay's icon, which each
+//! page's head links, and its font files, which the style sheet declares for
+//! the families the tokens' faces name (D194, module `fonts`).
 //!
 //! An Image shows the picture of its `source`, a `std::core::Resource` of
 //! placement Product whose bytes the writer's request of spec-plugin/3
@@ -115,6 +117,7 @@ mod answer;
 mod compile;
 mod diagram;
 mod expr;
+mod fonts;
 mod html;
 mod images;
 mod lowering;
@@ -281,8 +284,8 @@ pub struct Options {
     pub overlay: Option<String>,
     /// The bytes of the unit's resources (spec-plugin/3
     /// `WriterRequest.resources`, spec docs/resources.md §6), each by its
-    /// resource's path: the pictures of Images and of an overlay's logo
-    /// (records/console-design.md D161).
+    /// resource's path: the pictures of Images, and the logo, the icon and
+    /// the font files of an overlay (records/console-design.md D161, D194).
     pub resources: Vec<BinaryFile>,
     /// The route table of the build the pages call (spec-plugin/3
     /// `WriterRequest.routes`, spec docs/routes.md §7.4): a console's Build
@@ -609,9 +612,15 @@ fn render_pages(
         Some(o) => Some(page::Layer::read(&ir, o)?),
         None => None,
     };
-    // The pictures of the model's Images and of the overlay's logo, each a
-    // resource whose bytes the request carries (D161).
+    // The pictures of the model's Images and of the overlay, its logo and
+    // its icon, and the overlay's font files, each a resource whose bytes
+    // the request carries (D161, D194).
     let pictures = images::pictures(&ir, overlay.as_ref(), &options.resources)?;
+    let fonts = fonts::fonts(&ir, overlay.as_ref(), &options.resources)?;
+    let icon = match &overlay {
+        Some(o) => o.reference("icon")?.map(|i| &pictures[i]),
+        None => None,
+    };
     let branded = match &overlay {
         Some(o) => brand(o, &pictures)?,
         None => None,
@@ -645,23 +654,28 @@ fn render_pages(
     if layout.is_some() {
         written.extend([LAYOUT_MODULE, LAYOUT_WASM]);
     }
-    // The pictures written beside the pages: a raster Image's and the
-    // logo, an image of the page's Brand or of its banner (D161). A single
-    // file holds them as data URLs, and an Image's SVG stands in the page.
-    let mut beside: BTreeMap<&str, &Picture> = BTreeMap::new();
+    // The files written beside the pages: a raster Image's picture, the
+    // logo, an image of the page's Brand or of its banner (D161), the page's
+    // icon and the font files (D194). A single file holds them as data URLs,
+    // and an Image's SVG stands in the page.
+    let mut beside: BTreeMap<&str, &[u8]> = BTreeMap::new();
     if options.output == Output::Site {
         for picture in pictures.values() {
             let logo = matches!(&branded, Some((_, Some(l))) if l.resource == picture.resource);
-            if picture.svg.is_none() || logo {
-                beside.insert(&picture.path, picture);
+            let icon = icon.is_some_and(|i| i.resource == picture.resource);
+            if picture.svg.is_none() || logo || icon {
+                beside.insert(&picture.path, &picture.bytes);
             }
+        }
+        for font in &fonts {
+            beside.insert(&font.path, &font.bytes);
         }
     }
     for path in beside.keys() {
         if written.contains(path) {
             return Err(Refusal::invalid(
                 format!(
-                    "the picture `{path}` would be written over a file of the front end ui-web \
+                    "the resource `{path}` would be written over a file of the front end ui-web \
                      writes"
                 ),
                 None,
@@ -821,17 +835,24 @@ fn render_pages(
     }
     let (theme, mode) = theme.expect("a page has a theme");
     let themes = page::themes(&ir, theme, mode, STYLE, layer.as_ref())?;
-    let css = page::app_css(&themes, STYLE);
-    // The banner's logo: a file beside the pages, or in a single file the
-    // data URL of its bytes (D161).
+    let faces = fonts::rules(&fonts, &themes[0], options.output == Output::SingleFile)?;
+    let css = page::app_css(&themes, &faces, STYLE);
+    // The banner's logo and the page's icon: a file beside the pages, or in
+    // a single file the data URL of its bytes (D161, D194).
+    let source = |p: &Picture| match options.output {
+        Output::Site => page::Source::File(p.path.clone()),
+        Output::SingleFile => page::Source::Data(p.data_url()),
+    };
     let brand = branded.as_ref().map(|(name, logo)| page::Brand {
         name: name.clone(),
-        logo: logo.as_ref().map(|l| match options.output {
-            Output::Site => page::Logo::File(l.path.clone()),
-            Output::SingleFile => page::Logo::Data(l.data_url()),
-        }),
+        logo: logo.as_ref().map(source),
     });
     let brand = brand.as_ref();
+    let icon = icon.map(|i| page::Icon {
+        media: i.media,
+        source: source(i),
+    });
+    let icon = icon.as_ref();
     let mut files = Vec::new();
     match options.output {
         Output::Site => {
@@ -839,8 +860,11 @@ fn render_pages(
                 files.push(text_file(
                     file.to_string(),
                     page::index_html(
-                        title,
-                        *language,
+                        &page::Head {
+                            title,
+                            language: *language,
+                            icon,
+                        },
                         html,
                         *main,
                         live,
@@ -850,7 +874,7 @@ fn render_pages(
                 ));
             }
             // app.css and app.js are written once, in the site's root
-            // directory, and so is the overlay's logo.
+            // directory, and so are the overlay's logo, icon and font files.
             files.push(text_file("app.css", css));
             files.push(text_file("app.js", RUNTIME));
             // The table the pages were built with, which a deployment
@@ -860,8 +884,8 @@ fn render_pages(
                 let json = serde_json::to_string_pretty(t).expect("a route table serializes");
                 files.push(text_file(ROUTES, json + "\n"));
             }
-            for (path, picture) in &beside {
-                files.push(binary_file(*path, picture.bytes.clone()));
+            for (path, bytes) in &beside {
+                files.push(binary_file(*path, bytes.to_vec()));
             }
             // ui-layout's wasm module and its glue, once, in the site's root
             // directory, when a page draws a graph known at run time alone
@@ -889,8 +913,11 @@ fn render_pages(
                 files.push(text_file(
                     file.to_string(),
                     page::index_html(
-                        title,
-                        *language,
+                        &page::Head {
+                            title,
+                            language: *language,
+                            icon,
+                        },
                         html,
                         *main,
                         live,

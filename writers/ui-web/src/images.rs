@@ -1,15 +1,16 @@
 //! Pictures from resources (records/console-design.md D161, org decision:
 //! a declared resource only, copied beside the page, inlined when SVG; no
-//! external image URL). An Image's `source` and an overlay's `logo` name a
-//! `std::core::Resource` of placement Product (spec docs/resources.md),
-//! whose bytes the writer's request of spec-plugin/3 carries
-//! (`WriterRequest.resources`), found by the resource's `path`.
+//! external image URL). An Image's `source`, an overlay's `logo` and its
+//! `icon` (D194) name a `std::core::Resource` of placement Product (spec
+//! docs/resources.md), whose bytes the writer's request of spec-plugin/3
+//! carries (`WriterRequest.resources`), found by the resource's `path`.
 //!
 //! - An SVG is UTF-8 text holding one `svg` element and nothing that runs or
 //!   styles the page around it: no script, foreign content, `javascript:`,
 //!   event attribute or style element, no document type. An Image writes it
-//!   into the page; a logo, an image element beside the brand's name, takes
-//!   it as a file beside the pages, or as a data URL in a single file.
+//!   into the page; a logo, an image element beside the brand's name, and
+//!   the page's icon take it as a file beside the pages, or as a data URL in
+//!   a single file.
 //! - A raster image is a PNG, JPEG, GIF, WebP or AVIF whose bytes begin as
 //!   its format says: written byte for byte beside the pages at the
 //!   resource's path, or as a data URL of its bytes in a single file.
@@ -120,8 +121,8 @@ impl Picture {
     }
 }
 
-/// The pictures of the model's Images and of the overlay `overlay`, by
-/// resource instance, from the bytes `resources` carries.
+/// The pictures of the model's Images and of the overlay `overlay`, its logo
+/// and its icon, by resource instance, from the bytes `resources` carries.
 pub(crate) fn pictures(
     ir: &Ir,
     overlay: Option<&Obj>,
@@ -136,23 +137,44 @@ pub(crate) fn pictures(
             out.insert(source.to_string(), picture);
         }
     }
-    if let Some(o) = overlay
-        && let Some(logo) = o.reference("logo")?
-        && !out.contains_key(logo)
-    {
-        let picture = picture(ir, o, logo, resources)?;
-        out.insert(logo.to_string(), picture);
+    if let Some(o) = overlay {
+        for field in ["logo", "icon"] {
+            if let Some(source) = o.reference(field)?
+                && !out.contains_key(source)
+            {
+                let picture = picture(ir, o, source, resources)?;
+                out.insert(source.to_string(), picture);
+            }
+        }
     }
     Ok(out)
 }
 
-/// The picture of the resource `name` that `at` names.
-fn picture(ir: &Ir, at: &Obj, name: &str, resources: &[BinaryFile]) -> Result<Picture, Refusal> {
+/// A resource of placement Product with the bytes the request carries.
+pub(crate) struct Shipped<'m, 'r> {
+    /// The resource as a refusal names it.
+    pub(crate) what: String,
+    pub(crate) path: &'m str,
+    /// The media type it declares.
+    pub(crate) declared: Option<&'m str>,
+    /// The extension of its path, in lowercase.
+    pub(crate) ext: String,
+    pub(crate) bytes: &'r [u8],
+}
+
+/// The resource `name` that `at` names as `kind` (a picture, a font file).
+pub(crate) fn shipped<'m, 'r>(
+    ir: &Ir<'m>,
+    at: &Obj,
+    name: &str,
+    resources: &'r [BinaryFile],
+    kind: &str,
+) -> Result<Shipped<'m, 'r>, Refusal> {
     let r = ir.obj(name, "std::core::Resource")?;
     let what = format!("the resource `{name}`");
     if r.member("placement")?.unwrap_or("Product") != "Product" {
         return Err(at.invalid(format!(
-            "{what} is of placement Host, read on the host when the system runs: a picture is a \
+            "{what} is of placement Host, read on the host when the system runs: {kind} is a \
              resource of placement Product, whose bytes the build ships (spec docs/resources.md)"
         )));
     }
@@ -171,19 +193,34 @@ fn picture(ir: &Ir, at: &Obj, name: &str, resources: &[BinaryFile]) -> Result<Pi
              files of every Product resource of the unit (WriterRequest.resources)"
         )));
     };
-    let ext = path
-        .rsplit_once('.')
-        .map(|(_, e)| e.to_ascii_lowercase())
-        .unwrap_or_default();
-    let declared = r.text("media")?;
+    Ok(Shipped {
+        what,
+        path,
+        declared: r.text("media")?,
+        ext: path
+            .rsplit_once('.')
+            .map(|(_, e)| e.to_ascii_lowercase())
+            .unwrap_or_default(),
+        bytes: &file.bytes,
+    })
+}
+
+/// The picture of the resource `name` that `at` names.
+fn picture(ir: &Ir, at: &Obj, name: &str, resources: &[BinaryFile]) -> Result<Picture, Refusal> {
+    let Shipped {
+        what,
+        path,
+        declared,
+        ext,
+        bytes,
+    } = shipped(ir, at, name, resources, "a picture")?;
     if declared == Some(SVG) || (declared.is_none() && ext == "svg") {
-        let svg =
-            svg(&file.bytes).map_err(|why| at.invalid(format!("{what} (`{path}`): {why}")))?;
+        let svg = svg(bytes).map_err(|why| at.invalid(format!("{what} (`{path}`): {why}")))?;
         return Ok(Picture {
             resource: name.to_string(),
             path: path.to_string(),
             media: SVG,
-            bytes: file.bytes.clone(),
+            bytes: bytes.to_vec(),
             svg: Some(svg),
         });
     }
@@ -198,10 +235,10 @@ fn picture(ir: &Ir, at: &Obj, name: &str, resources: &[BinaryFile]) -> Result<Pi
             declared.map(|d| format!(", {d}")).unwrap_or_default()
         )));
     };
-    let fits = file.bytes.len() >= magic.len()
+    let fits = bytes.len() >= magic.len()
         && magic
             .iter()
-            .zip(&file.bytes)
+            .zip(bytes)
             .all(|(m, b)| m.is_none_or(|m| m == *b));
     if !fits {
         return Err(at.invalid(format!(
@@ -213,7 +250,7 @@ fn picture(ir: &Ir, at: &Obj, name: &str, resources: &[BinaryFile]) -> Result<Pi
         resource: name.to_string(),
         path: path.to_string(),
         media,
-        bytes: file.bytes.clone(),
+        bytes: bytes.to_vec(),
         svg: None,
     })
 }

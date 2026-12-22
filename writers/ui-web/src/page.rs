@@ -72,6 +72,17 @@ pub(crate) struct Tokens {
     pub(crate) tokens: Vec<Token>,
 }
 
+impl Tokens {
+    /// Whether a face of the tokens names the family `family`.
+    pub(crate) fn names_family(&self, family: &str) -> bool {
+        let quoted = format!("\"{family}\"");
+        self.tokens
+            .iter()
+            .filter(|t| t.form == "face")
+            .any(|t| t.css.split(", ").any(|f| f == quoted))
+    }
+}
+
 /// The CSS value of the token `t`, by its kind, or a refusal naming the
 /// token and what its value lacks.
 fn token(ir: &Ir, t: &Obj) -> Result<Token, Refusal> {
@@ -278,6 +289,18 @@ fn decimal(t: &Obj, name: &str, field: &str) -> Result<String, Refusal> {
     })
 }
 
+/// Whether `family` names a font's family: letters, digits, spaces and `-`,
+/// and no generic family.
+pub(crate) fn family_name(family: &str) -> bool {
+    !family.is_empty()
+        && !GENERIC_FAMILIES.contains(&family)
+        && !family.starts_with(' ')
+        && !family.ends_with(' ')
+        && family
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b' ' || b == b'-')
+}
+
 /// A font stack: families joined by `, `, a generic family as its keyword
 /// and any other quoted, its name of letters, digits, spaces and `-`.
 fn face(t: &Obj, name: &str, stack: &str) -> Result<String, Refusal> {
@@ -287,10 +310,7 @@ fn face(t: &Obj, name: &str, stack: &str) -> Result<String, Refusal> {
             out.push(family.to_string());
             continue;
         }
-        let plain = family
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b' ' || b == b'-');
-        if family.is_empty() || !plain || family.starts_with(' ') || family.ends_with(' ') {
+        if !family_name(family) {
             return Err(t.invalid(format!(
                 "the face `{name}` names the family `{family}`: a family is a generic one \
                  (system-ui, sans-serif, ...) or a name of letters, digits, spaces and `-`, \
@@ -681,14 +701,16 @@ fn block<'t>(tokens: impl Iterator<Item = &'t Token>, indent: &str, out: &mut St
     }
 }
 
-/// `app.css`: the tokens of `themes` (the first by default; of the second
-/// for its scheme by `prefers-color-scheme`, those a mode may change), a
-/// motion of 0 ms for a reader who prefers reduced motion, then `fixed`,
-/// its media queries with the values of the tokens they read
-/// ([`media_values`]).
-pub(crate) fn app_css(themes: &[Tokens], fixed: &str) -> String {
-    let mut out = String::from(
-        "/* Written by the writer ui-web from the tokens of the page's theme. */\n\n:root {\n",
+/// `app.css`: the rules `fonts` of the overlay's font files
+/// (records/console-design.md D194), the tokens of `themes` (the first by
+/// default; of the second for its scheme by `prefers-color-scheme`, those a
+/// mode may change), a motion of 0 ms for a reader who prefers reduced
+/// motion, then `fixed`, its media queries with the values of the tokens
+/// they read ([`media_values`]).
+pub(crate) fn app_css(themes: &[Tokens], fonts: &str, fixed: &str) -> String {
+    let mut out = format!(
+        "/* Written by the writer ui-web from the tokens of the page's theme. */\n\n{fonts}:root \
+         {{\n"
     );
     let schemes: Vec<&str> = themes.iter().map(|t| t.scheme.as_str()).collect();
     out.push_str(&format!("  color-scheme: {};\n", schemes.join(" ")));
@@ -763,8 +785,17 @@ pub(crate) fn inline_safe(text: &str, tag: &str) -> bool {
         && (tag != "script" || !(lower.contains("<!--") || lower.contains("<script")))
 }
 
-/// `index.html`: the title, the style sheet, the runtime, the page's HTML
-/// `body` in `<main>`, or in a `<div>` when it holds its own Main (`main`,
+/// What a page's head says of the page beside its style sheet and its
+/// runtime: its title, its language, on the page's root element, and the
+/// icon an overlay gives it (records/console-design.md D194).
+pub(crate) struct Head<'a> {
+    pub(crate) title: &'a str,
+    pub(crate) language: Option<&'a str>,
+    pub(crate) icon: Option<&'a Icon>,
+}
+
+/// `index.html`: the page's `about`, the style sheet, the runtime, the
+/// page's HTML `body` in `<main>`, or in a `<div>` when it holds its own Main (`main`,
 /// records/console-design.md D106), and the live program, whose JSON is kept
 /// inert inside its script element. `assets` says whether the style sheet
 /// and the runtime are linked or inline; the caller holds an inline text to
@@ -773,8 +804,7 @@ pub(crate) fn inline_safe(text: &str, tag: &str) -> bool {
 /// site's root directory, or a single file holds it as a data URL
 /// (records/console-design.md D104, D161).
 pub(crate) fn index_html(
-    title: &str,
-    language: Option<&str>,
+    about: &Head,
     body: &str,
     main: bool,
     live: &str,
@@ -797,30 +827,59 @@ pub(crate) fn index_html(
         ),
     };
     let header = brand.map(|b| b.header(root)).unwrap_or_default();
-    let lang = language
+    let lang = about
+        .language
         .map(|s| format!(" lang=\"{}\"", escape(s)))
         .unwrap_or_default();
+    let icon = about.icon.map(|i| i.link(root)).unwrap_or_default();
     format!(
         "<!doctype html>\n<html{lang}>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" \
-         content=\"width=device-width, initial-scale=1\">\n<title>{}</title>\n{head}\n</head>\n<body>\n\
-         {header}<{element} id=\"ui-root\">{body}</{element}>\n<script type=\"application/json\" \
+         content=\"width=device-width, initial-scale=1\">\n<title>{}</title>\n{icon}{head}\n</head>\n\
+         <body>\n{header}<{element} id=\"ui-root\">{body}</{element}>\n<script type=\"application/json\" \
          id=\"ui-live\">{json}</script>\n</body>\n</html>\n",
-        escape(title)
+        escape(about.title)
     )
 }
 
 /// The brand an overlay names: its name and, when it has one, its logo.
 pub(crate) struct Brand {
     pub(crate) name: String,
-    pub(crate) logo: Option<Logo>,
+    pub(crate) logo: Option<Source>,
 }
 
-/// Where a brand's logo comes from (records/console-design.md D161): its
-/// file beside the pages, by its path from the site's root directory, or in
-/// a single file the data URL of its bytes.
-pub(crate) enum Logo {
+/// The icon an overlay gives a page: its media type and its picture.
+pub(crate) struct Icon {
+    pub(crate) media: &'static str,
+    pub(crate) source: Source,
+}
+
+impl Icon {
+    /// The link of a page's head to its icon.
+    fn link(&self, root: &str) -> String {
+        format!(
+            "<link rel=\"icon\" href=\"{}\" type=\"{}\">\n",
+            self.source.address(root),
+            self.media
+        )
+    }
+}
+
+/// Where a picture of an overlay comes from (records/console-design.md
+/// D161): its file beside the pages, by its path from the site's root
+/// directory, or in a single file the data URL of its bytes.
+pub(crate) enum Source {
     File(String),
     Data(String),
+}
+
+impl Source {
+    /// Its address in a page whose way up to the site's root is `root`.
+    fn address(&self, root: &str) -> String {
+        match self {
+            Source::File(file) => format!("{root}{}", escape(file)),
+            Source::Data(url) => url.clone(),
+        }
+    }
 }
 
 impl Brand {
@@ -828,13 +887,10 @@ impl Brand {
     /// name it shows, and the name.
     fn header(&self, root: &str) -> String {
         let logo = match &self.logo {
-            Some(Logo::File(file)) => format!(
-                "<img class=\"ui-brand-logo\" src=\"{root}{}\" alt=\"\">",
-                escape(file)
+            Some(l) => format!(
+                "<img class=\"ui-brand-logo\" src=\"{}\" alt=\"\">",
+                l.address(root)
             ),
-            Some(Logo::Data(url)) => {
-                format!("<img class=\"ui-brand-logo\" src=\"{url}\" alt=\"\">")
-            }
             None => String::new(),
         };
         format!(

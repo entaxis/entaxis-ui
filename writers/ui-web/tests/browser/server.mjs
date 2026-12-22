@@ -47,7 +47,9 @@
 // report, whose tables and lists hold data (D97), at /report/data.html (tests/golden/documents);
 // none calls an API. The console with the synthetic branding overlay
 // Example Co (records/console-design.md D99, tests/golden/brand-console) lies at /brand/index.html
-// with its app.css and logo.svg, for a context without JavaScript. The synthetic page of key figures
+// with its app.css and logo.svg, for a context without JavaScript. The page of key figures with the
+// synthetic overlay of writers/fixtures/brand/shipped.spec, which ships an icon and a font (D194,
+// tests/golden/shipped-page), lies at /shipped/figures.html. The synthetic page of key figures
 // and toned badges of writers/fixtures/jsx/figures (D100, tests/golden/figures-page) lies at
 // /figures.html and calls no API. The synthetic page of tones a mapping gives (D101,
 // tests/golden/tones-page) lies at /tones.html and reads GET api/tickets; a test changes an
@@ -125,6 +127,11 @@ const FILES = {
   "/brand/app.css": ["text/css; charset=utf-8", new URL("../golden/brand-console/app.css", import.meta.url)],
   "/brand/logo.svg": ["image/svg+xml", new URL("../golden/brand-console/logo.svg", import.meta.url)],
   "/brand/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
+  "/shipped/figures.html": ["text/html; charset=utf-8", new URL("../golden/shipped-page/figures.html", import.meta.url)],
+  "/shipped/app.css": ["text/css; charset=utf-8", new URL("../golden/shipped-page/app.css", import.meta.url)],
+  "/shipped/icon.svg": ["image/svg+xml", new URL("../golden/shipped-page/icon.svg", import.meta.url)],
+  "/shipped/example-blocks.ttf": ["font/ttf", new URL("../golden/shipped-page/example-blocks.ttf", import.meta.url)],
+  "/shipped/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
   "/single-file.html": ["text/html; charset=utf-8", new URL("../golden/single-file/figures.html", import.meta.url)],
   "/report.html": ["text/html; charset=utf-8", new URL("../golden/report-page/report.html", import.meta.url)],
   "/workbench.html": ["text/html; charset=utf-8", new URL("../golden/workbench-page/workbench.html", import.meta.url)],

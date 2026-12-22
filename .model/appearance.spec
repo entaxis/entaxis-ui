@@ -91,15 +91,22 @@ type Theme {
 # the theme, of its kind and its form of value. `logo` is the picture shown
 # beside `brand`, its text alternative: a `std::core::Resource` of placement
 # Product the build ships, an SVG or a raster image, written beside the pages
-# or into a single file as a data URL (records/console-design.md D161).
+# or into a single file as a data URL (records/console-design.md D161). `icon`
+# is the picture a browser shows for the page, in its tab and its bookmarks,
+# a resource as the logo is; it needs no name, as the page's title stands
+# beside it. `fonts` are the font files the build ships for the faces of the
+# tokens (records/console-design.md D194).
 type Overlay {
     brand : Option<Text>
     logo : Option<Resource>
+    icon : Option<Resource>
+    fonts : List<FontFile> = []
     mode : Option<ThemeMode>
     tokens : List<Token> = []
     light : List<Token> = []
     dark : List<Token> = []
 
+    check unique(fonts)
     check unique(tokens)
     check unique(light)
     check unique(dark)
@@ -111,6 +118,39 @@ type Overlay {
     # or AVIF image (records/console-design.md D161). Needs `present` at
     # check time and paths through `Option`.
     check brandLogo(brand, logo)
+    # Open: the icon is a Product resource of an image as the logo's is.
+    # Needs paths through `Option`.
+    check brandIcon(icon)
+    # Open: a face of the theme's tokens, the overlay's laid over them,
+    # names the family of each font file, and no two files hold one family
+    # in one weight and one style. Needs the texts of a list's instances
+    # split at `, `, and the theme of the page.
+    check fontsNamed(fonts, tokens)
+}
+
+# A font file the build ships for the family a token's face names, so that a
+# page shows the face where it is not installed (records/console-design.md
+# D194): `source` is a `std::core::Resource` of placement Product, a WOFF2,
+# WOFF, TrueType or OpenType file, written beside the pages or into a single
+# file as a data URL. `weight` is the weight its letters have; a variable
+# font has each weight from `weight` to `heaviest`. A family of several
+# weights or of an italic takes a file for each.
+type FontFile {
+    family : Text
+    source : Resource
+    weight : Natural = 400
+    heaviest : Option<Natural>
+    italic : Bool = false
+
+    # The name of one family, of letters, digits, spaces and `-`, as a face
+    # writes it.
+    check matches(family, "[a-zA-Z0-9-][a-zA-Z0-9 -]*") and not endsWith(family, " ")
+    check weight >= 1
+    check weight <= 1000
+    # Open: the source is a Product resource of a font; `heaviest` is above
+    # `weight` and at most 1000. Needs paths through a reference and
+    # `Option`.
+    check fontSource(source, weight, heaviest)
 }
 
 # The presentation of an element: the variant the theme binds, literal (a

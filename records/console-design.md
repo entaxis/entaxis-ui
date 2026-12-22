@@ -1641,6 +1641,23 @@ wider first column can cover it, since no style sheet knows a column's width. Al
 sheet's, so it holds without scripts and for a table lowered from a document. The browser test grows a
 table of the guide page to 28 columns and 281 rows in a window of 1400 by 1000.
 
+**D194 A brand ships the page's icon and the fonts of its faces (extends D99 and D161).** An overlay
+held a name, a logo, a mode and tokens: the browser's tab showed no icon, and a face named a font the
+reader's machine may not have. `Overlay.icon` is a declared resource as the logo is, any image the
+writer takes; each page's head links it, and it needs no brand's name, since the page's title stands
+beside it. `Overlay.fonts` holds a list of `FontFile`: a family, its file as a declared resource, its
+weight or the weights of a variable font, and whether it is an italic. The file belongs to the family
+and the token still names families, so one face of several weights takes several files and no token
+changes its form. The writer declares each file in `app.css` by an `@font-face` and never looks for the
+family on the reader's machine, so every reader sees the same letters; a text shows in the next family
+of its face until the file is loaded. Both are written beside the pages byte for byte, and in a single
+file as data URLs. A file is a WOFF2, WOFF, TrueType or OpenType font by its declared media type, or
+else its extension, whose bytes begin as its format says. The writer reads no more of it: it does not
+hold the family or the weights to what the file says. A family no face names is refused, because the
+page would ship a file it never shows. The synthetic font of the tests, `writers/fixtures/brand/example-blocks.ttf`,
+was made for them with fontTools: every printable character is one square, so the browser test knows
+the font by the width of a line. Three open rules more: `brandIcon`, `fontsNamed` and `fontSource`.
+
 **D195 The program writes the unit, the plan and the kit of its revision (extends D190).** D190 let a
 project install spec-ui by a revision alone. Its pages also need the unit `ui` and, for screens in JSX,
 the kit's components, and both came from a checkout of this repository, whose revision nothing held to

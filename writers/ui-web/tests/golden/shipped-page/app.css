@@ -1,0 +1,1691 @@
+/* Written by the writer ui-web from the tokens of the page's theme. */
+
+@font-face {
+  font-family: "Example Blocks";
+  src: url("example-blocks.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --ui-background: rgb(9 15 26);
+  --ui-surface: rgb(16 26 41);
+  --ui-line: rgb(36 50 72);
+  --ui-ink: rgb(234 241 255);
+  --ui-muted: rgb(161 177 200);
+  --ui-accent: rgb(115 239 189);
+  --ui-on-accent: rgb(5 38 29);
+  --ui-accent-hover: rgb(162 255 218);
+  --ui-control: rgb(24 38 58);
+  --ui-control-line: rgb(86 108 140);
+  --ui-control-hover: rgb(38 58 84);
+  --ui-link: rgb(143 189 237);
+  --ui-focus: rgb(122 233 195);
+  --ui-code-surface: rgb(10 19 34);
+  --ui-code-ink: rgb(212 228 242);
+  --ui-error: rgb(255 145 122);
+  --ui-error-surface: rgb(58 30 27);
+  --ui-ok: rgb(115 239 189);
+  --ui-ok-surface: rgb(19 53 47);
+  --ui-warn: rgb(255 214 124);
+  --ui-warn-surface: rgb(51 40 24);
+  --ui-info: rgb(130 196 245);
+  --ui-info-surface: rgb(21 40 62);
+  --ui-mark-ok: rgb(115 239 189);
+  --ui-mark-info: rgb(130 196 245);
+  --ui-mark-warn: rgb(255 214 124);
+  --ui-mark-error: rgb(255 145 122);
+  --ui-mark-neutral: rgb(161 177 200);
+  --ui-editor-warning: rgb(232 192 113);
+  --ui-editor-note: rgb(157 184 242);
+  --ui-editor-error-ground: rgb(59 29 34);
+  --ui-editor-warning-ground: rgb(54 44 23);
+  --ui-editor-note-ground: rgb(27 43 71);
+  --ui-syntax-keyword: rgb(199 146 234);
+  --ui-syntax-type: rgb(130 200 255);
+  --ui-syntax-field: rgb(156 220 254);
+  --ui-syntax-state: rgb(255 156 172);
+  --ui-syntax-event: rgb(255 203 107);
+  --ui-syntax-instance: rgb(127 219 202);
+  --ui-syntax-call: rgb(130 170 255);
+  --ui-syntax-text: rgb(195 232 141);
+  --ui-syntax-number: rgb(247 140 108);
+  --ui-syntax-comment: rgb(138 155 180);
+  --ui-syntax-operator: rgb(137 221 255);
+  --ui-syntax-punctuation: rgb(161 177 200);
+  --ui-syntax-name: rgb(212 228 242);
+  --ui-font-body: "Example Blocks", sans-serif;
+  --ui-font-code: ui-monospace, monospace;
+  --ui-text-body: 0.875rem;
+  --ui-text-small: 0.75rem;
+  --ui-text-control: 0.8125rem;
+  --ui-text-badge: 0.625rem;
+  --ui-text-figure: 1.75rem;
+  --ui-text-h1: 1.25rem;
+  --ui-text-h2: 1rem;
+  --ui-text-h3: 0.875rem;
+  --ui-text-h4: 0.8125rem;
+  --ui-text-h5: 0.75rem;
+  --ui-text-h6: 0.75rem;
+  --ui-leading-body: 1.45;
+  --ui-leading-heading: 1.25;
+  --ui-weight-heading: 700;
+  --ui-weight-strong: 700;
+  --ui-weight-control: 520;
+  --ui-weight-badge: 650;
+  --ui-weight-figure: 560;
+  --ui-tracking-badge: 1.1px;
+  --ui-space-2xs: 2px;
+  --ui-space-xs: 4px;
+  --ui-space-sm: 6px;
+  --ui-space-md: 10px;
+  --ui-space-lg: 16px;
+  --ui-space-xl: 24px;
+  --ui-size-logo: 24px;
+  --ui-size-icon: 18px;
+  --ui-radius-sm: 4px;
+  --ui-radius-md: 7px;
+  --ui-radius-lg: 12px;
+  --ui-border: 1px;
+  --ui-border-strong: 2px;
+  --ui-elevation-panel: none;
+  --ui-motion-fast: 120ms;
+  --ui-measure-card: 360px;
+  --ui-measure-key: 128px;
+  --ui-measure-page: 1184px;
+  --ui-measure-narrow: 720px;
+  --ui-editor-height: 240px;
+  --ui-touch-target: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ui-motion-fast: 0ms;
+  }
+}
+
+/* The fixed part of the style sheet of the writer ui-web, the same for every page. The writer puts
+   the tokens of the page's theme above it, each the custom property --ui-<name> (the colors of
+   each mode, and the type, spacing, radii, borders, elevation, motion and measures both modes
+   share), and every value of a rule here is one of them: no color, size or radius is written here
+   (records/console-design.md D85). The kit's variants (kit-stack, kit-card, ...) and the classes
+   ui-* of the controls' structure take their look from the tokens: panels on the surface, ruled by
+   a thin line and rounded; small muted labels; secondary buttons on the control color and the
+   primary one, a form's submission, on the accent (D86). Everything flows in the browser: nothing
+   here positions or measures an element, as layout computation belongs to the layout library (org
+   adr-0040), but a code editor's overlay and line numbers, laid over the box of its textarea and
+   its gutter (D132), and, in site.css, the sum of a ring in its middle, the lines of a hub and a menu
+   over what stands below it (D181 to D183); the only lengths a rule gives a column are the measures of the theme (D112),
+   and a code editor's textarea takes its least height from a token (D132). */
+
+/* The banner a branding overlay puts above every page (D99): its logo, decorative beside the
+   brand's name. */
+.ui-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-md);
+  padding-block-end: var(--ui-space-lg);
+  font-size: var(--ui-text-h2);
+  font-weight: var(--ui-weight-heading);
+}
+
+.ui-brand-logo { block-size: var(--ui-size-logo); }
+
+body {
+  margin: 0;
+  padding: var(--ui-space-xl);
+  background: var(--ui-background);
+  color: var(--ui-ink);
+  font-family: var(--ui-font-body);
+  font-size: var(--ui-text-body);
+  line-height: var(--ui-leading-body);
+}
+
+h1, h2, h3, h4, h5, h6, p, ul, ol, pre, fieldset, dl, dd { margin: 0; }
+
+h1, h2, h3, h4, h5, h6 {
+  font-weight: var(--ui-weight-heading);
+  line-height: var(--ui-leading-heading);
+}
+
+h1 { font-size: var(--ui-text-h1); }
+h2 { font-size: var(--ui-text-h2); }
+h3 { font-size: var(--ui-text-h3); }
+h4 { font-size: var(--ui-text-h4); }
+h5 { font-size: var(--ui-text-h5); }
+h6 { font-size: var(--ui-text-h6); }
+
+/* The sections of a document as bands (records/console-design.md D120): a document is a page that
+   flows in one column, its sections' headings and blocks side by side in it, so the style sheet sets
+   each section apart at its heading and the element paths and anchors stay as they are. A section
+   of level 2 opens on a band of the panel color with the accent at its start; a deeper one under a
+   rule. */
+main#ui-root > .Column > h2 {
+  margin-block-start: var(--ui-space-lg);
+  padding: var(--ui-space-sm) var(--ui-space-md);
+  background: var(--ui-surface);
+  border: var(--ui-border) solid var(--ui-line);
+  border-inline-start: var(--ui-border-strong) solid var(--ui-accent);
+  border-radius: var(--ui-radius-md);
+}
+
+main#ui-root > .Column > :is(h3, h4, h5, h6) {
+  margin-block-start: var(--ui-space-sm);
+  padding-block-start: var(--ui-space-sm);
+  border-block-start: var(--ui-border) solid var(--ui-line);
+}
+
+pre, code { font-family: var(--ui-font-code); }
+a { color: var(--ui-link); }
+a:hover { color: var(--ui-accent); }
+
+:focus-visible {
+  outline: var(--ui-border-strong) solid var(--ui-focus);
+  outline-offset: var(--ui-border-strong);
+}
+
+.Column, .Stack, .Group, .Grid, .Scroll {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-md);
+}
+
+.Row {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: baseline;
+  gap: var(--ui-space-md);
+}
+
+.Scroll { overflow: auto; }
+
+ul.Column { list-style: none; padding: 0; }
+
+/* The blocks of a document: lists keep their markers, numbers or bullets; a quote is set apart by
+   a rule at its start; a code block is framed on its own ground; a table is framed as wide as its
+   content and at most its column, rules its rows and sets its header cells in small muted type
+   (records/console-design.md D113). A code block and a table wider than the page scroll in their
+   own box, the page does not: the table is a block box around its rows and caption, which keep
+   their table semantics. The box is no taller than the window, so the bar that scrolls it sideways
+   is in reach from every row; in it the head rows stay at the top and the first column at the start
+   (D193). A cell that stays needs a ground of its own, so a table stands on the surface, and its
+   rules are its cells' own, which move with them. What the focus or a link brings into view stops
+   clear of the head and of a first column as wide as the key measure. */
+ol, ul:not(.Column) { padding-inline-start: var(--ui-space-xl); }
+
+blockquote {
+  margin: 0;
+  padding-inline-start: var(--ui-space-lg);
+  border-inline-start: var(--ui-border-strong) solid var(--ui-line);
+  color: var(--ui-muted);
+}
+
+pre {
+  padding: var(--ui-space-md);
+  color: var(--ui-code-ink);
+  background: var(--ui-code-surface);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  overflow-x: auto;
+  min-inline-size: 0;
+}
+
+table {
+  display: block;
+  inline-size: fit-content;
+  max-inline-size: -webkit-fill-available;
+  max-inline-size: stretch;
+  max-block-size: calc(100dvh - 2 * var(--ui-space-xl));
+  overflow: auto;
+  scroll-padding-block-start: calc(var(--ui-text-small) + 2 * var(--ui-space-md));
+  scroll-padding-inline-start: var(--ui-measure-key);
+  isolation: isolate;
+  min-inline-size: 0;
+  background: var(--ui-surface);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+caption {
+  text-align: start;
+  white-space: nowrap;
+  font-weight: var(--ui-weight-strong);
+  padding: var(--ui-space-sm) var(--ui-space-md);
+}
+
+th, td {
+  border-block-end: var(--ui-border) solid var(--ui-line);
+  padding: var(--ui-space-xs) var(--ui-space-md);
+  font-size: var(--ui-text-control);
+  text-align: start;
+  vertical-align: top;
+}
+
+tbody > tr:last-child > th, tbody > tr:last-child > td { border-block-end: 0; }
+thead { position: sticky; inset-block-start: 0; z-index: 2; }
+th:first-child, td:first-child { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--ui-surface); }
+thead th, thead th:first-child { background: var(--ui-control); }
+
+th {
+  color: var(--ui-muted);
+  font-size: var(--ui-text-small);
+  font-weight: var(--ui-weight-strong);
+}
+
+/* On paper nothing scrolls: a table is as tall as its rows (D193). */
+@media print {
+  table { max-block-size: none; overflow: visible; }
+}
+
+/* A bar list (D107): one row per bar, its label, its track with the fill as long as the writer or
+   the runtime measured it, and its value, the tracks of all bars in one column so their lengths
+   compare. The track is a decorative line (D103); the fill is on the accent. */
+.ui-bars {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--ui-space-sm) var(--ui-space-md);
+  padding: 0;
+  list-style: none;
+}
+
+.ui-bar { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.ui-bar-track { background: var(--ui-line); border-radius: var(--ui-radius-sm); }
+
+.ui-bar-fill {
+  display: block;
+  padding-block: var(--ui-space-xs);
+  background: var(--ui-accent);
+  border-radius: var(--ui-radius-sm);
+}
+
+.ui-bar-value { text-align: end; font-variant-numeric: tabular-nums; }
+
+/* The landmarks of a page (D106): its banner and its content information are set apart from its
+   main content by a decorative rule (D103). The banner is one row, its first part, the page's Brand
+   or title, at the start and the rest at the end (D113, D118). */
+.kit-header {
+  align-items: center;
+  gap: var(--ui-space-sm) var(--ui-space-lg);
+  border-block-end: var(--ui-border) solid var(--ui-line);
+  padding-block-end: var(--ui-space-md);
+}
+
+.kit-footer {
+  border-block-start: var(--ui-border) solid var(--ui-line);
+  padding-block-start: var(--ui-space-md);
+  color: var(--ui-muted);
+}
+
+.kit-stack { gap: var(--ui-space-md); }
+
+.kit-card {
+  padding: var(--ui-space-md) var(--ui-space-lg) var(--ui-space-lg);
+  background: var(--ui-surface);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-lg);
+  box-shadow: var(--ui-elevation-panel);
+}
+
+.kit-form {
+  border-top: var(--ui-border) solid var(--ui-line);
+  padding-top: var(--ui-space-md);
+}
+
+.kit-heading { font-size: var(--ui-text-h1); }
+.kit-subheading { font-size: var(--ui-text-h2); }
+.kit-paragraph { overflow-wrap: anywhere; }
+
+.kit-badge {
+  display: inline-block;
+  padding: var(--ui-space-xs) var(--ui-space-sm);
+  color: var(--ui-muted);
+  background: var(--ui-control);
+  border-radius: var(--ui-radius-sm);
+  font-size: var(--ui-text-badge);
+  font-weight: var(--ui-weight-badge);
+  letter-spacing: var(--ui-tracking-badge);
+  line-height: var(--ui-leading-heading);
+  text-transform: uppercase;
+}
+
+/* Tones (D100): a badge and a trend take the ink of their tone, neutral the muted one; a badge
+   sits on its tone's ground. */
+.kit-badge[data-tone="ok"] { color: var(--ui-ok); background: var(--ui-ok-surface); }
+.kit-badge[data-tone="info"] { color: var(--ui-info); background: var(--ui-info-surface); }
+.kit-badge[data-tone="warn"] { color: var(--ui-warn); background: var(--ui-warn-surface); }
+.kit-badge[data-tone="error"] { color: var(--ui-error); background: var(--ui-error-surface); }
+
+/* Key figures (D100): a row of figures on one panel, each ruled from the one before it; a figure's
+   number large on the first line with its unit small and muted beside it, then its label small and
+   muted and its trend small in its tone, each on a line of its own. */
+.kit-kpi-row {
+  align-items: stretch;
+  gap: var(--ui-space-md) 0;
+  background: var(--ui-surface);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-lg);
+  box-shadow: var(--ui-elevation-panel);
+  padding-block: var(--ui-space-lg);
+}
+
+.kit-kpi {
+  flex-grow: 1;
+  align-content: flex-start;
+  gap: var(--ui-space-2xs) var(--ui-space-xs);
+  padding-inline: var(--ui-space-xl);
+  border-inline-start: var(--ui-border) solid var(--ui-line);
+}
+
+.kit-kpi:first-child { border-inline-start: 0; }
+
+.kit-kpi-value {
+  font-size: var(--ui-text-figure);
+  font-weight: var(--ui-weight-figure);
+  line-height: var(--ui-leading-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.kit-kpi-unit, .kit-kpi-label, .kit-kpi-trend { color: var(--ui-muted); font-size: var(--ui-text-small); }
+.kit-kpi-label, .kit-kpi-trend { flex-basis: 100%; }
+.kit-kpi-trend[data-tone="ok"] { color: var(--ui-ok); }
+.kit-kpi-trend[data-tone="info"] { color: var(--ui-info); }
+.kit-kpi-trend[data-tone="warn"] { color: var(--ui-warn); }
+.kit-kpi-trend[data-tone="error"] { color: var(--ui-error); }
+
+.kit-notice { color: var(--ui-muted); font-size: var(--ui-text-small); }
+
+.kit-label {
+  color: var(--ui-muted);
+  font-size: var(--ui-text-small);
+  font-weight: var(--ui-weight-strong);
+}
+
+/* An application page (records/console-design.md D113): a header bar, its brand mark and title
+   first and the rest at the end of the row; framed toolbars of facts; titled panels on the
+   surface, their head's title first and the rest at the end of the row; a status in the accent
+   color; a fact as a small label over its value. */
+.kit-app { gap: var(--ui-space-lg); }
+
+.kit-header > :first-child, .kit-panel-header > :first-child { margin-inline-end: auto; }
+
+.kit-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-md);
+  font-size: var(--ui-text-h1);
+}
+
+.kit-brand::before {
+  content: "";
+  inline-size: var(--ui-space-xl);
+  block-size: var(--ui-space-xl);
+  background: var(--ui-accent);
+  border: var(--ui-border-strong) solid var(--ui-accent);
+  border-radius: var(--ui-radius-md);
+  box-shadow: inset 0 0 0 var(--ui-space-xs) var(--ui-background);
+}
+
+/* An overlay's brand fills the Brand with its logo and name (D118): the kit's mark gives way. */
+.kit-brand:has(.ui-brand-name)::before { display: none; }
+
+.kit-status {
+  padding: var(--ui-space-xs) var(--ui-space-sm);
+  color: var(--ui-accent);
+  border: var(--ui-border) solid var(--ui-accent);
+  border-radius: var(--ui-radius-sm);
+  font-size: var(--ui-text-badge);
+  font-weight: var(--ui-weight-badge);
+  letter-spacing: var(--ui-tracking-badge);
+  line-height: var(--ui-leading-heading);
+  text-transform: uppercase;
+}
+
+.kit-toolbar {
+  align-items: center;
+  gap: var(--ui-space-sm) var(--ui-space-xl);
+  padding: var(--ui-space-md) var(--ui-space-lg);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-lg);
+}
+
+.kit-panel {
+  gap: var(--ui-space-md);
+  padding: var(--ui-space-md) var(--ui-space-lg) var(--ui-space-lg);
+  background: var(--ui-surface);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-lg);
+  box-shadow: var(--ui-elevation-panel);
+}
+
+.kit-panel-header { align-items: center; gap: var(--ui-space-sm) var(--ui-space-md); }
+
+.kit-stat { gap: var(--ui-space-2xs); }
+.kit-stat > :last-child { font-family: var(--ui-font-code); font-weight: var(--ui-weight-strong); }
+
+/* Compact collections (D110 to D112): panels and cards in as many columns of at least the card
+   measure as the width holds, sharing it equally, each its own height, one column of the whole
+   width on a narrow screen; a panel or a card adds no width to its column, so the columns are
+   equal whatever they hold. Chips wrap in a row. Ruled rows hold an entry's first part in a column
+   of the key measure. A row of actions is ruled off below the rest of a card, and an opened
+   disclosure takes its whole width. A description list rules its groups, each name in a column of
+   the key measure and its value beside it or, where the list is too narrow for both, below it. */
+.kit-grid, .kit-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--ui-measure-card), 100%), auto));
+  gap: var(--ui-space-md);
+  align-items: start;
+}
+
+.kit-grid > *, .kit-card-grid > li { contain: inline-size; min-inline-size: 0; }
+
+.kit-chips {
+  flex-flow: row wrap;
+  align-items: baseline;
+  gap: var(--ui-space-xs) var(--ui-space-md);
+}
+
+.kit-chips:empty { display: none; }
+
+.kit-rows { gap: 0; font-size: var(--ui-text-control); }
+
+.kit-rows > li {
+  padding-block: var(--ui-space-xs);
+  border-block-end: var(--ui-border) solid var(--ui-line);
+}
+
+.kit-rows > li:last-child { border-block-end: 0; }
+.kit-rows > li > .kit-inline { flex-wrap: nowrap; }
+
+.kit-rows > li > .kit-inline > :first-child {
+  flex: none;
+  inline-size: var(--ui-measure-key);
+  font-weight: var(--ui-weight-control);
+  overflow-wrap: anywhere;
+}
+
+/* The last value of a row is grey unless it has a color of its own, as a badge or a button has. */
+.kit-rows > li > .kit-inline > :last-child { min-inline-size: 0; }
+:where(.kit-rows > li > .kit-inline > :last-child) { color: var(--ui-muted); }
+
+.kit-actions { align-items: flex-start; gap: var(--ui-space-sm); }
+
+.kit-card > .kit-actions {
+  border-block-start: var(--ui-border) solid var(--ui-line);
+  padding-block-start: var(--ui-space-md);
+}
+
+.kit-actions > .ui-disclosure[open] { flex-basis: 100%; }
+
+.kit-properties { display: flex; flex-direction: column; }
+
+.kit-properties > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ui-space-2xs) var(--ui-space-xs);
+  padding-block: var(--ui-space-2xs);
+  border-block-end: var(--ui-border) solid var(--ui-line);
+}
+
+.kit-properties > div:last-child { border-block-end: 0; }
+
+.kit-properties dt {
+  flex: none;
+  inline-size: var(--ui-measure-key);
+  margin-inline-end: var(--ui-space-sm);
+  color: var(--ui-muted);
+  font-size: var(--ui-text-small);
+  overflow-wrap: anywhere;
+}
+
+.kit-properties dd {
+  flex: auto;
+  flex-basis: var(--ui-measure-key);
+  min-inline-size: 0;
+  font-family: var(--ui-font-code);
+  font-size: var(--ui-text-control);
+  overflow-wrap: anywhere;
+}
+
+/* A list as one chip per item and a flag as a chip; an empty text as a muted note (D117). */
+.kit-properties dd.kit-property-chip {
+  flex: none;
+  padding-inline: var(--ui-space-xs);
+  background: var(--ui-control);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-sm);
+  font-size: var(--ui-text-small);
+}
+
+.kit-properties dd.kit-property-note {
+  color: var(--ui-muted);
+  font-family: inherit;
+  font-size: var(--ui-text-small);
+  font-style: italic;
+}
+
+/* A disclosure (D110): closed, its summary is a secondary button with the native marker; open, it
+   is a panel on the canvas, its summary pressed at its start and its content below. */
+.ui-disclosure { display: block; min-inline-size: 0; }
+
+.ui-disclosure > summary {
+  inline-size: fit-content;
+  padding: var(--ui-space-xs) var(--ui-space-sm);
+  color: var(--ui-ink);
+  background: var(--ui-control);
+  border: var(--ui-border) solid var(--ui-control-line);
+  border-radius: var(--ui-radius-md);
+  font-size: var(--ui-text-control);
+  font-weight: var(--ui-weight-control);
+  cursor: pointer;
+  transition: background-color var(--ui-motion-fast);
+}
+
+.ui-disclosure > summary::marker { color: var(--ui-muted); }
+.ui-disclosure > summary:hover { background: var(--ui-control-hover); }
+
+.ui-disclosure[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-sm);
+  padding: var(--ui-space-sm);
+  background: var(--ui-background);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+}
+
+.ui-disclosure[open] > summary { background: var(--ui-control-hover); }
+
+.ui-disclosure-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-md);
+  padding: var(--ui-space-xs);
+}
+
+.ui-disclosure-body > .kit-form { border-block-start: 0; padding-block-start: 0; }
+
+/* A form that is one action of a row, such as Undo beside Redo, or the content of a table cell, such
+   as a row's Run, is no section of its own (D142, D143). */
+.kit-actions > .kit-form, .kit-toolbar > .kit-form, td > .kit-form { border-block-start: 0; padding-block-start: 0; }
+
+/* An input's preferred size must not push its form through the toolbar. */
+.kit-toolbar > .kit-form { min-inline-size: 0; }
+.kit-toolbar > .kit-form input[type="text"] {
+  max-inline-size: -webkit-fill-available;
+  max-inline-size: stretch;
+}
+
+/* Availability (records/console-design.md D116, D173): a disclosure is available when the page says
+   so, its state data-available, or when it holds an Available note; closed, one that is not
+   available is hidden from its row of actions, and open, it stays with its answer, its summary
+   muted, and shows its Unavailable note. The first available disclosure of a row is its primary
+   action, its summary on the accent, open or closed. */
+.kit-available, .kit-unavailable { color: var(--ui-muted); font-size: var(--ui-text-small); }
+.ui-disclosure:is([data-available], :has(.kit-available)) .kit-unavailable { display: none; }
+.kit-actions > .ui-disclosure:not([open]):not([data-available], :has(.kit-available)) { display: none; }
+.kit-actions > .ui-disclosure:not([data-available], :has(.kit-available)) > summary { color: var(--ui-muted); }
+
+.kit-actions > .ui-disclosure:is([data-available], :has(.kit-available)):not(.ui-disclosure:is([data-available], :has(.kit-available)) ~ .ui-disclosure) > summary {
+  color: var(--ui-on-accent);
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
+  font-weight: var(--ui-weight-strong);
+}
+
+.kit-actions > .ui-disclosure:is([data-available], :has(.kit-available)):not(.ui-disclosure:is([data-available], :has(.kit-available)) ~ .ui-disclosure) > summary:hover {
+  background: var(--ui-accent-hover);
+  border-color: var(--ui-accent-hover);
+}
+
+.kit-actions > .ui-disclosure:is([data-available], :has(.kit-available)):not(.ui-disclosure:is([data-available], :has(.kit-available)) ~ .ui-disclosure) > summary::marker {
+  color: var(--ui-on-accent);
+}
+
+.ui-field { display: flex; flex-direction: column; gap: var(--ui-space-2xs); }
+.ui-field > p { color: var(--ui-muted); font-size: var(--ui-text-small); }
+
+.ui-field > p.ui-error, .ui-map > p.ui-error {
+  color: var(--ui-error);
+  font-weight: var(--ui-weight-strong);
+}
+
+.ui-error:empty { display: none; }
+
+input[type="text"] {
+  font: inherit;
+  font-size: var(--ui-text-control);
+  color: inherit;
+  background: var(--ui-background);
+  border: var(--ui-border) solid var(--ui-control-line);
+  border-radius: var(--ui-radius-md);
+  padding: var(--ui-space-sm) var(--ui-space-md);
+}
+
+input[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-error); }
+
+input[type="checkbox"], input[type="radio"] { accent-color: var(--ui-accent); }
+
+.ui-checkbox, .ui-option { display: flex; align-items: center; gap: var(--ui-space-sm); }
+
+.ui-choice {
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  padding: var(--ui-space-sm) var(--ui-space-lg);
+}
+
+.ui-choice > legend { padding: 0 var(--ui-space-xs); }
+
+/* Entry controls: an optional value, its entry shown while the checkbox of its legend is checked,
+   and a list or a map, an ordered list of entries, each with its Remove button, then the Add button
+   and a map's error message. */
+.ui-optional, .ui-list, .ui-map {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-sm);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  padding: var(--ui-space-sm) var(--ui-space-lg);
+}
+
+.ui-optional > legend, .ui-list > legend, .ui-map > legend { padding: 0 var(--ui-space-xs); }
+
+.ui-optional > legend > label {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-sm);
+}
+
+.ui-entry { display: flex; flex-direction: column; gap: var(--ui-space-sm); }
+fieldset[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-error); }
+
+.ui-entries {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-sm);
+  margin: 0;
+  padding-inline-start: var(--ui-space-xl);
+}
+
+/* A code editor and a code view (records/console-design.md D129, D132, D135, D136): a frame on
+   the code's ground, the gutter of the line numbers and the markers' icons beside the code. The
+   code is the textarea that holds
+   the draft, laid over an overlay of the same text in the same font, size, line height and padding,
+   whose text is transparent and whose marks show the markers' ranges under the characters they
+   mark; the runtime keeps the overlay's and the line numbers' scroll position the textarea's, and
+   their space past the end lets them follow it to the end beside its scroll bars. An icon's shape
+   tells its severity besides its tone: a disc an error, a square a warning, a ring a note. Below the
+   frame, the list of the markers' messages, gone while there are none. An editor that highlights
+   (D135) draws its text in the overlay, in the color of each run's class, and the textarea's text
+   is transparent above it, its caret and selection its own. A code view lays its lines in the
+   frame in place of the textarea and the overlay, grows with them and scrolls sideways. The note
+   of a change of the data under a draft (D136) is in the warning's tone, there while empty, so
+   that a screen reader hears it as it fills. */
+.ui-editor { display: flex; flex-direction: column; gap: var(--ui-space-2xs); }
+.ui-editor-hint { color: var(--ui-muted); font-size: var(--ui-text-small); }
+
+.ui-editor-frame {
+  display: flex;
+  align-items: stretch;
+  min-inline-size: 0;
+  color: var(--ui-code-ink);
+  background: var(--ui-code-surface);
+  border: var(--ui-border) solid var(--ui-control-line);
+  border-radius: var(--ui-radius-md);
+}
+
+.ui-editor-frame:has(.ui-editor-input:focus-visible),
+.ui-editor-frame:has(.ui-code-lines:focus-visible) {
+  outline: var(--ui-border-strong) solid var(--ui-focus);
+  outline-offset: var(--ui-border-strong);
+}
+
+.ui-editor-gutter {
+  position: relative;
+  color: var(--ui-muted);
+  border-inline-end: var(--ui-border) solid var(--ui-line);
+  user-select: none;
+}
+
+.ui-editor-sizer { visibility: hidden; }
+
+.ui-editor-code {
+  position: relative;
+  display: flex;
+  flex: auto;
+  min-inline-size: 0;
+}
+
+.ui-editor-numbers, .ui-editor-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding-block-end: calc(var(--ui-space-sm) + var(--ui-space-xl));
+}
+
+.ui-editor-overlay {
+  align-items: flex-start;
+  padding-inline: var(--ui-space-md) calc(var(--ui-space-md) + var(--ui-space-xl));
+  color: transparent;
+  white-space: pre;
+  pointer-events: none;
+}
+
+.ui-editor-line:empty::before { content: " "; }
+
+.ui-editor-gutter-line {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--ui-space-xs);
+  padding-inline: var(--ui-space-sm);
+  white-space: pre;
+}
+
+.ui-editor-input {
+  position: relative;
+  font: inherit;
+  letter-spacing: inherit;
+  word-spacing: inherit;
+  flex: auto;
+  min-inline-size: 0;
+  min-block-size: var(--ui-editor-height);
+  margin: 0;
+  padding-inline: var(--ui-space-md);
+  color: var(--ui-code-ink);
+  caret-color: var(--ui-code-ink);
+  background: transparent;
+  border: 0;
+  border-radius: var(--ui-radius-md);
+  resize: vertical;
+  white-space: pre;
+  overflow-wrap: normal;
+  overflow: auto;
+}
+
+.ui-editor-input:focus-visible, .ui-code-lines:focus-visible { outline: none; }
+
+.ui-code-lines {
+  display: flex;
+  flex: auto;
+  flex-direction: column;
+  align-items: flex-start;
+  min-inline-size: 0;
+  padding-inline: var(--ui-space-md);
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.ui-editor-code[data-highlight] .ui-editor-overlay { color: var(--ui-code-ink); }
+.ui-editor-code[data-highlight] .ui-editor-input { color: transparent; }
+
+.ui-changed { color: var(--ui-editor-warning); font-size: var(--ui-text-small); }
+
+/* The overlay, the line numbers and the textarea share their type and their padding above and
+   below, so their lines lie on one another. */
+.ui-editor-sizer, .ui-editor-numbers, .ui-editor-overlay, .ui-editor-input, .ui-code-lines {
+  font-family: var(--ui-font-code);
+  font-size: var(--ui-text-body);
+  line-height: var(--ui-leading-body);
+  padding-block-start: var(--ui-space-sm);
+}
+
+.ui-editor-sizer, .ui-editor-input, .ui-code-lines { padding-block-end: var(--ui-space-sm); }
+
+.ui-editor-mark {
+  color: inherit;
+  background: transparent;
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-thickness: var(--ui-border-strong);
+  text-decoration-skip-ink: none;
+}
+
+.ui-editor-mark[data-end]::after { content: " "; }
+
+/* The colors of spec's highlight classes (D135); a run of any other class is plain code. */
+.ui-editor [data-class="keyword"] { color: var(--ui-syntax-keyword); }
+.ui-editor [data-class="type"] { color: var(--ui-syntax-type); }
+.ui-editor [data-class="field"] { color: var(--ui-syntax-field); }
+.ui-editor [data-class="state"] { color: var(--ui-syntax-state); }
+.ui-editor [data-class="event"] { color: var(--ui-syntax-event); }
+.ui-editor [data-class="instance"] { color: var(--ui-syntax-instance); }
+.ui-editor [data-class="call"] { color: var(--ui-syntax-call); }
+.ui-editor [data-class="text"] { color: var(--ui-syntax-text); }
+.ui-editor [data-class="number"] { color: var(--ui-syntax-number); }
+.ui-editor [data-class="comment"] { color: var(--ui-syntax-comment); }
+.ui-editor [data-class="operator"] { color: var(--ui-syntax-operator); }
+.ui-editor [data-class="punctuation"] { color: var(--ui-syntax-punctuation); }
+.ui-editor [data-class="name"] { color: var(--ui-syntax-name); }
+
+.ui-editor-mark[data-severity="error"] {
+  background: var(--ui-editor-error-ground);
+  text-decoration-color: var(--ui-error);
+}
+
+.ui-editor-mark[data-severity="warning"] {
+  background: var(--ui-editor-warning-ground);
+  text-decoration-color: var(--ui-editor-warning);
+}
+
+.ui-editor-mark[data-severity="note"] {
+  background: var(--ui-editor-note-ground);
+  text-decoration-color: var(--ui-editor-note);
+}
+
+.ui-editor-icon {
+  flex: none;
+  inline-size: var(--ui-space-sm);
+  block-size: var(--ui-space-sm);
+  border: var(--ui-border) solid transparent;
+}
+
+.ui-editor-icon[data-severity="error"] {
+  background: var(--ui-error);
+  border-color: var(--ui-error);
+  border-radius: var(--ui-radius-lg);
+}
+
+.ui-editor-icon[data-severity="warning"] {
+  background: var(--ui-editor-warning);
+  border-color: var(--ui-editor-warning);
+}
+
+.ui-editor-icon[data-severity="note"] {
+  border-color: var(--ui-editor-note);
+  border-radius: var(--ui-radius-lg);
+}
+
+.ui-editor-markers { display: flex; flex-direction: column; gap: var(--ui-space-2xs); }
+.ui-editor-markers:not(:has(li)) { display: none; }
+
+.ui-editor-heading {
+  color: var(--ui-muted);
+  font-size: var(--ui-text-small);
+  font-weight: var(--ui-weight-strong);
+}
+
+.ui-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ui-editor-item { display: flex; align-items: center; gap: var(--ui-space-sm); }
+
+.ui-editor-marker {
+  text-align: start;
+  font-weight: inherit;
+  background: transparent;
+  border-color: transparent;
+  padding: var(--ui-space-2xs) var(--ui-space-xs);
+}
+
+.ui-editor-marker:hover { background: var(--ui-control-hover); }
+
+/* Buttons: a secondary one on the control color, a form's submission the primary one on the
+   accent; a disabled one in muted ink. */
+button {
+  align-self: flex-start;
+  font: inherit;
+  font-size: var(--ui-text-control);
+  font-weight: var(--ui-weight-control);
+  color: var(--ui-ink);
+  background: var(--ui-control);
+  border: var(--ui-border) solid var(--ui-control-line);
+  border-radius: var(--ui-radius-md);
+  padding: var(--ui-space-sm) var(--ui-space-md);
+  cursor: pointer;
+  transition: background-color var(--ui-motion-fast), color var(--ui-motion-fast);
+}
+
+button:hover { background: var(--ui-control-hover); }
+
+.kit-submit {
+  color: var(--ui-on-accent);
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
+  font-weight: var(--ui-weight-strong);
+}
+
+.kit-submit:hover { background: var(--ui-accent-hover); border-color: var(--ui-accent-hover); }
+
+/* A submit button's emphasis (D142): primary on the accent above; secondary on the control color, as
+   any other button; quiet in the accent without a ground or an outline until the pointer is on it.
+   Each weighs no more than a disabled button, which keeps its muted look. */
+.kit-submit:where([data-emphasis="secondary"]) {
+  color: var(--ui-ink);
+  background: var(--ui-control);
+  border-color: var(--ui-control-line);
+  font-weight: var(--ui-weight-control);
+}
+
+.kit-submit:where([data-emphasis="secondary"]):hover {
+  background: var(--ui-control-hover);
+  border-color: var(--ui-control-line);
+}
+
+.kit-submit:where([data-emphasis="quiet"]) {
+  color: var(--ui-accent);
+  background: none;
+  border-color: transparent;
+  font-weight: var(--ui-weight-control);
+}
+
+.kit-submit:where([data-emphasis="quiet"]):hover {
+  color: var(--ui-ink);
+  background: var(--ui-control-hover);
+  border-color: transparent;
+}
+
+button:disabled, button:disabled:hover {
+  color: var(--ui-muted);
+  background: var(--ui-control);
+  border-color: var(--ui-control-line);
+  cursor: progress;
+}
+
+form[aria-busy="true"] { cursor: progress; }
+
+/* Tabs: a native radio group per tab set; each tab's panel shows while its radio is checked, the
+   first one while none is. The legend and the radios are hidden from sight, not from assistive
+   technology: clipped to nothing, out of the flow. */
+.ui-tabs {
+  display: flex;
+  flex-flow: row wrap;
+  gap: var(--ui-space-xs);
+  border: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+
+.ui-tabs > legend {
+  position: absolute;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ui-tab { display: contents; }
+
+.ui-tab > input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  margin: 0;
+  pointer-events: none;
+}
+
+.ui-tab > label {
+  padding: var(--ui-space-xs) var(--ui-space-lg);
+  color: var(--ui-muted);
+  font-size: var(--ui-text-control);
+  font-weight: var(--ui-weight-control);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  cursor: pointer;
+  transition: background-color var(--ui-motion-fast), color var(--ui-motion-fast);
+}
+
+.ui-tab > label:hover { color: var(--ui-ink); }
+
+.ui-tab > input:checked + label {
+  color: var(--ui-ink);
+  background: var(--ui-control-hover);
+  border-color: var(--ui-control-line);
+}
+
+.ui-tab > input:focus-visible + label {
+  outline: var(--ui-border-strong) solid var(--ui-focus);
+  outline-offset: var(--ui-border-strong);
+}
+
+.ui-panel {
+  /* Allow a wide table to scroll inside a flex panel (D174). */
+  min-inline-size: 0;
+  order: 1;
+  flex-basis: 100%;
+  display: none;
+  flex-direction: column;
+  gap: var(--ui-space-md);
+  padding-block-start: var(--ui-space-sm);
+}
+
+.ui-tab > input:checked ~ .ui-panel,
+.ui-tabs:not(:has(> .ui-tab > input:checked)) > .ui-tab:first-of-type > .ui-panel { display: flex; }
+
+/* Segmented tabs (records/console-design.md D113): the labels of one tab set joined in one
+   control, rounded at its ends; the checked one raised. */
+.kit-segmented { gap: 0; }
+.kit-segmented > .ui-tab > label { border-radius: 0; }
+.kit-segmented > .ui-tab ~ .ui-tab > label { border-inline-start: 0; }
+
+.kit-segmented > .ui-tab:first-of-type > label {
+  border-start-start-radius: var(--ui-radius-md);
+  border-end-start-radius: var(--ui-radius-md);
+}
+
+.kit-segmented > .ui-tab:last-of-type > label {
+  border-start-end-radius: var(--ui-radius-md);
+  border-end-end-radius: var(--ui-radius-md);
+}
+
+.kit-segmented > .ui-tab > .ui-panel { padding-block-start: var(--ui-space-md); }
+
+/* D174. Only a coarse primary pointer needs the larger targets. Let
+   text wrap when a label spans the viewport. Keep inline prose inline. */
+@media (pointer: coarse) {
+  button, summary, select, textarea,
+  input:not([type="radio"], [type="checkbox"], [type="hidden"]),
+  label[for], .ui-checkbox, .ui-option {
+    min-block-size: var(--ui-touch-target);
+    min-inline-size: var(--ui-touch-target);
+  }
+
+  .ui-tab > label, .ui-field > label[for] {
+    display: flex;
+    align-items: center;
+  }
+
+  .ui-disclosure > summary { align-content: center; }
+}
+
+/* A state machine's graph (records/console-design.md D121, D123, D126): a framed well of the
+   canvas, inside a panel as on the page, as wide as its place whatever the drawing's width, that
+   centers the drawing the writer placed with the layout library and scrolls one wider than
+   itself. Its labels take the code face the writer measures them in. A state is a control's ring
+   around its name, the initial one a strong ring in the ink; a transition is an arc in the muted
+   ink with its labels. The marks: the current state filled with the accent, an enabled transition
+   in the ink, one whose guard is undecided dashed in the ink with its labels in italics, the last
+   step's in the accent, and one whose guard failed in the error's tone, which wins over the last
+   step's (D168). Under the drawing, the legend shows a sample of each mark in use beside its text. */
+.ui-graph {
+  contain: inline-size;
+  overflow: auto;
+  padding: var(--ui-space-sm);
+  background: var(--ui-background);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+}
+
+.ui-graph > svg { display: block; margin-inline: auto; font-family: var(--ui-font-code); }
+.ui-node circle { fill: var(--ui-control); stroke: var(--ui-control-line); stroke-width: var(--ui-border); }
+.ui-node.ui-initial circle { stroke: var(--ui-ink); stroke-width: var(--ui-border-strong); }
+.ui-node text { fill: var(--ui-ink); }
+.ui-node.ui-current circle { fill: var(--ui-accent); stroke: var(--ui-accent); }
+.ui-node.ui-current text { fill: var(--ui-on-accent); }
+.ui-edge path { fill: none; stroke: var(--ui-muted); }
+
+.ui-edge text {
+  fill: var(--ui-muted);
+  paint-order: stroke;
+  stroke: var(--ui-background);
+  stroke-width: var(--ui-border-strong);
+}
+
+.ui-edge.ui-enabled path { stroke: var(--ui-ink); }
+.ui-edge.ui-enabled text { fill: var(--ui-ink); }
+.ui-edge.ui-maybe path { stroke: var(--ui-ink); stroke-dasharray: var(--ui-space-sm) var(--ui-space-xs); }
+.ui-edge.ui-maybe text { fill: var(--ui-ink); font-style: italic; }
+.ui-edge.ui-taken path { stroke: var(--ui-accent); }
+.ui-edge.ui-taken text { fill: var(--ui-accent); }
+.ui-edge.ui-failing path { stroke: var(--ui-error); }
+.ui-edge.ui-failing text { fill: var(--ui-error); }
+.ui-graph marker path { fill: var(--ui-muted); fill: context-stroke; stroke: none; }
+
+.ui-graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--ui-space-xs) var(--ui-space-md);
+  margin: var(--ui-space-sm) 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ui-ink);
+  font-size: var(--ui-text-small);
+}
+
+.ui-graph-legend[hidden], .ui-key[hidden] { display: none; }
+.ui-key { display: flex; align-items: center; gap: var(--ui-space-xs); }
+.ui-key-sample { inline-size: var(--ui-space-xl); border-block-end: var(--ui-border-strong) solid var(--ui-ink); }
+.ui-key[data-mark="taken"] > .ui-key-sample { border-block-end-color: var(--ui-accent); }
+.ui-key[data-mark="maybe"] > .ui-key-sample { border-block-end-style: dashed; }
+.ui-key[data-mark="failing"] > .ui-key-sample { border-block-end-color: var(--ui-error); }
+
+.ui-key[data-mark="current"] > .ui-key-sample {
+  inline-size: var(--ui-space-md);
+  block-size: var(--ui-space-md);
+  border: 0;
+  border-radius: var(--ui-radius-lg);
+  background: var(--ui-accent);
+}
+
+/* The pieces of a site of pages (records/console-design.md D177 on), after the style sheet of the
+   kit's applications and documents, whose rules on tokens hold here too. */
+
+/* A picture (D161, D177) is as large as its file says, or, as an icon beside a text, as the text's
+   line; its strokes and fills in currentColor take the ink of their place. */
+.Image { display: inline-flex; flex: none; max-inline-size: var(--ui-measure-card); }
+.kit-icon { align-self: center; }
+.kit-icon > svg { display: block; inline-size: var(--ui-size-icon); block-size: var(--ui-size-icon); }
+
+/* A ring of parts (D181): the arcs around their sum, on a track of the line's color, then the parts
+   as ruled rows, each its dot, its label and its value at the end. An arc and a dot take the color of
+   its tone's mark, which a branding may set apart from the tone's text. */
+.ui-ring { display: flex; flex-direction: column; gap: var(--ui-space-xl); }
+.ui-ring-figure { position: relative; align-self: center; inline-size: var(--ui-measure-key); }
+.ui-ring-chart { display: block; fill: none; }
+.ui-ring-track { stroke: var(--ui-line); }
+.ui-ring-arc { stroke: var(--ui-mark-neutral); }
+.ui-ring-arc[data-tone="ok"] { stroke: var(--ui-mark-ok); }
+.ui-ring-arc[data-tone="info"] { stroke: var(--ui-mark-info); }
+.ui-ring-arc[data-tone="warn"] { stroke: var(--ui-mark-warn); }
+.ui-ring-arc[data-tone="error"] { stroke: var(--ui-mark-error); }
+
+.ui-ring-total {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.ui-ring-sum {
+  font-size: var(--ui-text-h1);
+  font-weight: var(--ui-weight-figure);
+  line-height: var(--ui-leading-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-ring-unit { color: var(--ui-muted); font-size: var(--ui-text-small); }
+.ui-ring-parts:not(.Column) { padding: 0; list-style: none; }
+
+.ui-ring-part {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-md);
+  padding-block: var(--ui-space-md);
+  border-block-start: var(--ui-border) solid var(--ui-line);
+}
+
+.ui-ring-part::before {
+  content: "";
+  flex: none;
+  inline-size: var(--ui-space-md);
+  block-size: var(--ui-space-md);
+  background: var(--ui-mark-neutral);
+  border-radius: var(--ui-radius-lg);
+}
+
+.ui-ring-part[data-tone="ok"]::before { background: var(--ui-mark-ok); }
+.ui-ring-part[data-tone="info"]::before { background: var(--ui-mark-info); }
+.ui-ring-part[data-tone="warn"]::before { background: var(--ui-mark-warn); }
+.ui-ring-part[data-tone="error"]::before { background: var(--ui-mark-error); }
+
+.ui-ring-value {
+  margin-inline-start: auto;
+  font-weight: var(--ui-weight-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The links of a site page stand out by their weight, not by a line under them (D184). */
+.kit-site .kit-text-link { font-weight: var(--ui-weight-strong); text-decoration: none; }
+.kit-site .kit-text-link:hover { text-decoration: underline; }
+
+/* A hub and what stands on either side of it (D182): three columns on a dotted ground, the hub in the
+   middle, before it and after it a captioned list of nodes. A line leaves the middle of each node, a
+   spine along the list joins them, rounded into its first and its last, and one line joins the spine
+   to the hub at the middle of the list, where the hub stands. Each node draws its own half of the
+   spine above and below it, so the lines fit whatever the nodes hold, however many there are and
+   whenever they come. A side without nodes shows nothing. */
+.kit-hub {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: var(--ui-space-md) 0;
+  padding: var(--ui-space-lg) var(--ui-space-xl) var(--ui-space-xl);
+  background-color: var(--ui-background);
+  background-image: radial-gradient(circle, var(--ui-line) var(--ui-border), transparent var(--ui-border));
+  background-size: var(--ui-space-lg) var(--ui-space-lg);
+}
+
+.kit-views > .kit-view > .kit-hub { flex-grow: 1; }
+
+.kit-hub-before, .kit-hub-after {
+  display: grid;
+  grid-row: 1 / 3;
+  grid-template-rows: subgrid;
+  justify-items: stretch;
+  min-inline-size: 0;
+}
+
+.kit-hub-before { grid-column: 1; }
+.kit-hub-after { grid-column: 3; }
+:is(.kit-hub-before, .kit-hub-after):not(:has(li)) { display: none; }
+
+.kit-hub .kit-label { text-align: center; }
+
+.kit-hub-before > :is(.kit-label, .kit-hub-nodes) { padding-inline-end: calc(var(--ui-space-xl) + var(--ui-space-md) + var(--ui-space-xl) + var(--ui-space-md)); }
+.kit-hub-after > :is(.kit-label, .kit-hub-nodes) { padding-inline-start: calc(var(--ui-space-xl) + var(--ui-space-md) + var(--ui-space-xl) + var(--ui-space-md)); }
+
+.kit-hub-center {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: center;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: var(--ui-space-sm);
+  min-inline-size: var(--ui-measure-key);
+  padding: var(--ui-space-lg) var(--ui-space-xl);
+  color: var(--ui-on-accent);
+  background: var(--ui-accent);
+  border-radius: var(--ui-radius-md);
+  box-shadow: 0 0 0 var(--ui-space-xs) var(--ui-control);
+  font-size: var(--ui-text-h3);
+  font-weight: var(--ui-weight-strong);
+}
+
+.kit-hub-nodes { position: relative; align-self: center; gap: 0; }
+.kit-hub-nodes > li { position: relative; padding-block: var(--ui-space-xs); }
+
+.kit-hub-nodes::before,
+.kit-hub-nodes > li::before,
+.kit-hub-nodes > li::after {
+  content: "";
+  position: absolute;
+  inline-size: calc(var(--ui-space-xl) + var(--ui-space-md));
+  border: 0 solid var(--ui-control-line);
+}
+
+.kit-hub-nodes::before { inset-block-start: 50%; border-block-start-width: var(--ui-border); }
+.kit-hub-nodes > li::before { inset-block: 0 50%; border-block-end-width: var(--ui-border); }
+.kit-hub-nodes > li::after { inset-block: 50% 0; }
+.kit-hub-nodes > li:first-child::before { border-block-end-width: 0; }
+.kit-hub-nodes > li:first-child::after { border-block-start-width: var(--ui-border); }
+
+.kit-hub-before > .kit-hub-nodes::before { inset-inline-end: 0; }
+.kit-hub-before > .kit-hub-nodes > li::before, .kit-hub-before > .kit-hub-nodes > li::after { inset-inline-start: 100%; }
+.kit-hub-before > .kit-hub-nodes > li:not(:first-child)::before { border-inline-end-width: var(--ui-border); }
+.kit-hub-before > .kit-hub-nodes > li:not(:last-child)::after { border-inline-end-width: var(--ui-border); }
+.kit-hub-before > .kit-hub-nodes > li:first-child:not(:last-child)::after { border-start-end-radius: var(--ui-radius-lg); }
+.kit-hub-before > .kit-hub-nodes > li:last-child:not(:first-child)::before { border-end-end-radius: var(--ui-radius-lg); }
+
+.kit-hub-after > .kit-hub-nodes::before { inset-inline-start: 0; }
+.kit-hub-after > .kit-hub-nodes > li::before, .kit-hub-after > .kit-hub-nodes > li::after { inset-inline-end: 100%; }
+.kit-hub-after > .kit-hub-nodes > li:not(:first-child)::before { border-inline-start-width: var(--ui-border); }
+.kit-hub-after > .kit-hub-nodes > li:not(:last-child)::after { border-inline-start-width: var(--ui-border); }
+.kit-hub-after > .kit-hub-nodes > li:first-child:not(:last-child)::after { border-start-start-radius: var(--ui-radius-lg); }
+.kit-hub-after > .kit-hub-nodes > li:last-child:not(:first-child)::before { border-end-start-radius: var(--ui-radius-lg); }
+
+/* A node: an icon and a link in a small box, the whole of it the link's. */
+.kit-hub-node {
+  position: relative;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: var(--ui-space-sm);
+  padding: var(--ui-space-sm) var(--ui-space-md);
+  background: var(--ui-surface);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  color: var(--ui-muted);
+  font-size: var(--ui-text-control);
+}
+
+.kit-hub-node:hover { border-color: var(--ui-accent); }
+.kit-hub-node > .kit-text-link {
+  min-inline-size: 0;
+  color: var(--ui-ink);
+  font-weight: var(--ui-weight-control);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+.kit-hub-node > .kit-text-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--ui-radius-md);
+}
+
+/* One view of several (D183): the view a link of the page names, itself or something in it, else the
+   first. The style sheet alone chooses, so it works without the runtime. */
+.kit-views > .kit-view { display: none; flex-grow: 1; scroll-margin-block-start: var(--ui-measure-key); }
+
+.kit-views > .kit-view:is(:target, :has(:target)),
+.kit-views:not(:has(:target)) > .kit-view:first-child { display: flex; }
+
+/* A menu: a disclosure whose content lies over what stands below it, a list of links to choose from. */
+.kit-menu { position: relative; }
+.kit-menu > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-sm);
+  padding: var(--ui-space-sm) var(--ui-space-md);
+  background: var(--ui-surface);
+  list-style: none;
+}
+
+.kit-menu > summary::after {
+  content: "";
+  inline-size: var(--ui-space-xs);
+  block-size: var(--ui-space-xs);
+  margin-block-end: var(--ui-space-2xs);
+  border: solid var(--ui-muted);
+  border-width: 0 var(--ui-border-strong) var(--ui-border-strong) 0;
+  transform: rotate(45deg);
+}
+
+.kit-menu.ui-disclosure[open] { display: block; padding: 0; background: transparent; border: 0; }
+
+.kit-menu > .ui-disclosure-body {
+  position: absolute;
+  inset-inline-end: 0;
+  z-index: 1;
+  gap: 0;
+  margin-block-start: var(--ui-space-xs);
+  padding: var(--ui-space-sm);
+  max-block-size: var(--ui-measure-card);
+  overflow-y: auto;
+  background: var(--ui-surface);
+  border: var(--ui-border) solid var(--ui-control-line);
+  border-radius: var(--ui-radius-md);
+}
+
+.kit-menu > .ui-disclosure-body a {
+  padding: var(--ui-space-xs) var(--ui-space-md);
+  color: var(--ui-ink);
+  border-radius: var(--ui-radius-sm);
+  font-size: var(--ui-text-control);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.kit-menu > .ui-disclosure-body a:hover { background: var(--ui-control-hover); }
+
+/* A badge in a cell of a table stays on one line; a table wider than its place scrolls. */
+td > .kit-badge { white-space: nowrap; }
+
+/* A page of a site (D184): the banner a bar over the whole width on the surface, the rest a centered
+   column of the page measure. The banner holds the brand, the site's links in its middle, the one of
+   this page underlined in the accent at the bar's edge, and what stands at its end. A panel sets its
+   head apart by a rule and keeps the space of the page around its content; its foot is ruled off. */
+body:has(.kit-site) { padding: 0; }
+.kit-site { gap: var(--ui-space-xl); padding-block-end: var(--ui-space-xl); }
+.kit-site > * { padding-inline: max(var(--ui-space-xl), calc(50% - var(--ui-measure-page) / 2)); }
+.kit-site > main { gap: var(--ui-space-xl); padding-block-start: var(--ui-space-sm); }
+.kit-site > main > .kit-heading + .kit-paragraph { margin-block-start: calc(0px - var(--ui-space-md)); color: var(--ui-muted); }
+.kit-site > .kit-footer { padding-block-start: var(--ui-space-xl); }
+
+.kit-site > .kit-header {
+  gap: 0 var(--ui-space-xl);
+  padding-block: 0;
+  background: var(--ui-surface);
+}
+
+.kit-site > .kit-header > nav {
+  flex-flow: row wrap;
+  gap: 0 calc(var(--ui-space-xl) + var(--ui-space-sm));
+  margin-inline-end: auto;
+}
+
+.kit-site > .kit-header > nav > .kit-text-link {
+  padding-block: calc(var(--ui-space-xl) + var(--ui-border-strong)) var(--ui-space-xl);
+  color: var(--ui-muted);
+  border-block-end: var(--ui-border-strong) solid transparent;
+  font-weight: var(--ui-weight-control);
+  text-decoration: none;
+}
+
+.kit-site > .kit-header > nav > .kit-text-link:hover { color: var(--ui-ink); }
+
+.kit-site > .kit-header > nav > .kit-text-link[aria-current="page"] {
+  color: var(--ui-accent);
+  border-color: var(--ui-accent);
+  font-weight: var(--ui-weight-strong);
+}
+
+.kit-site .kit-brand { font-size: var(--ui-text-h2); }
+.kit-site .kit-brand > .ui-brand-logo { block-size: calc(var(--ui-space-xl) + var(--ui-space-xs)); }
+
+.kit-pill {
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: var(--ui-space-sm);
+  padding: var(--ui-space-xs) var(--ui-space-md);
+  color: var(--ui-muted);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-lg);
+  font-size: var(--ui-text-control);
+  white-space: nowrap;
+}
+
+.kit-kpi-head {
+  flex-basis: 100%;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: var(--ui-space-sm);
+  color: var(--ui-accent);
+  font-size: var(--ui-text-control);
+}
+
+.kit-kpi-head > .kit-text-link { color: var(--ui-muted); }
+
+.kit-site .kit-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--ui-measure-key), 100%), 1fr));
+  gap: var(--ui-space-xl) 0;
+  padding-block: var(--ui-space-xl);
+  overflow: hidden;
+}
+
+.kit-site .kit-kpi { margin-inline-start: calc(0px - var(--ui-border)); border-inline-start: var(--ui-border) solid var(--ui-line); }
+
+.kit-split {
+  display: grid;
+  align-items: stretch;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--ui-space-xl);
+}
+
+.kit-site .kit-panel { gap: var(--ui-space-lg); padding: 0 0 var(--ui-space-xl); overflow: clip; }
+.kit-site :is(.kit-panel, .kit-kpi-row) { box-shadow: 0 var(--ui-border) var(--ui-space-2xs) var(--ui-line); }
+.kit-site .kit-panel:has(.kit-menu) { overflow: visible; }
+.kit-site .kit-panel > * { margin-inline: var(--ui-space-xl); }
+
+.kit-site .kit-panel > .kit-panel-header {
+  margin-inline: 0;
+  min-block-size: calc(var(--ui-space-xl) + var(--ui-space-xl));
+  padding: var(--ui-space-md) var(--ui-space-xl);
+  border-block-end: var(--ui-border) solid var(--ui-line);
+}
+
+.kit-site .kit-panel > .kit-panel-header:only-child { border-block-end: 0; }
+.kit-site .kit-panel > .kit-views { flex-grow: 1; margin: calc(0px - var(--ui-space-lg)) 0; }
+.kit-site .kit-panel:has(> .kit-panel-footer) { padding-block-end: 0; }
+
+.kit-panel-footer {
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-sm) var(--ui-space-lg);
+  color: var(--ui-muted);
+}
+
+.kit-site .kit-panel > .kit-panel-footer {
+  margin: auto 0 0;
+  padding: var(--ui-space-lg) var(--ui-space-xl);
+  border-block-start: var(--ui-border) solid var(--ui-line);
+}
+
+.kit-site .kit-panel > .kit-rows { margin-block: calc(0px - var(--ui-space-md)); }
+.kit-site .kit-rows { font-size: var(--ui-text-body); }
+.kit-site .kit-rows > li { padding-block: var(--ui-space-md); }
+.kit-site .kit-rows > li > .kit-inline { gap: var(--ui-space-lg); }
+.kit-site .kit-rows > li > .kit-inline > :first-child { font-weight: var(--ui-weight-strong); }
+:where(.kit-site .kit-rows > li > .kit-inline > :first-child) { color: var(--ui-muted); }
+.kit-site .kit-rows > li > .kit-inline > .kit-label:first-child { inline-size: calc(var(--ui-measure-key) + var(--ui-space-xl) + var(--ui-space-xl)); }
+.kit-site .kit-rows > li > .kit-inline > :nth-child(2) { flex-grow: 1; min-inline-size: 0; }
+:where(.kit-site .kit-rows > li > .kit-inline > :nth-child(2)) { color: var(--ui-ink); }
+.kit-site .kit-rows > li > .kit-inline > .kit-badge { flex: none; }
+.kit-site .kit-rows .kit-label { font-size: var(--ui-text-control); }
+
+/* What a site shows small is as large as its controls, its badges read as words, and an icon stands
+   close to the text it leads. */
+.kit-site .kit-kpi-trend { font-size: var(--ui-text-control); }
+.kit-site .kit-badge { letter-spacing: normal; text-transform: none; }
+.kit-site .kit-inline:has(> .kit-icon:first-child) { align-items: center; gap: var(--ui-space-sm); }
+.kit-site .kit-panel-footer .kit-label { font-weight: inherit; }
+
+/* Rows a person opens (D186), ruled apart: the head holds a title, a line about it below, badges at the
+   end and the mark that it opens, and what it opens lies below it. In a panel they reach its edges, ruled
+   off from what stands above them. */
+.kit-row-list { gap: 0; }
+.kit-row-list > li:not([hidden]) ~ li { border-block-start: var(--ui-border) solid var(--ui-line); }
+.kit-open-row.ui-disclosure[open] { display: block; padding: 0; background: transparent; border: 0; border-radius: 0; }
+
+.kit-open-row > .kit-row-head {
+  display: grid;
+  grid-auto-columns: auto;
+  grid-auto-flow: column;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: var(--ui-space-2xs) var(--ui-space-lg);
+  inline-size: auto;
+  padding: var(--ui-space-lg) var(--ui-space-xl);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  font-size: var(--ui-text-body);
+  font-weight: inherit;
+  list-style: none;
+}
+
+.kit-open-row > .kit-row-head:hover, .kit-open-row[open] > .kit-row-head { background: var(--ui-control); }
+.kit-row-head > :first-child { grid-area: 1 / 1; font-weight: var(--ui-weight-strong); }
+.kit-row-head > :nth-child(2) { grid-area: 2 / 1; color: var(--ui-muted); }
+.kit-row-head > :nth-child(n + 3) { grid-row: 1 / 3; }
+
+.kit-row-head::after {
+  content: "";
+  grid-row: 1 / 3;
+  inline-size: var(--ui-space-sm);
+  block-size: var(--ui-space-sm);
+  border: solid var(--ui-muted);
+  border-width: 0 var(--ui-border-strong) var(--ui-border-strong) 0;
+  transform: rotate(45deg);
+}
+
+.kit-open-row[open] > .kit-row-head::after { transform: rotate(225deg); }
+
+.kit-open-row > .ui-disclosure-body {
+  overflow-wrap: anywhere;
+  padding: var(--ui-space-lg) var(--ui-space-xl) var(--ui-space-xl);
+  border-block-start: var(--ui-border) solid var(--ui-line);
+}
+
+.kit-site .kit-panel > .kit-row-list { margin: 0; }
+.kit-site .kit-panel > .kit-row-list:not(:first-child) { margin-block-start: calc(0px - var(--ui-space-lg)); }
+.kit-site .kit-panel > :not(.kit-panel-header) + .kit-row-list { margin-block-start: 0; border-block-start: var(--ui-border) solid var(--ui-line); }
+.kit-site .kit-panel > .kit-row-list:last-child { margin-block-end: calc(0px - var(--ui-space-xl)); }
+
+/* Rows and their filters (D187): each filter a row of values, the chosen one filled with the accent,
+   then how many rows show. The runtime hides the other rows, and a list of none that show is hidden with
+   them, so a page without it shows every row and no filter. */
+.kit-filtered { gap: 0; }
+.ui-filtered [hidden] { display: none; }
+.kit-filtered > .kit-row-list:not(:has(> li:not([hidden]))) { display: none; }
+
+.ui-filter {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: var(--ui-space-xs);
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ui-filter > legend {
+  float: inline-start;
+  padding: 0;
+  margin-inline-end: var(--ui-space-sm);
+  color: var(--ui-muted);
+  font-size: var(--ui-text-small);
+}
+
+.ui-filter > .ui-option {
+  position: relative;
+  padding: var(--ui-space-xs) var(--ui-space-md);
+  color: var(--ui-muted);
+  border-radius: var(--ui-radius-md);
+  font-size: var(--ui-text-control);
+  font-weight: var(--ui-weight-control);
+  cursor: pointer;
+}
+
+.ui-filter > .ui-option > input { position: absolute; opacity: 0; margin: 0; pointer-events: none; }
+.ui-filter > .ui-option:hover { color: var(--ui-ink); }
+.ui-filter > .ui-option:has(:checked) { color: var(--ui-on-accent); background: var(--ui-accent); }
+
+.ui-filter > .ui-option:has(:focus-visible) {
+  outline: var(--ui-border-strong) solid var(--ui-focus);
+  outline-offset: var(--ui-border-strong);
+}
+
+.ui-filter-count { color: var(--ui-muted); font-size: var(--ui-text-small); }
+
+@media (scripting: none) {
+  .ui-filter { display: none; }
+}
+
+.kit-site .kit-panel > .kit-filtered { margin: 0; }
+.kit-site .kit-panel > .kit-filtered:last-child { margin-block-end: calc(0px - var(--ui-space-xl)); }
+.kit-site .kit-filtered > .ui-filter { padding: var(--ui-space-lg) var(--ui-space-xl) 0; }
+.kit-site .kit-filtered > .ui-filter-count { padding: var(--ui-space-md) var(--ui-space-xl) var(--ui-space-lg); }
+.kit-site .kit-filtered > .kit-row-list { border-block-start: var(--ui-border) solid var(--ui-line); }
+
+/* On a page narrower than the narrow measure of the theme (records/console-design.md D184), whose value
+   the writer puts in the query, which knows no custom property: the banner's links lie below the
+   brand, what stands side by side lies below one another, a hub's center stands above its two sides,
+   whose lines are gone, a ruled row wraps its parts, and a table's first column scrolls with the
+   others, because it could fill the page (D193). */
+@media (width < 720px) {
+  table { scroll-padding-inline-start: 0; }
+  th:first-child, td:first-child { position: static; }
+
+  .kit-site > * { padding-inline: var(--ui-space-md); }
+  .kit-site .kit-panel > * { margin-inline: var(--ui-space-lg); }
+  .kit-site .kit-panel > :is(.kit-panel-header, .kit-panel-footer) { padding-inline: var(--ui-space-lg); }
+  .kit-site .kit-kpi { padding-inline: var(--ui-space-md); }
+  .kit-site .kit-kpi-trend { font-size: var(--ui-text-small); }
+
+  .kit-site > .kit-header { padding-block-start: var(--ui-space-md); }
+  .kit-site > .kit-header > nav { order: 1; flex-basis: 100%; gap: 0 var(--ui-space-lg); }
+  .kit-site > .kit-header > nav > .kit-text-link { padding-block: var(--ui-space-md) var(--ui-space-sm); }
+
+  .kit-split { grid-template-columns: minmax(0, 1fr); }
+
+  .kit-hub { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ui-space-md); padding-inline: var(--ui-space-md); }
+  .kit-hub-center { grid-column: 1 / -1; grid-row: 1; justify-self: center; padding-block: var(--ui-space-md); }
+  .kit-hub-before, .kit-hub-after { grid-row: 2; grid-template-rows: auto; align-content: start; }
+  .kit-hub-before { grid-column: 1; }
+  .kit-hub-after { grid-column: 2; }
+  :is(.kit-hub-before, .kit-hub-after) > :is(.kit-label, .kit-hub-nodes) { padding-inline: 0; }
+  .kit-hub .kit-hub-nodes { align-self: start; }
+  .kit-hub .kit-hub-nodes::before, .kit-hub .kit-hub-nodes > li::before, .kit-hub .kit-hub-nodes > li::after { display: none; }
+
+  .kit-site .kit-open-row > :is(.kit-row-head, .ui-disclosure-body) { padding-inline: var(--ui-space-lg); }
+  .kit-site .kit-filtered > :is(.ui-filter, .ui-filter-count) { padding-inline: var(--ui-space-lg); }
+  .kit-site .kit-rows > li > .kit-inline { flex-wrap: wrap; gap: var(--ui-space-xs) var(--ui-space-md); }
+  .kit-site .kit-rows > li > .kit-inline > .kit-label:first-child { flex: auto; inline-size: min-content; }
+  .kit-site .kit-rows > li > .kit-inline > .kit-label:first-child + * { order: 1; flex-basis: 100%; }
+}
