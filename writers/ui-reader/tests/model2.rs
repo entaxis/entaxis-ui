@@ -148,9 +148,12 @@ fn requests_of_another_form_are_refused() {
     assert!(v4::ReaderRequest::from_json(&v1.to_string()).is_err());
 }
 
-/// The instances of a `spec 0.3` unit, in its order: type, name and fields.
-fn draft_instances(unit: &str) -> Vec<(String, String, Vec<(String, String)>)> {
-    let mut out: Vec<(String, String, Vec<(String, String)>)> = Vec::new();
+/// The type, the name and the fields of an instance as written.
+type DraftInstance = (String, String, Vec<(String, String)>);
+
+/// The instances of a `spec 0.3` unit, in its order.
+fn draft_instances(unit: &str) -> Vec<DraftInstance> {
+    let mut out: Vec<DraftInstance> = Vec::new();
     for line in unit.lines() {
         if let Some((ty, name)) = line.strip_suffix(" {").and_then(|l| l.split_once(' ')) {
             out.push((ty.into(), name.into(), Vec::new()));
