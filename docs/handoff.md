@@ -37,10 +37,8 @@ UI 0.6.x still need, [old-page-packages.md](old-page-packages.md) what replaces 
   `spec test` can hold the comparison of `task writers:values`, and delete `tools/ui-build/src/values.rs` if it
   can.
 
-## Repairs of the kit
+## A repair of the kit
 
-- A Badge with a long word is wider than a phone. `.kit-badge` in `writers/ui-web/runtime/app.css` needs
-  `overflow-wrap: anywhere`. Closing test: a state of 40 letters at 257 px in `tones.spec.mjs`.
 - An action that empties a list reads each row again before the list. `reloadAfter` in
   `writers/ui-web/runtime/app.js` reloads each due query on its own. A query inside another due one has to wait
   for the outer one and to be read only if it is still on the page. Closing test: such an action gives one

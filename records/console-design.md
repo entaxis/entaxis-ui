@@ -1774,3 +1774,11 @@ packages, fixtures, runner and website they read stay as sources. Nothing is dro
 this: a row closes by a test of the new line or by the owner's word. No task file and no workflow names
 the old engine now, and `task check` is the whole gate. The published documentation stays as D201 left it.
 What each group still needs is in [docs/old-engine.md](../docs/old-engine.md).
+
+**D205 A badge breaks a word longer than its line, except in a table (extends D100 and D193).** A badge
+kept each word whole, so one long name, such as the one of a transition, made a page of 257 px up to 454 px
+wide. On that page the browser test of entaxis-studio could not tap a button in the trace table, which
+scrolls in its own box: the tap met another element. A badge now breaks a word that is longer than the
+line, as a paragraph does. In a cell of a table it keeps its words whole: the column grows and the table
+scrolls. Without this exception the trace table was 2,679 px tall instead of 944, and 720 px wide instead of
+1,099.

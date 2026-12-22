@@ -332,8 +332,10 @@ th {
 .kit-subheading { font-size: var(--ui-text-h2); }
 .kit-paragraph { overflow-wrap: anywhere; }
 
+/* A badge with one word longer than its line breaks the word (D205); site.css keeps it whole in a table. */
 .kit-badge {
   display: inline-block;
+  overflow-wrap: anywhere;
   padding: var(--ui-space-xs) var(--ui-space-sm);
   color: var(--ui-muted);
   background: var(--ui-control);
@@ -1404,8 +1406,10 @@ form[aria-busy="true"] { cursor: progress; }
 
 .kit-menu > .ui-disclosure-body a:hover { background: var(--ui-control-hover); }
 
-/* A badge in a cell of a table stays on one line; a table wider than its place scrolls. */
+/* A badge in a cell of a table stays on one line, and one deeper in the cell keeps its words whole
+   (D205); a table wider than its place scrolls. */
 td > .kit-badge { white-space: nowrap; }
+td .kit-badge { overflow-wrap: normal; }
 
 /* A page of a site (D184): the banner a bar over the whole width on the surface, the rest a centered
    column of the page measure. The banner holds the brand, the site's links in its middle, the one of
