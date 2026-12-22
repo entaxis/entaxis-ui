@@ -23,7 +23,7 @@
 // Text goes through text nodes and attributes through setAttribute from a closed list; no
 // innerHTML, no eval, no storage. A bar list the writer marks (`bars`) gets each bar's length, its
 // value's share of the largest value, once the list is filled (barWidths, records/console-design.md
-// D107).
+// D107), and a ring it marks (`ring`) its arcs and their sum (ringArcs, ringTotal, D181).
 //
 // Transport. The page calls the relative paths its program's uses name, on the origin that serves
 // it, a page below the site's root going up first (client; spec docs/routes.md §8.4): any path the
@@ -2291,7 +2291,7 @@ export function indentation(text, start) {
   return " ".repeat(INDENT - (column % INDENT))
 }
 
-const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for", "href", "pattern", "inputmode", "aria-label", "aria-labelledby", "aria-describedby", "aria-errormessage", "data-value", "data-closed-set", "min", "max", "low", "high", "optimum", "data-bar"])
+const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for", "href", "pattern", "inputmode", "aria-label", "aria-labelledby", "aria-describedby", "aria-errormessage", "data-value", "data-closed-set", "min", "max", "low", "high", "optimum", "data-bar", "data-part"])
 // A meter's range, parts and best value (records/console-design.md D105): an absent one is left out,
 // as the writer leaves it out of a meter it knows.
 const METER = new Set(["min", "max", "low", "high", "optimum"])
@@ -2323,10 +2323,13 @@ export function liveAttribute(name, value, {external = false, root = ""} = {}) {
 
 const BAR_VALUE = /^([0-9]+)(?:\.([0-9]{1,9}))?$/
 
-/** A bar's value in billionths: digits, optionally a point and one to nine digits after it. */
-function barUnits(text) {
+/**
+ * The value of a bar or a part, `what`, in billionths: digits, optionally a point and one to nine
+ * digits after it.
+ */
+function chartUnits(text, what) {
   const match = typeof text === "string" ? BAR_VALUE.exec(text) : null
-  if (!match || BigInt(match[1]) > MAX_NATURAL) throw new ValueError(`the bar's value ${show(text)} is no number`)
+  if (!match || BigInt(match[1]) > MAX_NATURAL) throw new ValueError(`the ${what}'s value ${show(text)} is no number`)
   return BigInt(match[1]) * DECIMAL_ONE + BigInt((match[2] ?? "").padEnd(9, "0"))
 }
 
@@ -2337,7 +2340,7 @@ function barUnits(text) {
  * computes for a list it knows (bar_widths) and the runtime for a list it fills.
  */
 export function barWidths(values) {
-  const units = values.map(barUnits)
+  const units = values.map(v => chartUnits(v, "bar"))
   const max = units.reduce((m, u) => u > m ? u : m, 0n)
   return units.map(u => {
     const hundredths = max === 0n ? 0n : u * 10000n / max
@@ -2353,6 +2356,57 @@ function measureBars(list) {
     const fill = li.querySelector(".ui-bar-fill")
     if (fill) fill.style.width = widths[i]
   })
+}
+
+const ZEROS = /\.?0+$/
+
+/**
+ * The arc of each part of a ring of length 100 (records/console-design.md D181), where it starts and
+ * how long it is, each with two digits after the point: an arc ends where the values up to its own
+ * end, their share of the sum rounded down, and starts where the one before it ends, so the arcs fill
+ * the ring; each is empty when the sum is 0. This is the one rule, which the writer computes for a
+ * ring it knows (ring::arcs) and the runtime for a ring it fills.
+ */
+export function ringArcs(values) {
+  const units = values.map(v => chartUnits(v, "part"))
+  const total = units.reduce((sum, u) => sum + u, 0n)
+  const text = n => `${n / 100n}.${String(n % 100n).padStart(2, "0")}`
+  let sum = 0n
+  let from = 0n
+  return units.map(u => {
+    sum += u
+    const to = total === 0n ? 0n : sum * 10000n / total
+    const arc = {start: text(from), length: text(to - from)}
+    from = to
+    return arc
+  })
+}
+
+/** The sum of a ring's values as a number is written, without trailing zeros after its point. */
+export function ringTotal(values) {
+  const sum = values.reduce((n, v) => n + chartUnits(v, "part"), 0n)
+  const fraction = sum % DECIMAL_ONE
+  const whole = String(sum / DECIMAL_ONE)
+  return fraction === 0n ? whole : `${whole}.${String(fraction).padStart(9, "0")}`.replace(ZEROS, "")
+}
+
+/** Draws the arcs of the ring `ring` and writes their sum from the parts its list holds. */
+function drawRing(ring) {
+  const parts = [...ring.querySelectorAll(":scope > .ui-ring-parts > [data-part]")]
+  const values = parts.map(li => li.getAttribute("data-part"))
+  const track = ring.querySelector(".ui-ring-track")
+  const arcs = ringArcs(values).map((arc, i) => {
+    const circle = track.cloneNode()
+    circle.setAttribute("class", "ui-ring-arc")
+    circle.setAttribute("pathLength", "100")
+    circle.setAttribute("stroke-dasharray", `${arc.length} 100`)
+    circle.setAttribute("stroke-dashoffset", `-${arc.start}`)
+    const tone = parts[i].getAttribute("data-tone")
+    if (tone) circle.setAttribute("data-tone", tone)
+    return circle
+  })
+  track.parentNode.replaceChildren(track, ...arcs)
+  ring.querySelector(".ui-ring-sum").textContent = ringTotal(values)
 }
 
 function extend(env, name, value) {
@@ -3027,6 +3081,7 @@ function elementView(el, b, env, rt) {
   if (draft) draft.update()
   const kids = bind([...el.childNodes], inner, rt)
   if (b.bars) measureBars(el)
+  if (b.ring) drawRing(el)
   const editor = b.editor ? editorView(el, b, inner) : null
   if (editor) editor.update()
   const self = {
@@ -3035,6 +3090,7 @@ function elementView(el, b, env, rt) {
       if (draft) draft.update()
       kids.update()
       if (b.bars) measureBars(el)
+      if (b.ring) drawRing(el)
       if (editor) editor.update()
     },
     dispose() {

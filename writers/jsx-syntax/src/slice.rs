@@ -714,10 +714,15 @@ fn element(
             other if image && other != "key" => Some(undeclared(other, a.span)),
             "id" | "variant" if kind.is_document() => None,
             other if kind.is_document() && other != "key" => Some(undeclared(other, a.span)),
-            // A bar list takes its label and a bar its value beside `id`,
-            // `variant` and `key` (records/console-design.md D107).
-            "id" | "variant" if kind.bar_attribute().is_some() => None,
-            other if other != "key" && kind.bar_attribute().is_some_and(|b| b != other) => {
+            // A chart takes its label, and its part its value and, in a ring,
+            // its tone, beside `id`, `variant` and `key`
+            // (records/console-design.md D107, D181).
+            "id" | "variant" if !kind.chart_attributes().is_empty() => None,
+            other
+                if other != "key"
+                    && !kind.chart_attributes().is_empty()
+                    && !kind.chart_attributes().contains(&other) =>
+            {
                 Some(undeclared(other, a.span))
             }
             "as" if kind != PortableKind::Column => Some(undeclared(&a.name, a.span)),

@@ -17,7 +17,7 @@
 //!   and the bindings and declared answer types of the live program (schema
 //!   `ui-web/10`) as JSON.
 //! - `app.css` is the theme's tokens, light and dark, above the fixed style
-//!   sheet of `runtime/app.css`.
+//!   sheet of `runtime/app.css` and `runtime/site.css`.
 //! - `app.js` is `runtime/app.js` verbatim, the same bytes for every page
 //!   (records/console-design.md D12): it holds no mapping of elements; it
 //!   clones the templates, fills the live places from the service's data,
@@ -120,6 +120,7 @@ mod messages;
 mod model;
 mod page;
 mod records;
+mod ring;
 mod routes;
 mod service;
 mod types;
@@ -144,8 +145,13 @@ pub const WRITER: &str = "ui-web";
 /// The runtime, written as `app.js` for every page.
 pub const RUNTIME: &str = include_str!("../runtime/app.js");
 
-/// The fixed part of `app.css`, below the theme's tokens.
-pub const STYLE: &str = include_str!("../runtime/app.css");
+/// The fixed part of `app.css`, below the theme's tokens: the look of the
+/// kit's applications and documents, then of a site's pages. An `@media`
+/// query in it that reads a token is written with the token's value.
+pub const STYLE: &str = concat!(
+    include_str!("../runtime/app.css"),
+    include_str!("../runtime/site.css")
+);
 
 /// The schema of the live program in `index.html`.
 pub const SCHEMA: &str = "ui-web/10";

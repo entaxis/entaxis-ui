@@ -42,6 +42,8 @@ pub(crate) enum Ast {
     Or(Box<Ast>, Box<Ast>),
     Not(Box<Ast>),
     Count(Box<Ast>),
+    /// `count(path, x)` (records/console-design.md D178).
+    CountOf(Vec<String>, Box<Ast>),
     /// `<`, `<=`, `>` or `>=` (records/console-design.md D141).
     Order(Order, Box<Ast>, Box<Ast>),
 }
@@ -747,6 +749,37 @@ mod tests {
         assert_eq!(PVal::list(vec![]).count(), PVal::Nat(0));
         assert_eq!(PVal::Absent.count(), PVal::Absent);
         assert_eq!(PVal::text("ab").count(), PVal::Absent, "unknown for a text");
+    }
+
+    /// `count(path, x)` (D178): a one-name value that is no dependency is a
+    /// member; the count is three-valued as the equality is.
+    #[test]
+    fn a_count_of_a_value_counts_the_items_equal_to_it() {
+        let of = |p: &str| p.split('.').map(String::from).collect::<Vec<_>>();
+        assert_eq!(
+            parse("count(gaps.status, Open)", &["gaps.status"]),
+            Ok(Ast::CountOf(
+                of("gaps.status"),
+                Box::new(Ast::Member("Open".into()))
+            ))
+        );
+        assert_eq!(
+            parse("count(r.uses, focus) > 0", &["r.uses", "focus"]),
+            Ok(Ast::Order(
+                Order::Gt,
+                Box::new(Ast::CountOf(of("r.uses"), Box::new(path("focus")))),
+                Box::new(Ast::Nat(0))
+            ))
+        );
+        let member = |m: &str| PVal::Member(m.into());
+        let list = PVal::list(vec![member("Open"), member("Done"), member("Open")]);
+        assert_eq!(list.count_of(&member("Open")), PVal::Nat(2));
+        assert_eq!(list.count_of(&PVal::text("Open")), PVal::Nat(0));
+        assert_eq!(list.count_of(&PVal::Absent), PVal::Absent);
+        assert_eq!(PVal::list(vec![]).count_of(&PVal::Absent), PVal::Nat(0));
+        let stored = PVal::list(vec![PVal::StoredAbsent, member("Open")]);
+        assert_eq!(stored.count_of(&member("Open")), PVal::Nat(1));
+        assert_eq!(member("Open").count_of(&member("Open")), PVal::Absent);
     }
 
     #[test]

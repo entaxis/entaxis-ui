@@ -126,10 +126,12 @@ type Body {
 # D51 to D58): an ordered or unordered list of list items, a quote, a table
 # of an optional caption and rows of header cells and cells; a bar
 # list, the bars of label and value pairs in the order given, each as long
-# as its value's share of the largest value (D107); a description
-# list of groups, each a name and its value: a description term and its
-# description details (D111); and the graph of a state machine (D121).
-type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph
+# as its value's share of the largest value (D107); a ring of its parts,
+# each an arc as long as its value's share of the sum of the values, which
+# stands in the middle (D181); a description list of groups, each a name and
+# its value: a description term and its description details (D111); and the
+# graph of a state machine (D121).
+type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Ring | RingPart | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph
 
 # An element: its local ID, kind, content, destination, layout request,
 # appearance, semantics, event bindings and ordered children. `anchor` binds
@@ -165,10 +167,10 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # that entry, and two entries of one key are refused by name (D79);
 # `value` is the value an Option gives its Choice, else its resolved ID
 # (0.6.x Choice), the measured value of a meter, a Text of role Meter, and
-# the value of a Bar, each a number written as digits with an optional
-# point and digits (D105, D107). `language` names the language of a code
-# block, a Text of role Code (records/console-design.md D57; 0.6.x
-# CodeBlock `language`). `closedSet` names the closed set or enum the
+# the value of a Bar or of a RingPart, each a number written as digits with
+# an optional point and digits (D105, D107, D181). `language` names the
+# language of a code block, a Text of role Code (records/console-design.md
+# D57; 0.6.x CodeBlock `language`). `closedSet` names the closed set or enum the
 # members of a Choice belong to, which a member of spec-model/2 names
 # beside its own name (spec contracts §1, spec-model/2: `member{type,
 # name}`); a Choice without one gives spec-model/1's member, its name
@@ -235,7 +237,7 @@ type Element {
     # the terms and details of a description list hold runs, not children;
     # a data cell holds runs or children (D143);
     # images, host leaves and graphs have no children (§4).
-    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Caption or kind == Bar or kind == DescriptionTerm or kind == DescriptionDetails or kind == Graph implies empty(children)
+    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Caption or kind == Bar or kind == RingPart or kind == DescriptionTerm or kind == DescriptionDetails or kind == Graph implies empty(children)
     # Open: a graph, and only a graph, draws a diagram. Needs `present`
     # evaluated at check time.
     check present(diagram) == (kind == Graph)
@@ -293,7 +295,7 @@ type Element {
     #   or semantics.control == NaturalField or semantics.control == Choice
     check requirableControl(semantics, required)
     # present(value) implies semantics.control == Option
-    #   or semantics.role == Meter or kind == Bar
+    #   or semantics.role == Meter or kind == Bar or kind == RingPart
     check optionValue(semantics, value)
     # A meter's range, parts and best value belong to a meter, which has
     # its value and its label (records/console-design.md D105):
@@ -335,7 +337,7 @@ type Element {
     # form scope appear only on the kinds that take them. Needs `present`
     # evaluated at check time. The writer holds `available` to a
     # Disclosure.
-    check present(text) implies kind == Text or kind == Heading or kind == Link or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar or kind == DescriptionTerm or kind == DescriptionDetails
+    check present(text) implies kind == Text or kind == Heading or kind == Link or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar or kind == RingPart or kind == DescriptionTerm or kind == DescriptionDetails
     check present(destination) implies kind == Link or kind == Host
     check present(capability) implies kind == Host
     check present(language) implies kind == Text
@@ -680,7 +682,7 @@ type Binding {
 
 # The kinds of a resolved instance: the element kinds, a host slot and an
 # embedded component instance (0.6.x page Card).
-type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph | Slot | Card
+type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Ring | RingPart | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph | Slot | Card
 
 # One resolved text run: the definition node it came from, its presentation
 # variant, its text, how it shows inline and, for a link, its resolved local
@@ -766,7 +768,7 @@ type Instance {
     check nonempty(path)
     check unique(children)
     check unique(content)
-    check kind == Text or kind == Slot or kind == Card or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar or kind == DescriptionTerm or kind == DescriptionDetails implies empty(children)
+    check kind == Text or kind == Slot or kind == Card or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar or kind == RingPart or kind == DescriptionTerm or kind == DescriptionDetails implies empty(children)
     check kind == Link implies role == Link
     # A control's role, name and content (controls.spec control_shape).
     check control == Form or control == Tabs or control == Tab or control == OptionalField or control == ListField or control == MapField or control == Disclosure implies role == Group
@@ -790,7 +792,7 @@ type Instance {
     check level >= 1 and level <= 6
     # Open: needs `present` evaluated at check time.
     check present(field) implies control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == CodeEditor or control == Checkbox or control == Choice or control == OptionalField or control == ListField or control == MapField
-    check present(value) implies control == Option or role == Meter or kind == Bar
+    check present(value) implies control == Option or role == Meter or kind == Bar or kind == RingPart
     check present(level) implies role == Heading
     check present(href) implies absent(external)
     check present(language) implies role == Code

@@ -17,7 +17,7 @@ use spec_model::Model;
 use spec_protocol::WrittenFile;
 use ui_web::{Options, Refusal};
 
-const PIECES: [&str; 2] = ["pictures", "tally"];
+const PIECES: [&str; 3] = ["pictures", "rings", "tally"];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -239,4 +239,87 @@ fn an_each_skips_the_items_its_test_is_not_true_for() {
     assert_eq!(users("cart"), Vec::<String>::new());
     let program = serde_json::to_string(&live(&page)).expect("JSON");
     assert!(program.contains(r#""eq":[{"p":["#), "{program}");
+}
+
+/// A ring (D181) of parts known when the page is built holds its arcs, each
+/// as long as its value's share of the sum, the sum and the list of its
+/// parts, each with its value; one the page fills holds its track alone and
+/// is marked for the runtime.
+#[test]
+fn a_ring_is_drawn_when_known_and_marked_when_live() {
+    let page = page_of("rings", &same);
+    let known = element(&page, "rings.status", "</ul>");
+    assert!(
+        known.starts_with(
+            "<div id=\"rings.status\" aria-label=\"parts\" class=\"ui-ring kit-ring\" role=\"group\">"
+        ),
+        "{known}"
+    );
+    let arcs: Vec<&str> = known
+        .split("<circle ")
+        .filter(|c| c.contains("ui-ring-arc"))
+        .collect();
+    assert_eq!(arcs.len(), 3, "{known}");
+    for (arc, (length, start, tone)) in arcs.iter().zip([
+        ("25.00", "0.00", Some("warn")),
+        ("75.00", "25.00", Some("ok")),
+        ("0.00", "100.00", Some("neutral")),
+    ]) {
+        assert!(
+            arc.contains(&format!("stroke-dasharray=\"{length} 100\"")),
+            "{arc}"
+        );
+        assert!(
+            arc.contains(&format!("stroke-dashoffset=\"-{start}\"")),
+            "{arc}"
+        );
+        assert_eq!(
+            arc.split("data-tone=\"")
+                .nth(1)
+                .and_then(|t| t.split('"').next()),
+            tone,
+            "{arc}"
+        );
+    }
+    assert!(
+        known.contains("<span class=\"ui-ring-sum\">4</span>"),
+        "{known}"
+    );
+    assert!(
+        known.contains("<span class=\"ui-ring-unit\">parts</span>"),
+        "{known}"
+    );
+    assert!(
+        known.contains(
+            "<span class=\"ui-ring-label\">Built</span> <span class=\"ui-ring-value\">3</span>"
+        ),
+        "{known}"
+    );
+    let program = serde_json::to_string(&live(&page)).expect("JSON");
+    assert_eq!(program.matches("\"ring\":true").count(), 1, "{program}");
+}
+
+/// A part stands in a ring, and a ring is named.
+#[test]
+fn a_part_of_no_ring_and_a_ring_without_a_name_are_refused_by_name() {
+    let with = |unit: &'static str, from: &'static str, to: &'static str| {
+        refusal("rings", &move |name, text| {
+            if name == unit {
+                replaced(text, from, to)
+            } else {
+                text
+            }
+        })
+    };
+    let alone = with("RingChart.spec", "    kind = Ring\n", "    kind = Column\n");
+    assert!(alone.contains("a RingPart is a child of a Ring"), "{alone}");
+    let bar = with(
+        "RingSlice.spec",
+        "    kind = RingPart\n",
+        "    kind = Bar\n",
+    );
+    assert!(
+        bar.contains("a Bar in a ring, which holds elements of the kind RingPart"),
+        "{bar}"
+    );
 }

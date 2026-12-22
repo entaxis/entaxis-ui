@@ -21,8 +21,9 @@
 //!   {attribute: expr}, "scope"?: var, "submit"?: action, "press"?:
 //!   action, "ext"?: true, "local"?: var, "present"?: var, "add"?: var,
 //!   "remove"?: {"of": var, "key": expr}, "messages"?: messages, "label"?:
-//!   parts, "bars"?: true, "marks"?: {"current"?: expr, "enabled"?: expr,
-//!   "taken"?: expr, "maybe"?: expr, "failing"?: expr}, "graph"?:
+//!   parts, "bars"?: true, "ring"?: true, "marks"?: {"current"?: expr,
+//!   "enabled"?: expr, "taken"?: expr, "maybe"?: expr, "failing"?: expr},
+//!   "graph"?:
 //!   {"value": expr, "messages": messages,
 //!   "line": n}, "editor"?: {"markers"?: expr, "lines"?: expr, "file"?:
 //!   expr, "tab"?: bool, "view"?: true}, "initial"?: expr}`, its live
@@ -35,7 +36,8 @@
 //!   "cases": {value: tone}, "default": tone}`, its attribute `data-tone`,
 //!   the tone the mapping gives the value of `of`, the default for any other
 //!   (D101); `bars` on a bar list whose bars the runtime measures once
-//!   it fills them (D107); the live marks of a Graph's SVG (D121, D123),
+//!   it fills them (D107), and `ring` on a ring whose arcs and sum it draws
+//!   then (D181); the live marks of a Graph's SVG (D121, D123),
 //!   which the runtime sets on its nodes and edges by id; a graph known
 //!   at run time alone with its messages and its labels' line height
 //!   (D125), which the runtime places with ui-layout's wasm module and
@@ -214,7 +216,7 @@ impl Writer {
         }
         for key in [
             "scope", "submit", "press", "ext", "local", "present", "add", "remove", "messages",
-            "label", "tone", "bars", "marks", "graph", "editor", "initial",
+            "label", "tone", "bars", "ring", "marks", "graph", "editor", "initial",
         ] {
             if let Some(v) = node.get(key) {
                 live.insert(key.into(), v.clone());

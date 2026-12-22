@@ -136,7 +136,7 @@ const HEADINGS: [&str; 6] = ["h1", "h2", "h3", "h4", "h5", "h6"];
 /// The element kinds that hold runs (`.model/ir.spec`): each of them no
 /// children, but a data cell, which holds runs or children
 /// (records/console-design.md D143).
-const HOLDS_RUNS: [&str; 10] = [
+const HOLDS_RUNS: [&str; 11] = [
     "Text",
     "Heading",
     "ListItem",
@@ -145,6 +145,7 @@ const HOLDS_RUNS: [&str; 10] = [
     "Cell",
     "Caption",
     "Bar",
+    "RingPart",
     "DescriptionTerm",
     "DescriptionDetails",
 ];
@@ -364,6 +365,8 @@ enum Parent {
     Row,
     /// A bar list, which holds bars (D107).
     Bars,
+    /// A ring, which holds its parts (D181).
+    Ring,
     /// A description list, which holds description groups (D111).
     Descriptions,
     /// A description group, which holds a term and its details.
@@ -381,6 +384,7 @@ impl Parent {
             Parent::Table => Some(("a table", &["Caption", "TableRow"])),
             Parent::Row => Some(("a row", &["HeaderCell", "Cell"])),
             Parent::Bars => Some(("a bar list", &["Bar"])),
+            Parent::Ring => Some(("a ring", &["RingPart"])),
             Parent::Descriptions => Some(("a description list", &["DescriptionGroup"])),
             Parent::DescriptionGroup => Some((
                 "a description group",
@@ -469,6 +473,9 @@ pub(crate) struct Compiler<'m, 'i> {
     /// The way up from the page's directory to the site's root directory:
     /// `""`, or `../` once per directory (records/console-design.md D58).
     root: String,
+    /// The page's file from the site's root directory, which a link to the
+    /// page itself is known by (records/console-design.md D180).
+    file: String,
     /// The paths of the front end ui-web writes, which no call takes.
     front: &'i FrontEnd,
     /// The pictures of the model's Images, by resource instance
@@ -531,6 +538,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             ir,
             page: String::new(),
             root: root.to_string(),
+            file: String::new(),
             front,
             pictures,
             single,
@@ -577,6 +585,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
     ) -> Result<Program, Refusal> {
         let ir = self.ir;
         self.page = page.name().to_string();
+        self.file = page.req_text("file")?.to_string();
         let entry = ir.obj(page.req_reference("entry")?, "ui::Component")?;
         let symbol = entry.req_text("symbol")?;
         let mut given: BTreeMap<&str, Obj<'m, 'i>> = BTreeMap::new();
@@ -1696,6 +1705,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
         // A known document of the site is written from the page's directory
         // (D58); a live one the runtime writes so, from the program's `root`.
+        // A link to the page itself says so (D180): an assistive technology
+        // names it the current page, and the style sheet shows it.
+        let current = !external && matches!(&href, Json::String(text) if *text == self.file);
         let href = match href {
             Json::String(text) if !external => json!(from_root(&self.root, &text)),
             other => other,
@@ -3207,6 +3219,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 Some(("a TableRow", matches!(place.parent, Some(Parent::Row))))
             }
             "Bar" => Some(("a BarList", matches!(place.parent, Some(Parent::Bars)))),
+            "RingPart" => Some(("a Ring", matches!(place.parent, Some(Parent::Ring)))),
             "DescriptionGroup" => Some((
                 "a DescriptionList",
                 matches!(place.parent, Some(Parent::Descriptions)),
@@ -3275,10 +3288,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
                  `removeLabel`) belong to a ListField or a MapField",
             ));
         }
-        if value.is_some() && control != "Option" && !meter && kind != "Bar" {
-            return Err(
-                el.invalid("a value belongs to an Option, a meter (a Text of role Meter) or a Bar")
-            );
+        if value.is_some() && control != "Option" && !meter && !matches!(kind, "Bar" | "RingPart") {
+            return Err(el.invalid(
+                "a value belongs to an Option, a meter (a Text of role Meter), a Bar or a RingPart",
+            ));
         }
         if !numbers.is_empty() && !(meter && control.is_empty()) {
             return Err(el.invalid(
@@ -3290,8 +3303,13 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 "a {kind} with a role: the kind of a bar list and of a bar is its semantics"
             )));
         }
-        if kind == "Bar" && label.is_some() {
-            return Err(el.invalid("a Bar is named by its text, and takes no label"));
+        if matches!(kind, "Ring" | "RingPart") && role.is_some() {
+            return Err(el.unsupported(format!(
+                "a {kind} with a role: the kind of a ring and of its part is its semantics"
+            )));
+        }
+        if matches!(kind, "Bar" | "RingPart") && label.is_some() {
+            return Err(el.invalid(format!("a {kind} is named by its text, and takes no label")));
         }
         if (code.markers.is_some() || code.lines.is_some() || code.file.is_some())
             && !matches!(control, "CodeEditor" | "CodeView")
@@ -3498,6 +3516,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             ("Table", _) => Some(Parent::Table),
             ("TableRow", _) => Some(Parent::Row),
             ("BarList", _) => Some(Parent::Bars),
+            ("Ring", _) => Some(Parent::Ring),
             ("DescriptionList", _) => Some(Parent::Descriptions),
             ("DescriptionGroup", _) => Some(Parent::DescriptionGroup),
             _ => None,
@@ -4298,6 +4317,43 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 shown.kids = vec![json!({ "t": value.clone() })];
                 node.kids = vec![name.json(), track.json(), shown.json()];
                 node.extra.insert("bar".into(), value);
+            }
+            ("Ring", "") => {
+                // A ring (D181): its arcs around the sum of its values, then
+                // the list of its parts, named by its label. The arcs and the
+                // sum are written here when every part is known, else marked
+                // for the runtime, which draws them once the list is filled.
+                node.tag = "div";
+                node.attr("class", class(&[json!("ui-ring")], &variant));
+                node.attr("role", json!("group"));
+                let name = need_label("Ring")?;
+                node.attr("aria-label", name.clone());
+                let (drawn, known) = crate::ring::nodes(kids, name).map_err(|m| el.invalid(m))?;
+                node.kids = drawn;
+                if !known {
+                    node.extra.insert("ring".into(), json!(true));
+                }
+            }
+            ("RingPart", "") => {
+                // A part of a ring (D181): its label and its value shown; its
+                // dot and its arc take its tone.
+                node.tag = "li";
+                node.attr("class", class(&[json!("ui-ring-part")], &variant));
+                let value = value
+                    .clone()
+                    .ok_or_else(|| el.invalid("a RingPart needs its value (`value`)"))?;
+                if text.is_none() {
+                    return Err(el.invalid("a RingPart needs its label, its text"));
+                }
+                node.attr("data-part", value.clone());
+                let mut name = El::new("span", None);
+                name.attr("class", json!("ui-ring-label"));
+                name.kids = text_nodes();
+                let mut shown = El::new("span", None);
+                shown.attr("class", json!("ui-ring-value"));
+                shown.kids = vec![json!({ "t": value.clone() })];
+                node.kids = vec![name.json(), json!({ "t": " " }), shown.json()];
+                node.extra.insert("part".into(), value);
             }
             ("Image", "") => {
                 // A picture of a resource (D161): an SVG written into the
@@ -5684,6 +5740,78 @@ fn unknown(ast: &Ast, scope: &Scope, ir: &Ir) -> String {
         _ => None,
     };
     found.unwrap_or_else(|| "an operand has no value".into())
+}
+
+/// The value the fields `path[from..]` read of `at`, which the names
+/// before them read.
+fn read_fields(at: PVal, path: &[String], from: usize, ir: &Ir) -> Result<PVal, Unresolved> {
+    let mut at = at;
+    let mut judged = false;
+    for (i, field) in path.iter().enumerate().skip(from) {
+        let holder = || path[..i].join(".");
+        at = match at {
+            PVal::Absent => PVal::Absent,
+            // A field read through an absent reference of the model's
+            // records is unknown (spec docs/contracts.md §3, row `var`), and
+            // no unknown value of a model's record is shown as an empty one
+            // (D170).
+            PVal::StoredAbsent => {
+                return Err(Unresolved::Record(
+                    path.join("."),
+                    Unread::Invalid(format!(
+                        "`{}` is absent in the model's records, so its field `{field}` is unknown \
+                         in the model, and {NO_UNKNOWN}",
+                        holder()
+                    )),
+                ));
+            }
+            PVal::Record(fields) => match fields.get(field) {
+                Some(v) => v.clone(),
+                None => return Err(format!("`{}` has no field `{field}`", holder()).into()),
+            },
+            // A record of the model: the rest of the path is judged against
+            // the types before any value is read, so a name is refused the
+            // same whether a reference before it is set or absent; then the
+            // value the record stores for the field is read from the model
+            // (D170).
+            PVal::Instance(name) => {
+                if !judged {
+                    records::judged(ir, &name, &holder(), &path[i..])
+                        .map_err(|why| Unresolved::Record(path.join("."), why))?;
+                    judged = true;
+                }
+                records::field(ir, &name, field)
+                    .map_err(|why| Unresolved::Record(path.join("."), why))?
+            }
+            _ => {
+                return Err(
+                    format!("`{}` is no record, so it has no field `{field}`", holder()).into(),
+                );
+            }
+        };
+    }
+    Ok(at)
+}
+
+/// The items a count of a value counts (records/console-design.md D178): the
+/// list `path` reads, or where a name before its end reads a list, what the
+/// fields after it read of each of its items, in their order. A live path
+/// stays one, whose fields the runtime reads so.
+fn items(path: &[String], scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
+    for end in 1..path.len() {
+        match resolve(&Ast::Path(path[..end].to_vec()), scope, ir)? {
+            Staged::Const(PVal::List(list)) => {
+                return list
+                    .iter()
+                    .map(|item| read_fields(item.clone(), path, end, ir))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map(|items| Staged::Const(PVal::list(items)));
+            }
+            Staged::Live(_) => break,
+            Staged::Const(_) => {}
+        }
+    }
+    resolve(&Ast::Path(path.to_vec()), scope, ir)
 }
 
 /// A parsed expression resolved in `scope`: a constant where every operand

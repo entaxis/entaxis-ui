@@ -10,7 +10,7 @@ import {
   decimalEntry, decodeAnswer, decodeJson, draftOf, durationEntry, entryChecks, entryProblem, equal, errorText,
   evaluate, failureOf, fill, formStep, graphMarks, graphPositions, graphRequest, holdChecks, idempotencyKey, inputText, itemKeys, keyOf, keySkew,
   liveAttribute, loadedStep, mappedTone, message, mount, parseJson, partsText, queryString, runErrorOf, same, segment, sender,
-  stateGraph, tagged, taggedRecord, textOf, barWidths,
+  stateGraph, tagged, taggedRecord, textOf, barWidths, ringArcs, ringTotal,
 } from "./app.js"
 
 const env = (values) => Object.assign(Object.create(null), values)
@@ -252,6 +252,31 @@ test("a bar is as long as its value's share of the largest value", () => {
     assert.throws(() => barWidths(["1", value]),
       e => e instanceof ValueError && e.message === `the bar's value ${JSON.stringify(value)} is no number`, String(value))
   }
+})
+
+// The one rule of a ring's arcs and of its sum (records/console-design.md D181), on the cases the
+// writer's unit tests hold (src/ring.rs).
+test("the arcs of a ring fill it", () => {
+  const of = values => ringArcs(values).map(a => `${a.start}+${a.length}`)
+  assert.deepEqual(of(["2", "1", "1"]), ["0.00+50.00", "50.00+25.00", "75.00+25.00"])
+  assert.deepEqual(of(["1", "1", "1"]), ["0.00+33.33", "33.33+33.33", "66.66+33.34"])
+  assert.deepEqual(of(["0", "3"]), ["0.00+0.00", "0.00+100.00"])
+  assert.deepEqual(of(["1.5", "0.5"]), ["0.00+75.00", "75.00+25.00"])
+  assert.deepEqual(of(["0", "0"]), ["0.00+0.00", "0.00+0.00"])
+  assert.deepEqual(of(["9223372036854775807", "1"]), ["0.00+99.99", "99.99+0.01"])
+  assert.deepEqual(of([]), [])
+  for (const value of ["-1", "1.", "one", "", undefined]) {
+    assert.throws(() => ringArcs(["1", value]),
+      e => e instanceof ValueError && e.message === `the part's value ${JSON.stringify(value)} is no number`, String(value))
+  }
+})
+
+test("the sum of a ring is written as a number is", () => {
+  assert.equal(ringTotal(["2", "1", "1"]), "4")
+  assert.equal(ringTotal(["1.5", "0.25"]), "1.75")
+  assert.equal(ringTotal(["0.5", "0.5"]), "1")
+  assert.equal(ringTotal(["10", "0"]), "10")
+  assert.equal(ringTotal([]), "0")
 })
 
 test("a live href of a page below the site's root directory goes up to the document it names", () => {

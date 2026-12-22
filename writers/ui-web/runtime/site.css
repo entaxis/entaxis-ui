@@ -1,0 +1,69 @@
+
+/* The pieces of a site of pages (records/console-design.md D177 on), after the style sheet of the
+   kit's applications and documents, whose rules on tokens hold here too. */
+
+/* A picture (D161, D177) is as large as its file says, or, as an icon beside a text, as the text's
+   line; its strokes and fills in currentColor take the ink of their place. */
+.Image { display: inline-flex; flex: none; max-inline-size: var(--ui-measure-card); }
+.kit-icon { align-self: center; }
+.kit-icon > svg { display: block; inline-size: var(--ui-size-icon); block-size: var(--ui-size-icon); }
+
+/* A ring of parts (D181): the arcs around their sum, on a track of the line's color, then the parts
+   as ruled rows, each its dot, its label and its value at the end. An arc and a dot take the color of
+   its tone's mark, which a branding may set apart from the tone's text. */
+.ui-ring { display: flex; flex-direction: column; gap: var(--ui-space-xl); }
+.ui-ring-figure { position: relative; align-self: center; inline-size: var(--ui-measure-key); }
+.ui-ring-chart { display: block; fill: none; }
+.ui-ring-track { stroke: var(--ui-line); }
+.ui-ring-arc { stroke: var(--ui-mark-neutral); }
+.ui-ring-arc[data-tone="ok"] { stroke: var(--ui-mark-ok); }
+.ui-ring-arc[data-tone="info"] { stroke: var(--ui-mark-info); }
+.ui-ring-arc[data-tone="warn"] { stroke: var(--ui-mark-warn); }
+.ui-ring-arc[data-tone="error"] { stroke: var(--ui-mark-error); }
+
+.ui-ring-total {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.ui-ring-sum {
+  font-size: var(--ui-text-h1);
+  font-weight: var(--ui-weight-figure);
+  line-height: var(--ui-leading-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-ring-unit { color: var(--ui-muted); font-size: var(--ui-text-small); }
+.ui-ring-parts:not(.Column) { padding: 0; list-style: none; }
+
+.ui-ring-part {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-md);
+  padding-block: var(--ui-space-md);
+  border-block-start: var(--ui-border) solid var(--ui-line);
+}
+
+.ui-ring-part::before {
+  content: "";
+  flex: none;
+  inline-size: var(--ui-space-md);
+  block-size: var(--ui-space-md);
+  background: var(--ui-mark-neutral);
+  border-radius: var(--ui-radius-lg);
+}
+
+.ui-ring-part[data-tone="ok"]::before { background: var(--ui-mark-ok); }
+.ui-ring-part[data-tone="info"]::before { background: var(--ui-mark-info); }
+.ui-ring-part[data-tone="warn"]::before { background: var(--ui-mark-warn); }
+.ui-ring-part[data-tone="error"]::before { background: var(--ui-mark-error); }
+
+.ui-ring-value {
+  margin-inline-start: auto;
+  font-weight: var(--ui-weight-strong);
+  font-variant-numeric: tabular-nums;
+}

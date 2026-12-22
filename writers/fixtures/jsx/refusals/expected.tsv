@@ -128,3 +128,5 @@ attribute-portable-image-tone.jsx	attribute:portable	invalid	119	128	Image decla
 each-if-else.jsx	control:form	unsupported	191	227	not in the slice: an If that skips the items of an Each takes no Else
 each-if-control.jsx	control:form	unsupported	139	211	not in the slice: an Each holds one keyed element or call, which an If may hold
 each-if-unkeyed.jsx	control:form	unsupported	110	168	not in the slice: an Each child without key
+attribute-portable-ring-value.jsx	attribute:portable	invalid	83	92	Ring declares no attribute `value`
+attribute-portable-ringpart-label.jsx	attribute:portable	invalid	113	126	RingPart declares no attribute `label`

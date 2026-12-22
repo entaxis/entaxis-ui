@@ -1468,3 +1468,16 @@ not true writes nothing, no empty list item either.
 page it stands on carries `aria-current="page"`, so one header serves every
 page. An address with a fragment names a place on the page and carries
 nothing.
+
+**D181 A ring of parts.** The portable kinds Ring and RingPart and the
+components RingChart and RingSlice show parts of a whole, as BarList and Bar
+compare values. A part has a value, a label and a tone. Its arc is its share
+of the sum, which stands in the middle over the ring's label. Below it the
+parts are a list of label and value, which is what an assistive technology
+reads; the drawing is hidden from it. The writer computes the arcs in
+hundredths when it knows every value, else the runtime does with the same
+rule, and both tests hold the same cases. An arc ends where the parts up to
+it end, so rounding leaves no gap. The colors are the tokens `mark-ok`,
+`mark-info`, `mark-warn`, `mark-error` and `mark-neutral`: a mark is a
+graphic at 3:1, so a branding can give it a lighter color than the tone's
+text, which needs 4.5:1. In the theme each mark is its tone's color.

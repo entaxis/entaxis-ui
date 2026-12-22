@@ -424,10 +424,11 @@ pub(crate) fn read_tokens(style: &str) -> Vec<&str> {
 /// code on the grounds of its marked ranges at 4.5:1, and the tones of its
 /// markers, graphics, on the grounds they are drawn on at 3:1, but the
 /// warning's, the text of the note of a change under a draft, at 4.5:1 on
-/// the canvas and the panel (D132, D136). A pair is checked when the theme
+/// the canvas and the panel (D132, D136). The marks of a chart, its
+/// parts by tone, are graphics too, at 3:1 on the panel (D181). A pair is checked when the theme
 /// holds both tokens. Each color of a highlight class, `syntax-<class>`, is
 /// held as code's ink is ([`SYNTAX_GROUNDS`], D135).
-const CONTRAST: [(&str, &str, f64); 41] = [
+const CONTRAST: [(&str, &str, f64); 46] = [
     ("ink", "background", 4.5),
     ("ink", "surface", 4.5),
     ("accent", "background", 4.5),
@@ -469,6 +470,11 @@ const CONTRAST: [(&str, &str, f64); 41] = [
     ("editor-note", "surface", 3.0),
     ("editor-note", "code-surface", 3.0),
     ("editor-note", "editor-note-ground", 3.0),
+    ("mark-ok", "surface", 3.0),
+    ("mark-info", "surface", 3.0),
+    ("mark-warn", "surface", 3.0),
+    ("mark-error", "surface", 3.0),
+    ("mark-neutral", "surface", 3.0),
 ];
 
 /// The grounds of code, on which each color of a highlight class
