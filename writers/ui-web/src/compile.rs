@@ -992,10 +992,18 @@ impl<'m, 'i> Compiler<'m, 'i> {
         let text = b.req_text("expression")?;
         let ast = parsed(&b, &self.page)?;
         if let Some((member, path, of)) = strange_member(&ast, ty, self.ir) {
+            // The name of a closed set does not say its members, which the
+            // reader's refusal of the same mistake lists too.
+            let members = match types::unwrap_option(&of) {
+                TypeRef::Named { name, .. } => self.ir.type_decl(name).map(|d| d.closed.join(", ")),
+                _ => None,
+            };
+            let members = members.filter(|m| !m.is_empty());
             return Err(b.invalid(format!(
-                "`{text}` on the page `{}`: `{member}` is no member of {}, the type of `{path}`",
+                "`{text}` on the page `{}`: `{member}` is no member of {}, the type of `{path}`{}",
                 self.page,
-                types::text(&of)
+                types::text(&of),
+                members.map_or(String::new(), |m| format!(": {m}"))
             )));
         }
         let mut out = Vec::new();

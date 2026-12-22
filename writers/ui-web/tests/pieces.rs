@@ -672,7 +672,7 @@ fn a_key_that_orders_nothing_is_refused_by_name() {
         ),
         (
             &[("record.floor == Uper", false)],
-            "`Uper` is no member of Lower | Upper, the type of `record.floor`",
+            "`Uper` is no member of library::Floor, the type of `record.floor`: Lower, Upper",
         ),
     ];
     for (keys, says) in cases {
