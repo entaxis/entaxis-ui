@@ -716,6 +716,48 @@ test("a run error the Go service ends in a panic shows as a failure and keeps th
   await expect(a.getByText(/^Could not read api\/tickets/)).toHaveCount(0)
 })
 
+// The answer to a POST is lost on its way back: the service took the step and the page cannot know it
+// (run.md rev 5, Retries). The page sends the request once, also for two clicks in one turn, says
+// that it failed, keeps what the person entered and asks for the instances. While those reads are
+// lost too, the last values stay. The first read that arrives shows the step. A person who acts again
+// sends a new request under a new key, which the service answers from the state the step led to.
+test("a POST whose answer is lost is sent once, and the next read shows the step it took", async ({actors: [a], api}) => {
+  const t1 = card(a, "t1")
+  await expect(state(t1)).toHaveText("Absent")
+  const open = await form(t1, "open")
+  const press = open.getByRole("button", {name: "open", exact: true})
+  const answers = []
+  await a.route("**/api/tickets/t1/open", async route => {
+    answers.push((await route.fetch()).status())
+    await route.abort("connectionreset")
+  })
+  await a.route("**/api/tickets", route => route.abort("connectionreset"))
+  await fill(open, {actor: "ann", title: "Fix login"})
+  await press.evaluate(button => {
+    button.click()
+    button.click()
+  })
+  await expect(open.getByRole("status")).toHaveText(startOf("Request failed: ", (await formMessages(a)).network))
+  await expect(a.getByText(startOf("Could not read api/tickets: ", (await queryMessages(a)).network))).toBeVisible()
+  await expect(state(t1)).toHaveText("Absent")
+  await expect(open.getByLabel("title", {exact: true})).toHaveValue("Fix login")
+  expect(answers).toEqual([200])
+
+  await a.unroute("**/api/tickets")
+  await a.clock.runFor(2000)
+  await expect(state(t1)).toHaveText("Open")
+  await expect(value(t1, "title", "Fix login")).toBeVisible()
+  await expect(a.getByText(/^Could not read api\/tickets/)).toHaveCount(0)
+  const keys = () => api.log.filter(r => r.method === "POST").map(r => r.headers["idempotency-key"])
+  expect(keys()).toHaveLength(1)
+
+  await a.unroute("**/api/tickets/t1/open")
+  await press.click()
+  await expect(open.getByRole("status")).toHaveText(/^Step 2: /)
+  await expect(state(t1)).toHaveText("Open")
+  expect(new Set(keys()).size).toBe(2)
+})
+
 test("only the API's list and event paths leave the page, one list read per poll", async ({actors: [a, b], api}) => {
   await expect(state(card(a, "t1"))).toHaveText("Absent")
   await expect(state(card(b, "t1"))).toHaveText("Absent")

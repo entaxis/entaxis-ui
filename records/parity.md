@@ -183,7 +183,7 @@ Note on the Books exploration rows P-books-05 and P-books-09 (its `exploration` 
 | P-tutorial-browser-01 | `ES fmt --check vendors/tutorial-browser.spec` | The tutorial driver stays canonical | `tutorial-browser` (5) | 5 | open |
 | P-tutorial-browser-02 | `DRIVER check` | The CDP driver checks with the catalog | `tutorial-browser` (5) | 5 | open |
 | P-tutorial-browser-03 | `DRIVER test --system tutorial-browser/Browser --full`, **4 scenarios** (recorded-open, no-browser, other-release, card) | The driver refuses a missing or different browser and replays a recorded card run | `tutorial-browser` (5) | 5 | open |
-| P-tutorial-browser-04 | 32 live runs `run --execute --scenario card -p sample=0…31`, evidence copied, `sha256sum` of the 375 and 1280 light and dark screenshots | The live card matrix in Chromium, 32 samples, with screenshots in both color modes at two widths | `tutorial-browser` (5), `entaxis-ui-web` (3) | 5 | open |
+| P-tutorial-browser-04 | 32 live runs `run --execute --scenario card -p sample=0…31`, evidence copied, `sha256sum` of the 375 and 1280 light and dark screenshots | The live card matrix in Chromium, 32 samples, with screenshots in both color modes at two widths | `tutorial-browser` (5), `entaxis-ui-web` (3) | 5 | proven: the eight tests of a chapter's card in `writers/ui-web/tests/browser/links.spec.mjs`, on the synthetic page `writers/fixtures/jsx/links`: four titles, 320, 375, 768 and 1280 px, both modes, both directions, the text at its size and at twice its size, the order of the keyboard, the ring and Enter, each with a screenshot |
 
 ### `tutorial:ux`
 
@@ -293,7 +293,7 @@ Note on the Books exploration rows P-books-05 and P-books-09 (its `exploration` 
 | id | 0.6.x evidence | feature | packages | phase | new line |
 |---|---|---|---|---|---|
 | P-library-01 | `models`: `LIBES check` | The interactive profile and the lending host check with the catalog | `entaxis-ui-interactive` (5), `entaxis-ui-library` (5) | 5 | open |
-| P-library-02 | `models`: `LIBES test --full`: `entaxis-ui-interactive/BorrowSession`, **4 scenarios** (double-activation, reconcile, replace-while-pending, single-flight property) | A request belongs to one view generation and book; a lost transport keeps its key for a receipt check | `entaxis-ui-interactive` (5) | 5 | open |
+| P-library-02 | `models`: `LIBES test --full`: `entaxis-ui-interactive/BorrowSession`, **4 scenarios** (double-activation, reconcile, replace-while-pending, single-flight property) | A request belongs to one view generation and book; a lost transport keeps its key for a receipt check | `entaxis-ui-interactive` (5) | 5 | open: one request at a time, a lost answer and a disposed form are held by `a POST whose answer is lost is sent once, and the next read shows the step it took` in `writers/ui-web/tests/browser/console.spec.mjs` and by `a FormScope steps as .model/live.spec` in `writers/ui-web/runtime/interpreter.test.mjs`. The page then reads the state again. It asks for no receipt with the key of the lost request |
 | P-library-03 | same run: `entaxis-ui-library/LibraryHost`, **5 scenarios** (readers-race, lost-response, deny, one-loan and both-can-borrow properties) | One loan at a time; either reader can borrow; refusals | `entaxis-ui-library` (5) | 5 | open |
 | P-library-04 | same run: `information/Sampler`, **1 scenario** | Catalog example; runs because the world loads the catalog | catalog | - | open |
 | P-library-05 | same run: examples of `library_check`, **3 scenarios** | A target mismatch returns only the stable diagnostic | `entaxis-ui-interactive` (5) | 5 | open |
@@ -311,7 +311,7 @@ Note on the Books exploration rows P-books-05 and P-books-09 (its `exploration` 
 | P-library-17 | `build`: `query library_check("web-interactive/1") == "index.html,library.css,library.js" --exit-status` | The interactive profile emits exactly three files | `entaxis-ui-interactive` (5) | 5 | open |
 | P-library-18 | `build`: `query library_artifacts(…).files[f] --exit-status` for the three files | The lending page, its style and its external binding are generated | `entaxis-ui-interactive` (5) | 5 | open |
 | P-library-19 | `build`: the same queries again, `cmp` with each file | Generation is deterministic | `entaxis-ui-interactive` (5) | 5 | open |
-| P-library-20 | `browser`: `node examples/library/browser.mjs ER 0-spec build/library`: I01, I02, I03 pass, 10 screenshots, unauthenticated borrow refused | Live borrower, two readers, lost acknowledgement and receipt query, authorization; credentials stay at the transport | `entaxis-ui-interactive` (5), `entaxis-ui-library` (5) | 5 | open |
+| P-library-20 | `browser`: `node examples/library/browser.mjs ER 0-spec build/library`: I01, I02, I03 pass, 10 screenshots, unauthenticated borrow refused | Live borrower, two readers, lost acknowledgement and receipt query, authorization; credentials stay at the transport | `entaxis-ui-interactive` (5), `entaxis-ui-library` (5) | 5 | open: I01 and I03 as P-library-02, two readers by `two actors: one sees the other's move after the poll, and a refusal is shown by name` in `console.spec.mjs`. The sign-in and the receipt of one reader wait for `entaxis-ui-no-session-of-an-app` |
 
 ### `pages:*`
 

@@ -2,7 +2,7 @@
 
 The recipes of UI 0.6.x and the workflow of its documentation are gone (records/console-design.md D204).
 The last revision with them is `391c0d9`: `git show 391c0d9:Taskfile.yml`. Their rows in
-[the parity ledger](../records/parity.md) stay: 309 rows, 299 of them open on 22 December 2026.
+[the parity ledger](../records/parity.md) stay: 309 rows, 298 of them open on 22 December 2026.
 
 A row closes when it names a test of the new line, or by the owner's word. Compare with the reviewed
 records in `records/`. Never run the old engine for it (org adr-0075).
@@ -36,16 +36,20 @@ there (the owner, 2026-12-17). An installed page without a checkout (P-check-stu
   workflow that builds them by `spec build --target ui-web`. The playground and the page Grid hill climb run
   a model in the page and wait for `entaxis-ui-no-page-runs-a-model`. With the old site goes the interpreter
   `website/runtime/entaxis_systems.wasm.gz`, 4,175,593 bytes. The published site stays as it is until then.
-- **The edges of a layout in the browser** (P-layout-check). The old check measured each edge and the paint
-  order in Chromium at 375 and 1280 px, light and dark. `look.spec.mjs` tests the card grid at both widths
-  and the colours in both modes, and compares no layout of ui-layout with the browser. One browser test in
-  `writers/ui-web` closes it.
-- **A lost answer** (P-library-02, 20). No browser test loses the answer to a POST and asks again. One
-  test closes it. The state machines of the example (P-library-03, 10, 11, 13, 14) are `spec test` and
+- **The edges of a layout in the browser** (P-layout-check). The old gallery painted each cell where the
+  layout library had placed it, and the old check measured those edges and the paint order in Chromium at
+  375 and 1280 px, light and dark. The page writer refuses an element with a layout request (D39 in
+  console-design.md), so no page of the new line has such a cell and no browser test can measure one. The
+  numbers of the same cases are held by `writers/layout/tests/layout_cases.rs`. The rows stay open until
+  the writer places a layout request.
+- **A receipt for a lost answer** (P-library-02, 20). `console.spec.mjs` loses the answer to a POST: the
+  page sends it once and the next read shows the step it took. The old page kept the key of the lost request
+  and asked the service for its receipt, which also says whose request was carried out. The new line has no
+  such question. The state machines of the example (P-library-03, 10, 11, 13, 14) are `spec test` and
   `spec check-model` on a fixture in Spec.
-- **The chapter card** (P-tutorial-browser). A card with one link at 375 and 1280 px, in both modes. The
-  other rows of P-tutorial compare two editions of the tutorial. It uses this card itself since, so there is
-  no second edition left to compare.
+- **The rest of the tutorial** (P-tutorial). The chapter card is proven in `links.spec.mjs`
+  (P-tutorial-browser-04), and rows 01 to 03 check the old browser driver. The other rows compare two
+  editions of the tutorial. It uses this card itself since, so there is no second edition left to compare.
 - **Outputs beside the web:** headless (`2-headless/`, P-books-07 to 09, R-headless-01, designed in
   [headless-writer.md](../records/headless-writer.md)), SwiftUI (`targets/swiftui`, P-build-06) and Qt
   (`targets/linux`, P-pages). The owner decides whether and in which form they come back. Nothing of the
