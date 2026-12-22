@@ -24,6 +24,23 @@ fn main() -> ExitCode {
         );
         return ExitCode::SUCCESS;
     }
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.first().is_some_and(|a| a == "source") {
+        let [_, to] = args.as_slice() else {
+            eprintln!(
+                "spec-ui: `spec-ui source <directory>` writes the unit `ui`, the plan and the kit of the \
+                 program's revision into one directory"
+            );
+            return ExitCode::FAILURE;
+        };
+        return match spec_ui::write_source(to.as_ref()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("spec-ui: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let mut text = String::new();
     if let Err(e) = std::io::stdin().read_to_string(&mut text) {
         eprintln!("spec-ui: cannot read the request: {e}");

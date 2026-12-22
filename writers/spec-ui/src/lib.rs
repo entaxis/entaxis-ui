@@ -33,6 +33,14 @@
 //! (records/console-design.md D125, D165). The module belongs to the writer,
 //! not to a project: no project declares it, and every build of one program
 //! answers the same bytes.
+//!
+//! It also carries the unit `ui`, the plan and the kit of its own revision,
+//! [`SOURCE`], and [`write_source`] writes them into a directory
+//! (`spec-ui source <directory>`, records/console-design.md D195): a project
+//! that installs the program by a revision has the unit its screens name and
+//! the components they use without a checkout of this repository.
+
+use std::path::Path;
 
 use spec_protocol::{
     CheckAnswer, Diagnostic, ProtocolError, ReaderAnswer, ReaderRequest, Request, Version,
@@ -63,6 +71,32 @@ pub const LAYOUT: LayoutModule = LayoutModule {
     glue: include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/layout/graph.mjs")),
     wasm: include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/layout/graph.wasm")),
 };
+
+/// The files of the unit `ui` (`.model/<name>`), of the plan, a package of
+/// its own (`.model/plan/<name>`), and of the kit (`kit/<name>.jsx`), each by
+/// its path in this repository, which the build script lists.
+pub const SOURCE: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/source.rs"));
+
+/// Writes [`SOURCE`] below `to`, which it creates. A directory that holds
+/// `.model` or `kit` is refused and left as it is, since a file of another
+/// revision would stay beside the new ones.
+pub fn write_source(to: &Path) -> Result<(), String> {
+    for dir in [".model", "kit"] {
+        if to.join(dir).symlink_metadata().is_ok() {
+            return Err(format!(
+                "`{}` already holds `{dir}`: remove it first",
+                to.display()
+            ));
+        }
+    }
+    for (path, bytes) in SOURCE {
+        let file = to.join(path);
+        std::fs::create_dir_all(file.parent().expect("a directory"))
+            .and_then(|()| std::fs::write(&file, bytes))
+            .map_err(|e| format!("cannot write `{}`: {e}", file.display()))?;
+    }
+    Ok(())
+}
 
 /// The answer to the request `text`, as one line of JSON, in the version it
 /// names. A request of another version than [`PROTOCOL`] and [`PROTOCOL_4`]

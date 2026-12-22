@@ -65,8 +65,8 @@ serve on another port. The service listens on 127.0.0.1:7431 (`SERVICE_PORT`).
 ui-web is the writer of `spec build --target ui-web`. It writes a model's pages, a service's
 console and the documents of `contracts::document` as HTML with `app.css` and `app.js`. A project
 outside this repository needs the [spec command line](https://github.com/entaxis/spec) at the
-revision `writers/Cargo.toml` pins and Rust. Step 1 needs no checkout of this repository. Step 2
-runs in one, steps 3 and 4 in your project.
+revision `writers/Cargo.toml` pins and Rust. No step needs a checkout of this repository, except the
+console package of step 2.
 
 1. Install the writer, the program `spec-ui`, by the full name of a commit. The two variables give
    the program the revision it reports with `spec-ui --version --json`. Without them it reports
@@ -85,14 +85,18 @@ runs in one, steps 3 and 4 in your project.
 
 2. Install the IR, the package `ui`. A project depends on one of the two packages below, never
    on both, since each holds `ui`. An installed package cannot depend on another, so the console
-   package holds the IR too.
+   package holds the IR too. `spec-ui source <directory>` writes the IR, `.model`, and the kit's
+   components, `kit`, of the program's own revision into a directory that holds neither. The plan of
+   entaxis-ui, a package of its own, comes with them in `.model/plan`. The console package is
+   installed in a checkout.
 
    ```sh
-   spec install .model    # entaxis-ui: the IR, for pages and documents
-   spec install console   # entaxis-ui-console: the IR, the kit and the console of a service
+   spec-ui source build/ui
+   spec install build/ui/.model   # entaxis-ui: the IR, for pages and documents
+   spec install console           # entaxis-ui-console: the IR, the kit and the console of a service
    ```
 
-   Each command prints the `Dependency` to copy into your manifest, with its digest. Documents
+   `spec install` prints the `Dependency` to copy into your manifest, with its digest. Documents
    also need spec's catalog: run `spec install spec/contracts` in a checkout of spec.
 
 3. Declare the dependencies and the plugin in your project's `.spec`. This manifest builds the
@@ -139,6 +143,22 @@ runs in one, steps 3 and 4 in your project.
    the `Route` instances that name it; `spec routes --default --build <name>` prints a table to
    start from. The console calls the paths of that table and nothing else, and ui-web writes
    nothing for the service's Build.
+
+   A project that writes its own screens in JSX declares the reader, which is the same program,
+   and names the units it reads among the sources of its Build:
+
+   ```spec
+   jsx : Plugin {
+       contributes = [Reader]
+       protocol = 3
+       program = "spec-ui"
+   }
+   ```
+
+   ```sh
+   spec read jsx build/ui/kit --with build/ui/.model --option package=ui::kit --out build/kit
+   spec read jsx screens --with build/ui/.model --with build/kit --option package=app --out build/screens
+   ```
 
 4. Build. The pages, `app.css` and `app.js` go to `out/ui-web/`, and for a console
    `routes.json`, the route table it calls.

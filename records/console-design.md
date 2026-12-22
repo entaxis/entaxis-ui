@@ -1627,3 +1627,15 @@ are gone, with `decimal.rs`. Four remain, because the reader still refuses the p
 read by a loop, `lower` has its own tables, an absent value returns through a `match`, and a result
 that can fail is a `Checked` record. The header of `lib.rs` names each. Layouts are unchanged: the
 fixture tests, the comparison of 20000 random decimals and the golden pages pass as they were.
+
+**D195 The program writes the unit, the plan and the kit of its revision (extends D190).** D190 let a
+project install spec-ui by a revision alone. Its pages also need the unit `ui` and, for screens in JSX,
+the kit's components, and both came from a checkout of this repository, whose revision nothing held to
+the program's. `spec-ui source <directory>` now writes `.model` and `kit` of the revision the program was
+built from, byte for byte, and with them `.model/plan`, the roadmap as a package of its own, which
+another repository's records may link. A build script lists the files, so a new component needs no second
+entry. The command refuses a directory that holds one of the two, because a component a later revision
+removed would stay in it. Two alternatives were left out. An installed package of Spec holds `*.spec`
+files and their resources, so it has no place for JSX, and `spec install` fetches nothing by a revision.
+The kit's generated units would do without JSX, but a project reads them with its own options. The
+console package still needs a checkout, since it takes the console's units too.
