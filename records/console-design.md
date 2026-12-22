@@ -1782,3 +1782,11 @@ scrolls in its own box: the tap met another element. A badge now breaks a word t
 line, as a paragraph does. In a cell of a table it keeps its words whole: the column grows and the table
 scrolls. Without this exception the trace table was 2,679 px tall instead of 944, and 720 px wide instead of
 1,099.
+
+**D206 A link on a line of its own breaks a word longer than its line (extends D172 and D205).** The title of
+a card is often its one link, and the text of a link kept each word whole. In a card of 272 px a title of one
+word of 75 letters ended 326 px outside the card. The link now breaks such a word, as a paragraph does. The
+rule is for a link that stands as a child of a column. A link in a cell of a table keeps its words whole, and
+the table scrolls (D193). `links.spec.mjs` holds the rule and with it the card of the old tutorial: a number, a
+title that is the one link, a lead and the minutes, at 320, 375, 768 and 1280 px, in both modes, in both
+directions and with the text at twice its size.

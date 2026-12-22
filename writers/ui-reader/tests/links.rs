@@ -120,9 +120,18 @@ fn the_calls_give_each_link_its_address_as_authored() {
         .map(|(_, (_, f))| literal(&f["literal"]))
         .collect();
     hrefs.sort();
+    // Three links of their own, then the one link of each chapter's card.
     assert_eq!(
         hrefs,
-        ["#links.issues", "files/issues.csv", "guide/about.html"]
+        [
+            "#links.issues",
+            "#links.issues",
+            "#links.issues",
+            "#links.issues",
+            "files/issues.csv",
+            "guide/about.html",
+            "guide/about.html"
+        ]
     );
     let (name, (_, address)) = all
         .iter()

@@ -9,8 +9,12 @@ spec 0.1
 # beside the pages, which this unit declares as a resource, and from each
 # issue's row to the external address its entry's parameter `tracker`
 # holds, which a page may give as an argument (D172). `guide/about.html`
-# lies below the site's root directory and links back. As console/page.spec,
-# it is library source in spec 0.1: no JSX form writes a page.
+# lies below the site's root directory and links back. Both show the mode
+# the reader's system prefers (D86), so a browser test sees the cards of the
+# chapters in both modes. The page gives the name of its fourth chapter,
+# which holds markup, as an argument: a default takes no `&` (D84). As
+# console/page.spec, it is library source in spec 0.1: no JSX form writes a
+# page.
 
 package links
 
@@ -25,7 +29,8 @@ linksPage : Page {
     file = "links.html"
     title = "Links"
     entry = links
-    arguments = [linksPage_issues]
+    mode = System
+    arguments = [linksPage_issues, linksPage_chapter]
 }
 
 linksPage_issues : Argument {
@@ -33,8 +38,15 @@ linksPage_issues : Argument {
     form = Instances
 }
 
+linksPage_chapter : Argument {
+    parameter = "chapter"
+    form = Literal
+    literal = "<img src=x onerror=alert(1)> & 'chapter'"
+}
+
 aboutPage : Page {
     file = "guide/about.html"
     title = "About"
     entry = about
+    mode = System
 }

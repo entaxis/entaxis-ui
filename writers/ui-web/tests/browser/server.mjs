@@ -85,9 +85,10 @@
 // The synthetic board of writers/fixtures/jsx/records, which shows the stored values of a model's
 // records, lies at /board.html (tests/golden/records-page) and calls no API (D170).
 // The synthetic pages of writers/fixtures/jsx/links, whose links go to an anchor, to a page of the
-// site, to a file the build ships and to external addresses, lie at /links.html and, one directory
-// below the root, at /guide/about.html (tests/golden/links-page); the file their unit declares as a
-// resource, the fixture's files/issues.csv, lies at /files/issues.csv, where a build ships it (D172).
+// site, to a file the build ships and to external addresses, lie at /links/links.html and, one
+// directory below that site's root, at /links/guide/about.html (tests/golden/links-page), with the
+// app.css of the marks page, which holds both modes; the file their unit declares as a resource, the
+// fixture's files/issues.csv, lies at /links/files/issues.csv, where a build ships it (D172).
 // The console over console-kinds built from spec-model/2 lies at /v2/ (tests/golden/console-kinds-v2),
 // in front of a stand-in of spec-service/4 (spec docs/build.md §5.1) under /v2/api/ with the fixture
 // api4.json: GET /v2/api/<collection> its instances, each with its lifecycle, params, state and the
@@ -137,9 +138,11 @@ const FILES = {
   "/workbench.html": ["text/html; charset=utf-8", new URL("../golden/workbench-page/workbench.html", import.meta.url)],
   "/images.html": ["text/html; charset=utf-8", new URL("../golden/images-page/images.html", import.meta.url)],
   "/board.html": ["text/html; charset=utf-8", new URL("../golden/records-page/board.html", import.meta.url)],
-  "/links.html": ["text/html; charset=utf-8", new URL("../golden/links-page/links.html", import.meta.url)],
-  "/guide/about.html": ["text/html; charset=utf-8", new URL("../golden/links-page/guide/about.html", import.meta.url)],
-  "/files/issues.csv": ["text/csv; charset=utf-8", new URL("../../../fixtures/jsx/links/files/issues.csv", import.meta.url)],
+  "/links/links.html": ["text/html; charset=utf-8", new URL("../golden/links-page/links.html", import.meta.url)],
+  "/links/guide/about.html": ["text/html; charset=utf-8", new URL("../golden/links-page/guide/about.html", import.meta.url)],
+  "/links/files/issues.csv": ["text/csv; charset=utf-8", new URL("../../../fixtures/jsx/links/files/issues.csv", import.meta.url)],
+  "/links/app.css": ["text/css; charset=utf-8", new URL("../golden/marks-page/app.css", import.meta.url)],
+  "/links/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
   "/photo.png": ["image/png", new URL("../../../fixtures/images/photo.png", import.meta.url)],
   "/marks/marks.html": ["text/html; charset=utf-8", new URL("../golden/marks-page/marks.html", import.meta.url)],
   "/marks/app.css": ["text/css; charset=utf-8", new URL("../golden/marks-page/app.css", import.meta.url)],

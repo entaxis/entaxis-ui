@@ -8,27 +8,10 @@
 import {mkdirSync} from "node:fs"
 import {fileURLToPath} from "node:url"
 import {expect, test} from "playwright/test"
+import {channels, ratio} from "./contrast.mjs"
 import {start} from "./server.mjs"
 
 const SHOTS = fileURLToPath(new URL("../../../../build/writers/ui-web/screenshots/", import.meta.url))
-
-/** The channels of a computed color, `rgb(9, 15, 26)` or `rgb(9 15 26)` alike. */
-const channels = color => (color.match(/[0-9.]+/g) ?? []).slice(0, 3).map(Number)
-
-/** The relative luminance of an sRGB color (WCAG 2.2). */
-function luminance([r, g, b]) {
-  const linear = c => {
-    const s = c / 255
-    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-  }
-  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
-}
-
-/** The contrast ratio of two colors, from 1 to 21. */
-function ratio(a, b) {
-  const [la, lb] = [luminance(a), luminance(b)]
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
-}
 
 const style = (locator, property) => locator.evaluate((el, p) => getComputedStyle(el)[p], property)
 

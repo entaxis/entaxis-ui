@@ -209,8 +209,8 @@ fn with_tracker(address: &'static str) -> impl Fn(&str, String) -> String {
              Literal\n    literal = {address:?}\n}}\n",
             replaced(
                 t,
-                "arguments = [linksPage_issues]",
-                "arguments = [linksPage_issues, linksPage_tracker]"
+                "arguments = [linksPage_issues, linksPage_chapter]",
+                "arguments = [linksPage_issues, linksPage_chapter, linksPage_tracker]"
             )
         )
     }
@@ -295,12 +295,12 @@ fn the_pages_are_their_golden_pages() {
         }
     }
     let css =
-        std::fs::read_to_string(root().join("writers/ui-web/tests/golden/console-kinds/app.css"))
-            .expect("the console's app.css");
+        std::fs::read_to_string(root().join("writers/ui-web/tests/golden/marks-page/app.css"))
+            .expect("the app.css of the marks page");
     assert_eq!(
         page(&files, "app.css"),
         &css,
-        "one app.css for every page of the kit's theme"
+        "one app.css for every page of the kit's theme in both modes"
     );
 }
 

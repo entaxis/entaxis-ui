@@ -232,6 +232,9 @@ th {
 .kit-subheading { font-size: var(--ui-text-h2); }
 .kit-paragraph { overflow-wrap: anywhere; }
 
+/* A link on a line of its own breaks a word longer than its line, as a paragraph does (D206). */
+.Column > .kit-text-link { overflow-wrap: anywhere; }
+
 /* A badge with one word longer than its line breaks the word (D205); site.css keeps it whole in a table. */
 .kit-badge {
   display: inline-block;
