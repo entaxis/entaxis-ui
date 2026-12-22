@@ -9,8 +9,8 @@ mod common;
 
 use serde_json::{Value as Json, json};
 use spec_check::{SourceFile, check_sources};
-use spec_model::v2;
-use spec_protocol::{ReaderAnswer, ReaderRequest, Severity};
+use spec_model::{Value, v2};
+use spec_protocol::{File, ReaderAnswer, ReaderRequest, Severity};
 use ui_reader::v4;
 
 const SHELF: &str = "---
@@ -185,6 +185,66 @@ fn an_embedded_model_answers_as_its_model1() {
         assert_eq!(lifted, errors(&v1));
         assert_eq!(errors(&v1).is_empty(), !refused, "{:#?}", errors(&v1));
         assert_eq!(v1.units.is_empty(), refused);
+    }
+}
+
+/// A list a use leaves out has the default its type declares, in either
+/// version of the model (records/console-design.md D198): the empty list of
+/// the IR, or another. A type that declares none is refused by the use and
+/// the list.
+#[test]
+fn a_list_left_out_has_the_default_of_its_type() {
+    let dir = "writers/fixtures/jsx/rings";
+    let screen = common::text(&format!("{dir}/Rings.jsx"));
+    let query = "<Query source=\"visitList\"";
+    let text = screen.replace(query, &format!("{query} day={{count(parts)}}"));
+    assert_ne!(text, screen);
+    let (model, transport) = (format!("{dir}/model.spec"), format!("{dir}/transport.spec"));
+    let mut request = common::request_with(
+        vec![File {
+            path: "screens/Rings.jsx".into(),
+            text,
+        }],
+        &[".model", "writers/fixtures/kit", &model, &transport],
+        "rings",
+    );
+    let day = Value::Text {
+        value: "day".into(),
+    };
+    for (default, expected) in [
+        (
+            Some(vec![]),
+            Some("argument: the use `visitList` has no field `day`; its fields are none"),
+        ),
+        (Some(vec![day]), None),
+        (
+            None,
+            Some(
+                "source: the ui::HttpUse `visitList` has neither a value nor a default for its \
+                 list `fields`",
+            ),
+        ),
+    ] {
+        let model = request.model.as_mut().expect("a model");
+        let fields = model
+            .types
+            .iter_mut()
+            .find(|t| t.name == "ui::HttpUse")
+            .and_then(|t| t.fields.iter_mut().find(|f| f.name == "fields"))
+            .expect("the field");
+        fields.default = default.map(|items| Value::List { items });
+        let embedded = v4::ReaderRequest {
+            protocol: v4::PROTOCOL.into(),
+            contribution: "reader".into(),
+            plugin: "jsx".into(),
+            options: request.options.clone(),
+            inputs: request.inputs.clone(),
+            model: Some(v2::embed(model).expect("the sources embed")),
+        };
+        for answer in [ui_reader::read(&request), v4::read(&embedded)] {
+            let found = errors(&answer);
+            assert_eq!(found.first().map(String::as_str), expected, "{found:#?}");
+        }
     }
 }
 

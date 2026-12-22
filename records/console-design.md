@@ -1687,12 +1687,14 @@ token `measure-narrow` the title and the line now each take the row's width, les
 that it opens, and the badges follow below them, side by side where they fit. The padding of a row on a
 narrow page no longer asks for a site's page around it.
 
-**D198 A list the writer reads as empty is empty in the model too.** A use of a binding that takes no input
-left `HttpUse.fields` out, and the writer and the reader read that as an empty list. The model declared no
-default, so its own rules on `fields` stayed open for such a use, and an upgrade of a project to a later
-language had no value to write. `fields` now has the default `[]`, as `after`, `queryArguments` and `unread`
-have. The writer read every missing list so, also one the model asks for: a `TextRuns` without `runs` showed
-an empty text. It now takes the declared default and refuses a list that has neither a value nor a default,
-by the record and the field. Of the lists it reads, `TextRuns.runs` and `Theme.tokens` have none. The reader
-reads only what a record assigns, and the two lists it reads, `HttpUse.fields` and `Action.parameters`, are
-empty by default. The digest of the package `entaxis-ui` changes with the model.
+**D198 A list the writer reads as empty is empty in the model too.** A use of a binding that takes no
+input left `HttpUse.fields` out, and the writer and the reader read that as an empty list. The model
+declared no default, so its own rules on `fields` stayed open for such a use, and an upgrade of a project
+to a later language had no value to write. `fields` now has the default `[]`, as `after`,
+`queryArguments` and `unread` have. The writer read every missing list so, also one the model asks for: a
+`TextRuns` without `runs` showed an empty text. It now takes the declared default and refuses a list that
+has neither a value nor a default, by the record and the field. Of the lists it reads, `TextRuns.runs`
+and `Theme.tokens` have none. The reader took a missing list as empty too. It now takes the default from
+the model it is given, in both versions of the model, and refuses a list without one at the place in the
+JSX that names the record. It reads `HttpUse.fields` and the `parameters` of an `Action` and a
+`Component`, all empty by default. The digest of the package `entaxis-ui` changes with the model.

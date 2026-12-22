@@ -314,9 +314,9 @@ impl<'a> Resolver<'a> {
     /// has both and the answer is a type of it.
     fn action_answer(&self, name: &str) -> Option<TypeRef> {
         let action = self.named(name, "ui::Action")?;
-        let transport = reference(action, "transport")?;
+        let transport = reference(self.types, action, "transport")?;
         let http_use = self.instance_of(transport, "ui::HttpUse")?;
-        let answer = self.parse(text(http_use, "answer")?)?;
+        let answer = self.parse(text(self.types, http_use, "answer")?)?;
         self.known(&answer).ok().map(|()| answer)
     }
 
@@ -329,7 +329,7 @@ impl<'a> Resolver<'a> {
             );
             return;
         };
-        let parameters = self.parameters(action, "parameters");
+        let parameters = self.parameters(action, "action", call.action_span);
         let of = format!("the action `{}`", call.action);
         for arg in &call.arguments {
             let given = self.type_of(&arg.value);
@@ -361,15 +361,48 @@ impl<'a> Resolver<'a> {
         }
     }
 
-    /// The `ui::Parameter`s the field `field` of `owner` lists: each name
-    /// and its type, when `valueType` names one of the model.
-    fn parameters(&self, owner: &Instance, field: &str) -> Vec<(String, Option<TypeRef>)> {
-        references(owner, field)
-            .into_iter()
-            .filter_map(|r| self.instance_of(r, "ui::Parameter"))
+    /// The items of the list `field` of `i`, which the source names at `span`
+    /// in a construct of the coverage kind `kind`. A list the model gives
+    /// neither a value nor a default is a problem there (D198).
+    fn list_of(
+        &mut self,
+        i: &'a Instance,
+        field: &str,
+        kind: &'static str,
+        span: Span,
+    ) -> &'a [SpecValue] {
+        if let Some(SpecValue::List { items }) = self.types.value(i, field) {
+            return items;
+        }
+        self.problem(
+            kind,
+            format!(
+                "the {} `{}` has neither a value nor a default for its list `{field}`",
+                i.ty, i.name
+            ),
+            span,
+        );
+        &[]
+    }
+
+    /// The `ui::Parameter`s of the action or the component `owner`, which the
+    /// source names at `span`: each name and its type, when `valueType` names
+    /// one of the model.
+    fn parameters(
+        &mut self,
+        owner: &'a Instance,
+        kind: &'static str,
+        span: Span,
+    ) -> Vec<(String, Option<TypeRef>)> {
+        self.list_of(owner, "parameters", kind, span)
+            .iter()
+            .filter_map(|v| match v {
+                SpecValue::Ref { name } => self.instance_of(name, "ui::Parameter"),
+                _ => None,
+            })
             .filter_map(|p| {
-                let name = text(p, "name")?.to_string();
-                let ty = text(p, "valueType")
+                let name = text(self.types, p, "name")?.to_string();
+                let ty = text(self.types, p, "valueType")
                     .and_then(|t| self.parse(t))
                     .filter(|t| self.known(t).is_ok());
                 Some((name, ty))
@@ -389,8 +422,8 @@ impl<'a> Resolver<'a> {
             self.types
                 .instances
                 .iter()
-                .find(|i| i.ty == "ui::Component" && text(i, "symbol") == Some(tag))
-                .map(|i| (i.name.clone(), self.parameters(i, "parameters")))
+                .find(|i| i.ty == "ui::Component" && text(self.types, i, "symbol") == Some(tag))
+                .map(|i| (i.name.clone(), self.parameters(i, "call", c.tag.span)))
         };
         let of = format!("<{tag}>");
         let params: Vec<(String, Option<TypeRef>)> = match callee {
@@ -486,10 +519,10 @@ impl<'a> Resolver<'a> {
     fn is_form(&self, instance: &str) -> bool {
         let at = |name: &str, ty: &str| self.instance_of(name, ty);
         let control = at(instance, "ui::Component")
-            .and_then(|c| at(reference(c, "body")?, "ui::Body"))
-            .and_then(|b| at(reference(b, "element")?, "ui::Element"))
-            .and_then(|e| at(reference(e, "semantics")?, "ui::Semantics"))
-            .and_then(|s| value(s, "control"));
+            .and_then(|c| at(reference(self.types, c, "body")?, "ui::Body"))
+            .and_then(|b| at(reference(self.types, b, "element")?, "ui::Element"))
+            .and_then(|e| at(reference(self.types, e, "semantics")?, "ui::Semantics"))
+            .and_then(|s| self.types.value(s, "control"));
         matches!(control, Some(SpecValue::Member { name }) if name == "Form")
     }
 
@@ -554,14 +587,22 @@ impl<'a> Resolver<'a> {
                 q.source.span,
             ),
             Some(u) => {
-                if !matches!(value(u, "query"), Some(SpecValue::Bool { value: true })) {
+                let query = self.types.value(u, "query");
+                if !matches!(query, Some(SpecValue::Bool { value: true })) {
                     self.problem(
                         "source",
                         format!("the use `{source_name}` is no query"),
                         q.source.span,
                     );
                 }
-                let fields = texts(u, "fields");
+                let fields: Vec<String> = self
+                    .list_of(u, "fields", "source", q.source.span)
+                    .iter()
+                    .filter_map(|v| match v {
+                        SpecValue::Text { value } => Some(value.clone()),
+                        _ => None,
+                    })
+                    .collect();
                 for a in &q.arguments {
                     if !fields.contains(&a.name) {
                         self.problem(
@@ -575,7 +616,7 @@ impl<'a> Resolver<'a> {
                         );
                     }
                 }
-                match text(u, "answer").and_then(|t| self.parse(t)) {
+                match text(self.types, u, "answer").and_then(|t| self.parse(t)) {
                     Some(answer) => match self.known(&answer) {
                         Ok(()) => scope_ty = Some(generic("ui::Loaded", vec![answer])),
                         Err(why) => self.problem(
@@ -1180,51 +1221,17 @@ fn names(items: &[String]) -> String {
     }
 }
 
-fn value<'i>(i: &'i Instance, field: &str) -> Option<&'i SpecValue> {
-    i.values.iter().find(|a| a.field == field).map(|a| &a.value)
-}
-
-fn text<'i>(i: &'i Instance, field: &str) -> Option<&'i str> {
-    match value(i, field)? {
+fn text<'t>(types: &'t Types<'_>, i: &'t Instance, field: &str) -> Option<&'t str> {
+    match types.value(i, field)? {
         SpecValue::Text { value } => Some(value),
         _ => None,
     }
 }
 
-/// The texts `i` assigns to `field`, none where it assigns no list: the
-/// default of each list the reader reads is empty (D198).
-fn texts(i: &Instance, field: &str) -> Vec<String> {
-    match value(i, field) {
-        Some(SpecValue::List { items }) => items
-            .iter()
-            .filter_map(|v| match v {
-                SpecValue::Text { value } => Some(value.clone()),
-                _ => None,
-            })
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
-fn reference<'i>(i: &'i Instance, field: &str) -> Option<&'i str> {
-    match value(i, field)? {
+fn reference<'t>(types: &'t Types<'_>, i: &'t Instance, field: &str) -> Option<&'t str> {
+    match types.value(i, field)? {
         SpecValue::Ref { name } => Some(name),
         _ => None,
-    }
-}
-
-/// The instances `i` names in `field`, none where it assigns no list, as
-/// [`texts`].
-fn references<'i>(i: &'i Instance, field: &str) -> Vec<&'i str> {
-    match value(i, field) {
-        Some(SpecValue::List { items }) => items
-            .iter()
-            .filter_map(|v| match v {
-                SpecValue::Ref { name } => Some(name.as_str()),
-                _ => None,
-            })
-            .collect(),
-        _ => Vec::new(),
     }
 }
 

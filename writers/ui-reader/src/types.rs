@@ -14,8 +14,8 @@
 //! `spec-model/2`:
 //!
 //! - `types`: an `enum`'s `members` (a closed set, the lifted inline enums
-//!   among them, G6), a `struct`'s `params` and `fields`, an `alias`'s `base`
-//!   (`Natural`, `natural`, G17);
+//!   among them, G6), a `struct`'s `params` and `fields`, a field's `default`
+//!   when it is a literal, an `alias`'s `base` (`Natural`, `natural`, G17);
 //! - `systems`: `params`, `state` and `lets` as fields, `operations` as
 //!   events or queries, neither of which holds a value;
 //! - `instances`.
@@ -30,7 +30,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use spec_model::v2;
-use spec_model::{Assignment, BUILTIN_TYPES, Instance, Model, TypeRef};
+use spec_model::{Assignment, BUILTIN_TYPES, Instance, Model, TypeRef, Value};
 
 /// Which model a request carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,10 +39,12 @@ pub(crate) enum Version {
     V2,
 }
 
-/// A declared type: its type parameters and its shape.
+/// A declared type: its type parameters, its shape and the values its fields
+/// have where an instance assigns none, by the field.
 pub(crate) struct Decl {
     pub params: Vec<String>,
     pub shape: Shape,
+    defaults: BTreeMap<String, Value>,
 }
 
 /// Only a data field is a readable value (D170). Both model versions
@@ -110,9 +112,15 @@ impl<'a> Types<'a> {
                             .collect(),
                     )
                 };
+                let defaults = d
+                    .fields
+                    .iter()
+                    .filter_map(|f| Some((f.name.clone(), f.default.clone()?)))
+                    .collect();
                 let decl = Decl {
                     params: d.params.clone(),
                     shape,
+                    defaults,
                 };
                 (d.name.clone(), decl)
             })
@@ -142,9 +150,15 @@ impl<'a> Types<'a> {
                     None => Shape::Record(Vec::new()),
                 },
             };
+            let defaults = t
+                .fields
+                .iter()
+                .filter_map(|f| Some((f.name.clone(), literal(f.default.as_ref()?)?)))
+                .collect();
             let decl = Decl {
                 params: t.params.clone(),
                 shape,
+                defaults,
             };
             decls.insert(t.name.clone(), decl);
         }
@@ -176,6 +190,8 @@ impl<'a> Types<'a> {
             let decl = Decl {
                 params: s.type_params.clone(),
                 shape: Shape::Record(fields),
+                // The reader reads no value of a system's instance.
+                defaults: BTreeMap::new(),
             };
             decls.insert(s.name.clone(), decl);
         }
@@ -233,6 +249,16 @@ impl<'a> Types<'a> {
 
     pub(crate) fn decl(&self, name: &str) -> Option<&Decl> {
         self.decls.get(name)
+    }
+
+    /// The value of `field` of `i`: assigned, else the default its type
+    /// declares, as the writer reads it (records/console-design.md D198).
+    pub(crate) fn value<'s>(&'s self, i: &'s Instance, field: &str) -> Option<&'s Value> {
+        i.values
+            .iter()
+            .find(|a| a.field == field)
+            .map(|a| &a.value)
+            .or_else(|| self.decl(&i.ty)?.defaults.get(field))
     }
 
     /// A built-in type without type arguments.
@@ -331,6 +357,15 @@ impl<'a> Types<'a> {
             TypeRef::Enum { members } => Some(format!("member of {}", members.join(" | "))),
             TypeRef::Signature { .. } => Some("event".into()),
         }
+    }
+}
+
+/// The value of a default of `spec-model/2` as `spec-model/1` holds it. A
+/// default of the IR is a literal; the reader has no value for another one.
+fn literal(e: &v2::Expr) -> Option<Value> {
+    match e {
+        v2::Expr::Lit { value } => v2::step_value_of_v1(value).ok(),
+        _ => None,
     }
 }
 
