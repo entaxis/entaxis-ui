@@ -1242,6 +1242,12 @@ nightSizeLogo : Token {
     units = 24
 }
 
+nightSizeIcon : Token {
+    name = "size-icon"
+    kind = Spacing
+    units = 18
+}
+
 nightRadiusSm : Token {
     name = "radius-sm"
     kind = Radius
@@ -1294,6 +1300,18 @@ nightMeasureKey : Token {
     name = "measure-key"
     kind = Measure
     units = 128
+}
+
+nightMeasurePage : Token {
+    name = "measure-page"
+    kind = Measure
+    units = 1184
+}
+
+nightMeasureNarrow : Token {
+    name = "measure-narrow"
+    kind = Measure
+    units = 720
 }
 
 nightEditorHeight : Token {

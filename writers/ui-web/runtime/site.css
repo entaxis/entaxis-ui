@@ -241,3 +241,161 @@
 }
 
 .kit-menu > .ui-disclosure-body a:hover { background: var(--ui-control-hover); }
+
+/* A page of a site (D184): the banner a bar over the whole width on the surface, the rest a centered
+   column of the page measure. The banner holds the brand, the site's links in its middle, the one of
+   this page underlined in the accent at the bar's edge, and what stands at its end. A panel sets its
+   head apart by a rule and keeps the space of the page around its content; its foot is ruled off. */
+body:has(.kit-site) { padding: 0; }
+.kit-site { gap: var(--ui-space-xl); padding-block-end: var(--ui-space-xl); }
+.kit-site > * { padding-inline: max(var(--ui-space-xl), calc(50% - var(--ui-measure-page) / 2)); }
+.kit-site > main { gap: var(--ui-space-xl); padding-block-start: var(--ui-space-sm); }
+.kit-site > .kit-footer { padding-block-start: var(--ui-space-xl); }
+
+.kit-site > .kit-header {
+  gap: 0 var(--ui-space-xl);
+  padding-block: 0;
+  background: var(--ui-surface);
+}
+
+.kit-site > .kit-header > nav {
+  flex-flow: row wrap;
+  gap: 0 calc(var(--ui-space-xl) + var(--ui-space-sm));
+  margin-inline-end: auto;
+}
+
+.kit-site > .kit-header > nav > .kit-text-link {
+  padding-block: calc(var(--ui-space-xl) + var(--ui-border-strong)) var(--ui-space-xl);
+  color: var(--ui-muted);
+  border-block-end: var(--ui-border-strong) solid transparent;
+  font-weight: var(--ui-weight-control);
+  text-decoration: none;
+}
+
+.kit-site > .kit-header > nav > .kit-text-link:hover { color: var(--ui-ink); }
+
+.kit-site > .kit-header > nav > .kit-text-link[aria-current="page"] {
+  color: var(--ui-accent);
+  border-color: var(--ui-accent);
+  font-weight: var(--ui-weight-strong);
+}
+
+.kit-site .kit-brand { font-size: var(--ui-text-h2); }
+.kit-site .kit-brand > .ui-brand-logo { block-size: calc(var(--ui-space-xl) + var(--ui-space-xs)); }
+
+.kit-pill {
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: var(--ui-space-sm);
+  padding: var(--ui-space-xs) var(--ui-space-md);
+  color: var(--ui-muted);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-lg);
+  font-size: var(--ui-text-control);
+  white-space: nowrap;
+}
+
+.kit-kpi-head {
+  flex-basis: 100%;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: var(--ui-space-sm);
+  color: var(--ui-accent);
+  font-size: var(--ui-text-control);
+}
+
+.kit-kpi-head > .kit-text-link { color: var(--ui-muted); }
+
+.kit-site .kit-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--ui-measure-key), 100%), 1fr));
+  gap: var(--ui-space-xl) 0;
+  padding-block: var(--ui-space-xl);
+  overflow: hidden;
+}
+
+.kit-site .kit-kpi { margin-inline-start: calc(0px - var(--ui-border)); border-inline-start: var(--ui-border) solid var(--ui-line); }
+
+.kit-split {
+  display: grid;
+  align-items: stretch;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--ui-space-xl);
+}
+
+.kit-site .kit-panel { gap: var(--ui-space-lg); padding: 0 0 var(--ui-space-xl); overflow: clip; }
+.kit-site :is(.kit-panel, .kit-kpi-row) { box-shadow: 0 var(--ui-border) var(--ui-space-2xs) var(--ui-line); }
+.kit-site .kit-panel:has(.kit-menu) { overflow: visible; }
+.kit-site .kit-panel > * { margin-inline: var(--ui-space-xl); }
+
+.kit-site .kit-panel > .kit-panel-header {
+  margin-inline: 0;
+  min-block-size: calc(var(--ui-space-xl) + var(--ui-space-xl));
+  padding: var(--ui-space-md) var(--ui-space-xl);
+  border-block-end: var(--ui-border) solid var(--ui-line);
+}
+
+.kit-site .kit-panel > .kit-panel-header:only-child { border-block-end: 0; }
+.kit-site .kit-panel > .kit-views { flex-grow: 1; margin: calc(0px - var(--ui-space-lg)) 0; }
+.kit-site .kit-panel:has(> .kit-panel-footer) { padding-block-end: 0; }
+
+.kit-panel-footer {
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-sm) var(--ui-space-lg);
+  color: var(--ui-muted);
+}
+
+.kit-site .kit-panel > .kit-panel-footer {
+  margin: auto 0 0;
+  padding: var(--ui-space-lg) var(--ui-space-xl);
+  border-block-start: var(--ui-border) solid var(--ui-line);
+}
+
+.kit-site .kit-panel > .kit-rows { margin-block: calc(0px - var(--ui-space-md)); }
+.kit-site .kit-rows { font-size: var(--ui-text-body); }
+.kit-site .kit-rows > li { padding-block: var(--ui-space-md); }
+.kit-site .kit-rows > li > .kit-inline { gap: var(--ui-space-lg); }
+.kit-site .kit-rows > li > .kit-inline > :first-child { color: var(--ui-muted); font-weight: var(--ui-weight-strong); }
+.kit-site .kit-rows > li > .kit-inline > .kit-label:first-child { inline-size: calc(var(--ui-measure-key) + var(--ui-space-xl) + var(--ui-space-xl)); }
+.kit-site .kit-rows > li > .kit-inline > :nth-child(2) { flex-grow: 1; min-inline-size: 0; color: var(--ui-ink); }
+.kit-site .kit-rows > li > .kit-inline > .kit-badge { flex: none; }
+.kit-site .kit-rows .kit-label { font-size: var(--ui-text-control); }
+
+/* What a site shows small is as large as its controls, its badges read as words, and an icon stands
+   close to the text it leads. */
+.kit-site .kit-kpi-trend { font-size: var(--ui-text-control); }
+.kit-site .kit-badge { letter-spacing: normal; text-transform: none; }
+.kit-site .kit-inline:has(> .kit-icon:first-child) { align-items: center; gap: var(--ui-space-sm); }
+.kit-site .kit-panel-footer .kit-label { font-weight: inherit; }
+
+/* On a page narrower than the narrow measure of the theme (records/console-design.md D184), whose value
+   the writer puts in the query, which knows no custom property: the banner's links lie below the
+   brand, what stands side by side lies below one another, a hub's center stands above its two sides,
+   whose lines are gone, and a ruled row wraps its parts. */
+@media (width < var(--ui-measure-narrow)) {
+  .kit-site > * { padding-inline: var(--ui-space-md); }
+  .kit-site .kit-panel > * { margin-inline: var(--ui-space-lg); }
+  .kit-site .kit-panel > :is(.kit-panel-header, .kit-panel-footer) { padding-inline: var(--ui-space-lg); }
+  .kit-site .kit-kpi { padding-inline: var(--ui-space-md); }
+  .kit-site .kit-kpi-trend { font-size: var(--ui-text-small); }
+
+  .kit-site > .kit-header { padding-block-start: var(--ui-space-md); }
+  .kit-site > .kit-header > nav { order: 1; flex-basis: 100%; gap: 0 var(--ui-space-lg); }
+  .kit-site > .kit-header > nav > .kit-text-link { padding-block: var(--ui-space-md) var(--ui-space-sm); }
+
+  .kit-split { grid-template-columns: minmax(0, 1fr); }
+
+  .kit-hub { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--ui-space-md); padding-inline: var(--ui-space-md); }
+  .kit-hub-center { grid-column: 1 / -1; grid-row: 1; justify-self: center; padding-block: var(--ui-space-md); }
+  .kit-hub-before, .kit-hub-after { grid-row: 2; grid-template-rows: auto; align-content: start; }
+  .kit-hub-before { grid-column: 1; }
+  .kit-hub-after { grid-column: 2; }
+  :is(.kit-hub-before, .kit-hub-after) > :is(.kit-label, .kit-hub-nodes) { padding-inline: 0; }
+  .kit-hub .kit-hub-nodes { align-self: start; }
+  .kit-hub .kit-hub-nodes::before, .kit-hub .kit-hub-nodes > li::before, .kit-hub .kit-hub-nodes > li::after { display: none; }
+
+  .kit-site .kit-rows > li > .kit-inline { flex-wrap: wrap; gap: var(--ui-space-xs) var(--ui-space-md); }
+  .kit-site .kit-rows > li > .kit-inline > .kit-label:first-child { flex: auto; inline-size: min-content; }
+  .kit-site .kit-rows > li > .kit-inline > .kit-label:first-child + * { order: 1; flex-basis: 100%; }
+}

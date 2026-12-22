@@ -11,7 +11,8 @@
 //! `count(path, x)`, the number of items equal to `x` of the list the path
 //! reads, or of the values a field has in the items of a list (D178),
 //! and parentheses. A one-name operand of
-//! `==` or `!=` that the binding does not list among its dependencies is a
+//! `==` or `!=`, and the one-name value of a count, that the binding does
+//! not list among its dependencies is a
 //! member (records/console-design.md D21); every other name is the root of a
 //! field path. Any other form of spec 0.1 is refused by name, so nothing is
 //! evaluated that the runtime would evaluate differently. The name `absent`
@@ -103,6 +104,7 @@ impl Ast {
             Ast::Bool(b) => b.to_string(),
             Ast::Member(m) => m.clone(),
             Ast::Count(a) => format!("count({})", a.text()),
+            Ast::CountOf(p, x) => format!("count({}, {})", p.join("."), x.text()),
             _ => "the expression".into(),
         }
     }
@@ -127,6 +129,7 @@ impl Ast {
             | Ast::Or(a, b)
             | Ast::Order(_, a, b) => a.names_absent() || b.names_absent(),
             Ast::Not(a) | Ast::Count(a) => a.names_absent(),
+            Ast::CountOf(p, x) => (p.len() == 1 && p[0] == "absent") || x.names_absent(),
             Ast::Text(_) | Ast::Nat(_) | Ast::Decimal(_) | Ast::Duration(_) | Ast::Bool(_) => false,
         }
     }
@@ -319,6 +322,10 @@ pub(crate) fn or(a: Option<bool>, b: Option<bool>) -> Option<bool> {
         _ => None,
     }
 }
+
+/// What a count takes, as a refusal says it.
+const COUNTS: &str = "`count` takes one argument or two: count(e), the items of a list or the \
+                      entries of a map, or count(path, x), the items equal to `x`";
 
 /// Parses `text`; `dependencies` are the field paths the binding lists.
 pub(crate) fn parse(text: &str, dependencies: &[&str]) -> Result<Ast, String> {
@@ -599,12 +606,21 @@ impl Parser<'_> {
             Tok::Name(n) if n == "count" && self.peek() == Some(&Tok::Open) => {
                 self.at += 1;
                 let inner = self.or()?;
+                if self.peek() == Some(&Tok::Other(",".into())) {
+                    self.at += 1;
+                    let value = self.atom()?;
+                    let value = self.operand(value);
+                    let Ast::Path(path) = inner else {
+                        return Err(format!("{COUNTS}: the list is a field path"));
+                    };
+                    if self.peek() != Some(&Tok::Close) {
+                        return Err(COUNTS.into());
+                    }
+                    self.at += 1;
+                    return Ok(Ast::CountOf(path, Box::new(value)));
+                }
                 if self.peek() != Some(&Tok::Close) {
-                    return Err(
-                        "`count` takes one argument: count(e), the items of a list or the \
-                         entries of a map"
-                            .into(),
-                    );
+                    return Err(COUNTS.into());
                 }
                 self.at += 1;
                 Ok(Ast::Count(Box::new(inner)))
@@ -723,7 +739,8 @@ mod tests {
     fn other_forms_are_refused_by_name() {
         for (text, part) in [
             ("length(a)", "length(...)"),
-            ("count(a, b)", "one argument"),
+            ("count(a, b, c)", "one argument or two"),
+            ("count(1, b)", "the list is a field path"),
             ("a + 1", "`+`"),
             ("a < 1.5s", "not `1.5s`"),
             ("a < 2d", "not `2d`"),

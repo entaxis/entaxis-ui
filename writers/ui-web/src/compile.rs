@@ -5532,7 +5532,7 @@ fn operand_kind(ast: &Ast, staged: &Staged, scope: &Scope, ir: &Ir) -> Option<St
                 _ => None,
             }
         }
-        (Staged::Live(_), Ast::Count(_)) => Some("Natural".into()),
+        (Staged::Live(_), Ast::Count(_) | Ast::CountOf(..)) => Some("Natural".into()),
         (Staged::Live(_), Ast::Eq(..) | Ast::Ne(..) | Ast::Order(..)) => Some("Bool".into()),
         _ => None,
     }
@@ -5737,6 +5737,23 @@ fn unknown(ast: &Ast, scope: &Scope, ir: &Ir) -> String {
                 .filter(|v| !matches!(v, PVal::List(_)))
                 .map(|v| named(a, &v, "which has no number of items"))
         }
+        Ast::CountOf(path, x) => {
+            let list = Ast::Path(path.clone());
+            match items(path, scope, ir) {
+                Ok(Staged::Const(v)) if !matches!(v, PVal::List(_)) => {
+                    Some(named(&list, &v, "which has no items"))
+                }
+                _ => value(x)
+                    .filter(|v| matches!(v, PVal::Absent))
+                    .map(|v| named(x, &v, "no value to compare"))
+                    .or_else(|| {
+                        Some(format!(
+                            "an item of `{}` has no value to compare",
+                            list.text()
+                        ))
+                    }),
+            }
+        }
         _ => None,
     };
     found.unwrap_or_else(|| "an operand has no value".into())
@@ -5826,68 +5843,7 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
                         format!("`{root}` names nothing in scope in {}", scope.component).into(),
                     );
                 }
-                Some(Bound::Value(v)) => {
-                    let mut at = v.clone();
-                    let mut judged = false;
-                    for (i, field) in path[1..].iter().enumerate() {
-                        at = match at {
-                            PVal::Absent => PVal::Absent,
-                            // A field read through an absent reference of
-                            // the model's records is unknown (spec
-                            // docs/contracts.md §3, row `var`), and no
-                            // unknown value of a model's record is shown
-                            // as an empty one (D170).
-                            PVal::StoredAbsent => {
-                                return Err(Unresolved::Record(
-                                    path.join("."),
-                                    Unread::Invalid(format!(
-                                        "`{}` is absent in the model's records, so its field \
-                                         `{field}` is unknown in the model, and {NO_UNKNOWN}",
-                                        path[..=i].join(".")
-                                    )),
-                                ));
-                            }
-                            PVal::Record(fields) => match fields.get(field) {
-                                Some(v) => v.clone(),
-                                None => {
-                                    return Err(format!(
-                                        "`{}` has no field `{field}`",
-                                        path[..=i].join(".")
-                                    )
-                                    .into());
-                                }
-                            },
-                            // A record of the model: the rest of the path
-                            // is judged against the types before any value
-                            // is read, so a name is refused the same
-                            // whether a reference before it is set or
-                            // absent; then the value the record stores for
-                            // the field is read from the model (D170).
-                            PVal::Instance(name) => {
-                                if !judged {
-                                    records::judged(
-                                        ir,
-                                        &name,
-                                        &path[..=i].join("."),
-                                        &path[1 + i..],
-                                    )
-                                    .map_err(|why| Unresolved::Record(path.join("."), why))?;
-                                    judged = true;
-                                }
-                                records::field(ir, &name, field)
-                                    .map_err(|why| Unresolved::Record(path.join("."), why))?
-                            }
-                            _ => {
-                                return Err(format!(
-                                    "`{}` is no record, so it has no field `{field}`",
-                                    path[..=i].join(".")
-                                )
-                                .into());
-                            }
-                        };
-                    }
-                    Staged::Const(at)
-                }
+                Some(Bound::Value(v)) => Staged::Const(read_fields(v.clone(), path, 1, ir)?),
                 Some(Bound::Live(e)) => {
                     if path.len() == 1 {
                         Staged::Live(e.clone())

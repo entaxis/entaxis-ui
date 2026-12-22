@@ -116,3 +116,9 @@ pub fn resources(model: &Model) -> Vec<BinaryFile> {
         })
         .collect()
 }
+
+/// The fixed style sheet as `app.css` holds it: its one media query of a
+/// measure with the measure's value (records/console-design.md D184).
+pub fn fixed_style() -> String {
+    ui_web::STYLE.replace("(width < var(--ui-measure-narrow))", "(width < 720px)")
+}

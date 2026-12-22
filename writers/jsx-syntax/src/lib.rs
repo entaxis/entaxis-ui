@@ -251,6 +251,7 @@ impl Node {
         match self {
             Node::Element(n) => n.key.as_ref(),
             Node::Call(n) => n.key.as_ref(),
+            Node::If(n) => n.then.key(),
             _ => None,
         }
     }
@@ -429,6 +430,7 @@ pub enum PortableKind {
     DescriptionDetails,
     Graph,
     Link,
+    Image,
 }
 
 /// The attributes of a Link that give its destination (`ui::Destination`,
@@ -488,6 +490,7 @@ impl PortableKind {
         PortableKind::DescriptionDetails,
         PortableKind::Graph,
         PortableKind::Link,
+        PortableKind::Image,
     ];
 
     /// The tag and the `ui::ElementKind` member: `Column`, `Row`, `Text`,
@@ -519,6 +522,7 @@ impl PortableKind {
             PortableKind::DescriptionDetails => "DescriptionDetails",
             PortableKind::Graph => "Graph",
             PortableKind::Link => "Link",
+            PortableKind::Image => "Image",
         }
     }
 
@@ -562,6 +566,7 @@ impl PortableKind {
                 | PortableKind::RingPart
                 | PortableKind::Graph
                 | PortableKind::Link
+                | PortableKind::Image
         )
     }
 

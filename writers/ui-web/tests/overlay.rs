@@ -262,7 +262,7 @@ fn the_overlay_fills_the_brand_and_lays_its_tokens_and_changes_no_screen() {
     ] {
         assert!(light.lines().any(|l| l == line), "{line}\n{light}");
     }
-    assert!(css.ends_with(ui_web::STYLE));
+    assert!(css.ends_with(&common::fixed_style()));
 }
 
 /// One `name : Token {...}` of `.model/theme.spec`: its instance, name,

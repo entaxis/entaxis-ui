@@ -683,7 +683,9 @@ fn block<'t>(tokens: impl Iterator<Item = &'t Token>, indent: &str, out: &mut St
 
 /// `app.css`: the tokens of `themes` (the first by default; of the second
 /// for its scheme by `prefers-color-scheme`, those a mode may change), a
-/// motion of 0 ms for a reader who prefers reduced motion, then `fixed`.
+/// motion of 0 ms for a reader who prefers reduced motion, then `fixed`,
+/// its media queries with the values of the tokens they read
+/// ([`media_values`]).
 pub(crate) fn app_css(themes: &[Tokens], fixed: &str) -> String {
     let mut out = String::from(
         "/* Written by the writer ui-web from the tokens of the page's theme. */\n\n:root {\n",
@@ -713,7 +715,32 @@ pub(crate) fn app_css(themes: &[Tokens], fixed: &str) -> String {
         out.push_str("  }\n}\n");
     }
     out.push('\n');
-    out.push_str(fixed);
+    out.push_str(&media_values(fixed, &themes[0].tokens));
+    out
+}
+
+/// `style` with the value of each token an `@media` query reads in the
+/// query, which knows no custom property (Media Queries 5 §2.1, §3): the
+/// measures and the other lengths, the same in every mode of a theme
+/// (records/console-design.md D184).
+fn media_values(style: &str, tokens: &[Token]) -> String {
+    let mut out = String::with_capacity(style.len());
+    let mut rest = style;
+    while let Some(at) = rest.find("\n@media ") {
+        let end = at + rest[at..].find('{').expect("the block of a media query");
+        let mut query = rest[at..end].to_string();
+        for name in read_tokens(&rest[at..end]) {
+            let token = tokens
+                .iter()
+                .find(|t| t.name == name)
+                .expect("a theme holds each token the style sheet reads");
+            query = query.replace(&format!("var(--ui-{name})"), &token.css);
+        }
+        out.push_str(&rest[..at]);
+        out.push_str(&query);
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
     out
 }
 

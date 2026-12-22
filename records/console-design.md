@@ -1498,3 +1498,14 @@ works with scripts off, the address keeps the choice and the browser's back
 button returns to the view before. Menu is a Disclosure whose links lie over
 what stands below it. The runtime closes it when a click chooses a link or
 falls outside it; without the runtime the person closes it by its label.
+
+**D184 The frame of a site.** SiteShell is the frame of a page of a site, as
+AppShell is an application's: the PageHeader is a bar over the whole width
+with the brand, the links, the current one underlined, and what stands at its
+end, such as a Pill; below it a centered column as wide as the token
+`measure-page`. In it a Panel rules off its PanelHeader and its PanelFooter,
+a Kpi has a KpiHead with an icon and a name above its number, and Split puts
+two parts side by side. Below the token `measure-narrow` they stand below one
+another. A media query reads no custom property, so the writer puts the
+token's value there. These rules are in `runtime/site.css`, which the writer
+appends to `app.css`; every page still has one style sheet.

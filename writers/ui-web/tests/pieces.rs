@@ -17,7 +17,7 @@ use spec_model::Model;
 use spec_protocol::WrittenFile;
 use ui_web::{Options, Refusal};
 
-const PIECES: [&str; 4] = ["hub", "pictures", "rings", "tally"];
+const PIECES: [&str; 5] = ["hub", "pictures", "rings", "site", "tally"];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -352,4 +352,21 @@ fn each_view_is_the_target_of_the_links_that_name_it() {
     assert_eq!(nodes("frame", "needs"), Vec::<String>::new());
     assert_eq!(nodes("frame", "users"), ["Engine", "Tank", "Cart"]);
     assert_eq!(page.matches("class=\"Column kit-view\"").count(), 5);
+}
+
+/// The banner of a site's page (D184) holds the brand as the page's first
+/// heading's sibling, the links, the page's own marked, and a pill with its
+/// icon.
+#[test]
+fn the_banner_of_a_site_marks_the_page_it_stands_on() {
+    let page = page_of("site", &same);
+    let top = element(&page, "front.top", "</header>");
+    assert!(
+        element(top, "front.top.nav.front", "</a>").contains(" aria-current=\"page\""),
+        "{top}"
+    );
+    assert!(!element(top, "front.top.nav.shelves", "</a>").contains("aria-current"));
+    let pill = element(top, "front.top.access", "</p>");
+    assert!(pill.contains("class=\"Row kit-pill\""), "{pill}");
+    assert!(pill.contains("<svg "), "{pill}");
 }

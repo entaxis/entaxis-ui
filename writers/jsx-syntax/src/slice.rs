@@ -624,6 +624,24 @@ pub const TONES: [&str; 4] = ["neutral", "ok", "warn", "error"];
 /// records/console-design.md D142).
 pub const EMPHASES: [&str; 3] = ["primary", "secondary", "quiet"];
 
+/// Whether `text` is the name of an instance of the model, qualified by its
+/// package or not.
+fn is_name(text: &str) -> bool {
+    text.split("::")
+        .all(|part| part.starts_with(|c: char| c.is_ascii_alphabetic()) && is_ident(part))
+}
+
+/// Whether a value is the constant `{true}`.
+fn is_true(value: &Value) -> bool {
+    matches!(
+        value,
+        Value::Expr {
+            expr: Expr::Bool { value: true, .. },
+            ..
+        }
+    )
+}
+
 fn element(
     src: &str,
     raw: RawNode,
@@ -663,6 +681,7 @@ fn element(
         };
         let graph = kind == PortableKind::Graph;
         let link = kind == PortableKind::Link;
+        let image = kind == PortableKind::Image;
         let problem = match a.name.as_str() {
             // A Graph (records/console-design.md D121) takes its ID, variant
             // and label, the expressions of what it draws and marks, and the
@@ -917,6 +936,14 @@ fn element(
                 "element:form",
                 "an empty element with a closing tag",
                 tag.span,
+            ));
+            None
+        }
+        Some(s) if kind == PortableKind::Image && !matches!(s, Shape::Empty) => {
+            refusals.push(unsupported(
+                "element:form",
+                "an Image holds no children: it shows the picture of its source",
+                tag.body.unwrap_or(tag.span),
             ));
             None
         }
@@ -1220,6 +1247,12 @@ fn if_node(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>)
     })
 }
 
+/// The control flow tags, none of which is a repeated child of its own.
+const CONTROLS: [&str; 4] = ["If", "Else", "Each", "Query"];
+
+/// What an Each holds.
+const KEYED: &str = "an Each holds one keyed element or call, which an If may hold";
+
 fn else_node(src: &str, raw: RawNode, refusals: &mut Vec<Refusal>) -> Option<Else> {
     let tag = tag_of(&raw);
     if !raw.attrs.is_empty() {
@@ -1329,10 +1362,9 @@ fn each(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
         ));
         ok = false;
     }
-    let keyed = "an Each holds one keyed element or call";
     let child = match shape(src, raw.body, refusals)? {
         Shape::Empty => {
-            refusals.push(control(keyed, Class::Unsupported, tag.span));
+            refusals.push(control(KEYED, Class::Unsupported, tag.span));
             return None;
         }
         Shape::Text(t) => {
@@ -1355,35 +1387,46 @@ fn each(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
             raws.pop()?
         }
     };
-    if matches!(child.name.as_str(), "If" | "Else" | "Each" | "Query") {
-        refusals.push(control(keyed, Class::Unsupported, child.span));
+    let skips = child.name == "If";
+    if CONTROLS.contains(&child.name.as_str()) && !skips {
+        refusals.push(control(KEYED, Class::Unsupported, child.span));
         return None;
     }
     let key = child
         .attrs
         .iter()
-        .find(|a| matches!(&a.kind, RawAttrKind::Named { name, .. } if name == "key"));
-    match (&key_by, key) {
+        .find(|a| matches!(&a.kind, RawAttrKind::Named { name, .. } if name == "key"))
+        .map(|a| a.span);
+    let span = child.span;
+    // The repeated child has a key, or by position none; the key of a child
+    // in an If is known once that is read.
+    let keyed = |key: Option<Span>, refusals: &mut Vec<Refusal>| match (&key_by, key) {
         (Some(_), Some(k)) => {
             refusals.push(refusal(
                 "attribute:key",
                 Class::Invalid,
                 "a key by position (keyBy=\"index\") takes no key on the repeated child",
-                k.span,
+                k,
             ));
-            return None;
+            false
         }
         (None, None) => {
             refusals.push(control(
                 "an Each child without key",
                 Class::Unsupported,
-                child.span,
+                span,
             ));
-            return None;
+            false
         }
-        _ => {}
+        _ => true,
+    };
+    if !skips && !keyed(key, refusals) {
+        return None;
     }
     let body = node(src, child, Parent::Each, refusals)?;
+    if skips && !keyed(body.key().map(|k| k.span), refusals) {
+        return None;
+    }
     if !ok {
         return None;
     }

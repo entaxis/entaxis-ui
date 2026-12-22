@@ -812,7 +812,7 @@ fn app_css_holds_the_dark_theme_alone() {
     assert!(css.contains("--ui-background: rgb(9 15 26);"), "{css}");
     assert!(!css.contains("prefers-color-scheme"), "{css}");
     assert!(!css.contains("--ui-background: rgb(243 246 250);"), "{css}");
-    assert!(css.ends_with(ui_web::STYLE));
+    assert!(css.ends_with(&common::fixed_style()));
 }
 
 /// The writer request carries the route table of the service's build

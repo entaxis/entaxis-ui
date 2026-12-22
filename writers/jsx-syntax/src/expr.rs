@@ -561,12 +561,25 @@ fn refuse_forms(tokens: &[Token], place: Place, span: Span) -> Option<Refusal> {
 /// token, and `)`.
 fn count_call(tokens: &[Token]) -> Option<usize> {
     let ident = |i: usize| matches!(tokens.get(i).map(|t| &t.tok), Some(Tok::Ident(n)) if n != "true" && n != "false");
-    if !(is_ident(tokens.first()?, "count") && is_punct(tokens.get(1)?, "(") && ident(2)) {
+    let path = |from: usize| {
+        ident(from).then(|| {
+            let mut at = from + 1;
+            while tokens.get(at).is_some_and(|t| is_punct(t, ".")) && ident(at + 1) {
+                at += 2;
+            }
+            at
+        })
+    };
+    if !(is_ident(tokens.first()?, "count") && is_punct(tokens.get(1)?, "(")) {
         return None;
     }
-    let mut at = 3;
-    while tokens.get(at).is_some_and(|t| is_punct(t, ".")) && ident(at + 1) {
-        at += 2;
+    let mut at = path(2)?;
+    if is_punct(tokens.get(at)?, ",") {
+        at = match &tokens.get(at + 1)?.tok {
+            Tok::Str { .. } | Tok::Number(_) => at + 2,
+            Tok::Ident(n) if n == "true" || n == "false" => at + 2,
+            _ => path(at + 1)?,
+        };
     }
     is_punct(tokens.get(at)?, ")").then_some(at + 1)
 }
@@ -719,9 +732,16 @@ fn operand(c: &mut Cursor<'_>) -> Option<Expr> {
         let (first, last) = (&c.tokens[c.at], &c.tokens[c.at + len - 1]);
         c.at += 2;
         let of = operand(c)?;
+        let value = if c.peek().is_some_and(|t| is_punct(t, ",")) {
+            c.at += 1;
+            Some(Box::new(operand(c)?))
+        } else {
+            None
+        };
         c.at += 1;
         return Some(Expr::Count {
             of: Box::new(of),
+            value,
             span: Span::new(first.start, last.end),
         });
     }
@@ -1241,6 +1261,7 @@ mod tests {
                     segments: vec!["report".into(), "warnings".into()],
                     span: Span::new(6, 21)
                 }),
+                value: None,
                 span: Span::new(0, 22)
             }
         );
@@ -1254,11 +1275,14 @@ mod tests {
         assert_eq!(p("type.count").unwrap().form(), "path");
         assert_eq!(p("count").unwrap().form(), "path");
         for t in [
-            "count(a, b)",
             "count(\"x\")",
             "count(count(a))",
             "count()",
             "count(a.)",
+            "count(a, )",
+            "count(a, b, c)",
+            "count(a, count(b))",
+            "count(a, b.)",
         ] {
             let r = parse(t, 0, t.len(), Place::Attribute).unwrap_err();
             assert_eq!(
