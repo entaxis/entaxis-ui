@@ -1,5 +1,5 @@
 ---
-summary: The parcels of an invented harbour, each with its note, and a form that closes the day; the page shows the answers recorded with it and says which note was not recorded.
+summary: The parcels of an invented harbour, each with its note, and a form that closes the day; the page shows the answers recorded with it, says which note was not recorded, and shows the times it measured of itself.
 ---
 <Stack id="recorded">
   <Heading id="title">Parcels</Heading>
@@ -28,4 +28,27 @@ summary: The parcels of an invented harbour, each with its note, and a form that
       <AccessNotice id="refused">{close.error}</AccessNotice>
     </If>
   </Form>
+  <Query source="pageTimes" as="times">
+    <KpiRow id="times">
+      <Kpi id="load">
+        <KpiValue id="value">{times.data.load}</KpiValue>
+        <KpiUnit id="unit">ms</KpiUnit>
+        <KpiLabel id="label">Load</KpiLabel>
+      </Kpi>
+      <Kpi id="first">
+        <KpiValue id="value">{times.data.firstRender}</KpiValue>
+        <KpiUnit id="unit">ms</KpiUnit>
+        <KpiLabel id="label">First render</KpiLabel>
+      </Kpi>
+      <Kpi id="last">
+        <KpiValue id="value">{times.data.lastRender}</KpiValue>
+        <KpiUnit id="unit">ms</KpiUnit>
+        <KpiLabel id="label">Last render</KpiLabel>
+      </Kpi>
+      <Kpi id="renders">
+        <KpiValue id="value">{times.data.renders}</KpiValue>
+        <KpiLabel id="label">Renders</KpiLabel>
+      </Kpi>
+    </KpiRow>
+  </Query>
 </Stack>

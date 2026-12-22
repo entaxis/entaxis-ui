@@ -1813,6 +1813,9 @@ body:has(.kit-site) { padding: 0; }
 // page's origin: each gets the answer recorded for its method and path (recordedFetch), and one without
 // fails as `network`.
 //
+// The page's own times (records/console-design.md D212). A Query of the use marked `page` reads the times
+// this page measured of itself (pageTimes), again after each render of another answer.
+//
 // Values (spec docs/contracts.md §1) are tagged: bool{value}, nat{value}, duration{ms},
 // text{value}, member{name}, ref{name}, list{items}; a Decimal is the member named by its
 // canonical numeral, a Map the list of its [key, value] lists. An answer is decoded by the types the
@@ -2258,6 +2261,31 @@ export function recordedFetch(answers) {
     if (!Object.hasOwn(answers, request)) throw Object.assign(new TypeError(`no answer is recorded for ${request}`), {unsent: true})
     const [status, body] = answers[request]
     return {ok: status < 300, status, text: async () => body}
+  }
+}
+
+/**
+ * The times a page measures of itself (records/console-design.md D212) on `clock`, the browser's
+ * performance API: `rendered` counts a render of an answer that began at `began` and calls `changed`;
+ * `read` gives them as a ui::PageTimes, a time that is not known yet absent.
+ */
+export function pageTimes(clock, changed) {
+  let first, last
+  let renders = 0
+  const ms = time => time?.toFixed(1)
+  return {
+    now: () => clock.now(),
+    rendered(began) {
+      const end = clock.now()
+      first ??= end
+      last = end - began
+      renders += 1
+      changed()
+    },
+    read() {
+      const load = clock.getEntriesByType("navigation")[0]?.loadEventEnd || undefined
+      return {load: ms(load), firstRender: ms(first), lastRender: ms(last), renders}
+    },
   }
 }
 
@@ -4967,6 +4995,7 @@ function elementView(el, b, env, rt) {
     refresh()
     // An answer the page cannot show (a list that breaks its key) fails the submission by name.
     const finish = step => {
+      const began = rt.times.now()
       pending = false
       const before = holder?.state
       if (holder) {
@@ -4981,6 +5010,7 @@ function elementView(el, b, env, rt) {
         holder.state = formStep(before, {event: "failed", error: errorText(e, b.messages)}) ?? before
         refresh()
       }
+      rt.times.rendered(began)
     }
     let request
     try {
@@ -5421,6 +5451,7 @@ function queryView(anchor, b, env, rt) {
     const next = loadedStep(before, s)
     if (next) holder.state = next
     if (disposed) return
+    const began = rt.times.now()
     try {
       body.update()
     } catch (e) {
@@ -5428,6 +5459,7 @@ function queryView(anchor, b, env, rt) {
       holder.state = loadedStep(before, {event: "failed", error: errorText(e, b.messages)}) ?? before
       body.update()
     }
+    if (!use.page) rt.times.rendered(began)
   }
   function currentPath() {
     const args = {}
@@ -5439,7 +5471,7 @@ function queryView(anchor, b, env, rt) {
     load() {
       entry.stale = false
       begun = ++rt.reads.begun
-      return rt.transport(b.query).api.get(path ?? currentPath())
+      return use.page ? rt.times.read() : rt.transport(b.query).api.get(path ?? currentPath())
     },
     onData(json) {
       entry.answered = begun
@@ -5449,7 +5481,8 @@ function queryView(anchor, b, env, rt) {
       if (!outcomeUnknown(e) && !e.unsent) entry.answered = begun
       step({event: "failed", error: errorText(e, b.messages)})
     },
-    every: use.refresh ?? null,
+    // A recorded answer is the same each time.
+    every: rt.program.recorded && !use.base ? null : use.refresh ?? null,
     timers: rt.timers,
   })
   entry.reload = () => poll.reload()
@@ -5492,7 +5525,8 @@ function queryView(anchor, b, env, rt) {
 /**
  * Binds the page the writer wrote in `root` to the live program `program`. `io` holds `fetch`,
  * `timers` (setTimeout and clearTimeout), `now` (milliseconds since 1970) and `random` (n random
- * bytes); a page that runs a program also `import` (an ES module by its address), `subtle` (Web
+ * bytes), `performance` (the browser's, a page's clock) and `loaded`, which calls its argument after the
+ * load event; a page that runs a program also `import` (an ES module by its address), `subtle` (Web
  * Crypto's) and `microtask`. Each run whose `autostart` holds starts before the page is bound, so
  * a use with a base waits for its listener rather than failing; a Query of such a use that failed,
  * as one does while its run is not running, reloads once the run listens again.
@@ -5511,6 +5545,9 @@ export function mount(program, root, io) {
     timers: io.timers,
     microtask: io.microtask ?? (f => Promise.resolve().then(f)),
   }))
+  const queries = new Set()
+  const reread = () => { for (const q of queries) if (q.use.page) q.reload() }
+  io.loaded?.(reread)
   // A use with a base talks to its run's listener; any other to the page's origin.
   const transports = new Map()
   const rt = {
@@ -5529,8 +5566,9 @@ export function mount(program, root, io) {
       return transports.get(key)
     },
     timers: io.timers,
-    queries: new Set(),
+    queries,
     reads: {begun: 0},
+    times: pageTimes(io.performance, reread),
     binding(n) {
       const b = program.bindings?.[Number(n)]
       if (b === null || typeof b !== "object") throw new ValueError(`the program has no binding ${show(n)}`)
@@ -5607,6 +5645,8 @@ if (typeof document !== "undefined") {
       timers: {setTimeout: (f, ms) => globalThis.setTimeout(f, ms), clearTimeout: id => globalThis.clearTimeout(id)},
       now: () => Date.now(),
       random: n => globalThis.crypto.getRandomValues(new Uint8Array(n)),
+      performance: globalThis.performance,
+      loaded: f => globalThis.addEventListener("load", () => globalThis.setTimeout(f)),
       import: path => import(new URL(path, document.baseURI).href),
       subtle: globalThis.crypto?.subtle,
       microtask: f => queueMicrotask(f),

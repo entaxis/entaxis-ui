@@ -1858,3 +1858,18 @@ a use carries them in its live program (`recorded`, schema `ui-web/12`) and send
   refuses it by name without one. A page that runs a program stays refused: it needs a cross-origin isolated page.
 - **Public.** The answers ship with the page, so a recording holds nothing that a reader of the page may not see.
 - **Not a service.** An answer is the same each time. A command changes nothing that a later read shows.
+
+**D212 A page measures its own times.** A query without a route whose answer is `ui::PageTimes` (`.model/live.spec`)
+is answered by the page: the end of its load event and of its first render of an answer, both since the
+navigation began, how long the last render took, and the number of renders. The page reads them again after each
+render of another answer and after its load event.
+- **A render is the runtime's update of the page** after a read or a command was answered or failed. The layout
+  and the paint of the browser after it are not in it, and neither is the update that shows the times.
+- **Milliseconds, one digit after the point**, as a Text: a render often takes less than one millisecond, and the
+  runtime decodes no Decimal from an answer. The clock is the browser's performance API. A time that is not known
+  yet is absent.
+- **No field of its own.** The type of the answer says who answers, so `HttpUse` stays as it is. A use
+  with a route sends its request as any other. The writer refuses `fields`, `after`, `queryArguments`, `refresh`
+  and `timeout` on the query of the times.
+- **A recorded answer is read once and after a command.** A page with recorded answers (D211) reads on no timer,
+  so `refresh` starts no render there and the number of renders stands still while nobody acts.

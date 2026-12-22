@@ -37,13 +37,6 @@ UI 0.6.x still need, [old-page-packages.md](old-page-packages.md) what replaces 
   `spec test` can hold the comparison of `task writers:values`, and delete `tools/ui-build/src/values.rs` if it
   can.
 
-## A repair of the kit
-
-- An action that empties a list reads each row again before the list. `reloadAfter` in
-  `writers/ui-web/runtime/app.js` reloads each due query on its own. A query inside another due one has to wait
-  for the outer one and to be read only if it is still on the page. Closing test: such an action gives one
-  read of the list and none of a row.
-
 ## Work that rests
 
 Each branch is on the remote. None has a commit after 2026-12-18. The conflicts are counted against
@@ -51,8 +44,8 @@ Each branch is on the remote. None has a commit after 2026-12-18. The conflicts 
 
 | Branch | Tip | Holds | Next step |
 |---|---|---|---|
-| `eui-runhost` | `aa4ffe3` | A program run inside the page: IR, the `<Program>` tag, runtime, serve headers, design record. 16 commits | Merge `main` into it, 31 files conflict. Take the browser host of `main`, then run its browser checks |
-| `eui-snapshot` | `3f1130a` | Snapshot mode: recorded answers as a declared resource, a single file with no network. 1 commit | Merge `main` into it, 17 files conflict. Its decision D171 needs a new number, `main` has another D171. Then the service check |
+| `eui-runhost` | `aa4ffe3` | A program run inside the page: IR, the `<Program>` tag, runtime, serve headers, design record. 16 commits | None: `main` has it as `dbcfa22` (records/console-design.md D209) |
+| `eui-snapshot` | `3f1130a` | Snapshot mode: recorded answers as a declared resource, a single file with no network. 1 commit | None: `main` has recorded answers as a record of the model (D211), and that commit names what it leaves out |
 | `eui-sourcemap` | `f96bf71` | A source map beside each page with stable element IDs. 1 commit | Merge `main` into it, 4 files conflict. Then capture the units again |
 | `feat/web-phone` | `12b099e` | A phone for one SIP call, on the 0.6.x line. 1 commit | Do not land it. A phone on the new line starts from its table of phases (`3-web/entaxis-ui-phone.spec`), its wire profile (`records/phone.md`) and the cases of its browser test. `phone.mjs` is written by hand and is replaced |
 
@@ -65,7 +58,7 @@ pushed. Its commit message lists the checks that have not run and what is missin
 | Branch | Commit | On | Holds |
 |---|---|---|---|
 | `eui-kit-u7-saved` | `aa85c1c` | `e102bbc` | A page preview, 37 files. 15 files conflict |
-| `eui-snapshot-saved` | `388f023` | `eui-snapshot` | Page timings, 12 files. With its base 20 files conflict |
+| `eui-snapshot-saved` | `388f023` | `eui-snapshot` | Page timings, 12 files. Replaced on `main` by D212 |
 | `eui-sourcemap-saved` | `ed8801c` | `eui-sourcemap` | The resolver of the source map, 4 files. With its base 6 files conflict |
 
 ## Remote branches

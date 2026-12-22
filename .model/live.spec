@@ -325,3 +325,19 @@ system RunState {
     invariant !(state.phase == RunState_phase_Inline.Failed) || state.error != "";
     invariant !(state.phase == RunState_phase_Inline.Idle || state.phase == RunState_phase_Inline.Starting || state.phase == RunState_phase_Inline.Running || state.phase == RunState_phase_Inline.Stopping) || state.error == "" && state.refusal == "";
 }
+
+// The times a page measures of itself (records/console-design.md D212), in
+// milliseconds with one digit after the point, each absent until it is known:
+// from the start of the navigation to the end of the load event, `load`, and
+// to the end of the first render of an answer, `firstRender`; how long the last
+// render took, `lastRender`; and the number of renders. A render of an answer is
+// the runtime's update of the page after a read or a command was answered or
+// failed, without the layout and the paint of the browser after it.
+#[seq(146)]
+struct PageTimes {
+    load: String?;
+    firstRender: String?;
+    lastRender: String?;
+    #[default(0)]
+    renders: Natural;
+}

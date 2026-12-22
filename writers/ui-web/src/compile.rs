@@ -78,6 +78,7 @@
 //!   "empty" | "record" | "value"]], "answer", "refresh"?, "after", "timeout"?,
 //!   "unread"?, "values"?}`: `values` is `spec-model/2` for a use whose
 //!   `ui::HttpUse.values` is SpecModel2, left out for spec-model/1.
+//!   `"page": true` marks the use the page answers itself (D212).
 
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
@@ -2611,7 +2612,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 )));
             }
         }
-        let path = self.call_path(&name, &args, query)?;
+        let path = match self.uses[&name].get("page") {
+            Some(_) => None,
+            None => self.call_path(&name, &args, query)?,
+        };
         let as_name = query.req_text("as")?;
         let var = self.fresh();
         let loaded = use_obj
@@ -2719,6 +2723,27 @@ impl<'m, 'i> Compiler<'m, 'i> {
             .ok_or_else(|| u.invalid("field `query` is absent"))?;
         let fields = u.texts("fields")?;
         let Some(route) = u.reference("route")? else {
+            // The times the page measures of itself, which its runtime
+            // answers (records/console-design.md D212).
+            if query && u.text("answer")? == Some(PAGE_TIMES) {
+                if !fields.is_empty()
+                    || !u.references("after")?.is_empty()
+                    || !u.references("queryArguments")?.is_empty()
+                    || u.duration("refresh")?.is_some()
+                    || u.duration("timeout")?.is_some()
+                {
+                    return Err(u.unsupported(
+                        "`fields`, `after`, `queryArguments`, `refresh` or `timeout` beside the times a \
+                         page measures: the page reads them again after each render",
+                    ));
+                }
+                self.answers.add(ir, PAGE_TIMES, &u)?;
+                self.uses.insert(
+                    key.clone(),
+                    json!({ "page": true, "method": "GET", "path": "", "after": [], "answer": PAGE_TIMES }),
+                );
+                return Ok(key);
+            }
             return Err(u.unsupported(
                 "a use without a route of its own: the page calls its service's API directly \
                  and names each route in its use",
@@ -6089,6 +6114,10 @@ fn parameter_name(name: &str) -> bool {
         .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
+
+/// The answer type of the query the page answers itself, the times it
+/// measures (records/console-design.md D212).
+const PAGE_TIMES: &str = "ui::PageTimes";
 
 /// The fields of a use whose values its query parameters take.
 fn query_fields(http_use: &Json) -> Vec<String> {

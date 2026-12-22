@@ -550,6 +550,26 @@ fn a_page_with_recorded_answers_is_written_as_a_single_file() {
     assert_eq!(program, site);
 }
 
+/// The page answers the query of its own times (D212) by itself, so nothing
+/// of a request stands beside it.
+#[test]
+fn the_times_of_a_page_take_nothing_of_a_request() {
+    for beside in ["after = [parcelCloseUse]", "refresh = 2s", "timeout = 2s"] {
+        let refused = refusal("recorded", &|name, text| {
+            if name == "transport.spec" {
+                let answer = "    answer = \"ui::PageTimes\"\n";
+                replaced(text, answer, &format!("{answer}    {beside}\n"))
+            } else {
+                text
+            }
+        });
+        assert!(
+            refused.contains("beside the times a page measures"),
+            "{beside}: {refused}"
+        );
+    }
+}
+
 /// A filter names its facet and stands beside its rows.
 #[test]
 fn a_filter_without_its_facet_or_its_rows_is_refused_by_name() {

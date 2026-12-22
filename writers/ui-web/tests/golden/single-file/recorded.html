@@ -1804,6 +1804,9 @@ body:has(.kit-site) { padding: 0; }
 // page's origin: each gets the answer recorded for its method and path (recordedFetch), and one without
 // fails as `network`.
 //
+// The page's own times (records/console-design.md D212). A Query of the use marked `page` reads the times
+// this page measured of itself (pageTimes), again after each render of another answer.
+//
 // Values (spec docs/contracts.md §1) are tagged: bool{value}, nat{value}, duration{ms},
 // text{value}, member{name}, ref{name}, list{items}; a Decimal is the member named by its
 // canonical numeral, a Map the list of its [key, value] lists. An answer is decoded by the types the
@@ -2249,6 +2252,31 @@ export function recordedFetch(answers) {
     if (!Object.hasOwn(answers, request)) throw Object.assign(new TypeError(`no answer is recorded for ${request}`), {unsent: true})
     const [status, body] = answers[request]
     return {ok: status < 300, status, text: async () => body}
+  }
+}
+
+/**
+ * The times a page measures of itself (records/console-design.md D212) on `clock`, the browser's
+ * performance API: `rendered` counts a render of an answer that began at `began` and calls `changed`;
+ * `read` gives them as a ui::PageTimes, a time that is not known yet absent.
+ */
+export function pageTimes(clock, changed) {
+  let first, last
+  let renders = 0
+  const ms = time => time?.toFixed(1)
+  return {
+    now: () => clock.now(),
+    rendered(began) {
+      const end = clock.now()
+      first ??= end
+      last = end - began
+      renders += 1
+      changed()
+    },
+    read() {
+      const load = clock.getEntriesByType("navigation")[0]?.loadEventEnd || undefined
+      return {load: ms(load), firstRender: ms(first), lastRender: ms(last), renders}
+    },
   }
 }
 
@@ -4958,6 +4986,7 @@ function elementView(el, b, env, rt) {
     refresh()
     // An answer the page cannot show (a list that breaks its key) fails the submission by name.
     const finish = step => {
+      const began = rt.times.now()
       pending = false
       const before = holder?.state
       if (holder) {
@@ -4972,6 +5001,7 @@ function elementView(el, b, env, rt) {
         holder.state = formStep(before, {event: "failed", error: errorText(e, b.messages)}) ?? before
         refresh()
       }
+      rt.times.rendered(began)
     }
     let request
     try {
@@ -5412,6 +5442,7 @@ function queryView(anchor, b, env, rt) {
     const next = loadedStep(before, s)
     if (next) holder.state = next
     if (disposed) return
+    const began = rt.times.now()
     try {
       body.update()
     } catch (e) {
@@ -5419,6 +5450,7 @@ function queryView(anchor, b, env, rt) {
       holder.state = loadedStep(before, {event: "failed", error: errorText(e, b.messages)}) ?? before
       body.update()
     }
+    if (!use.page) rt.times.rendered(began)
   }
   function currentPath() {
     const args = {}
@@ -5430,7 +5462,7 @@ function queryView(anchor, b, env, rt) {
     load() {
       entry.stale = false
       begun = ++rt.reads.begun
-      return rt.transport(b.query).api.get(path ?? currentPath())
+      return use.page ? rt.times.read() : rt.transport(b.query).api.get(path ?? currentPath())
     },
     onData(json) {
       entry.answered = begun
@@ -5440,7 +5472,8 @@ function queryView(anchor, b, env, rt) {
       if (!outcomeUnknown(e) && !e.unsent) entry.answered = begun
       step({event: "failed", error: errorText(e, b.messages)})
     },
-    every: use.refresh ?? null,
+    // A recorded answer is the same each time.
+    every: rt.program.recorded && !use.base ? null : use.refresh ?? null,
     timers: rt.timers,
   })
   entry.reload = () => poll.reload()
@@ -5483,7 +5516,8 @@ function queryView(anchor, b, env, rt) {
 /**
  * Binds the page the writer wrote in `root` to the live program `program`. `io` holds `fetch`,
  * `timers` (setTimeout and clearTimeout), `now` (milliseconds since 1970) and `random` (n random
- * bytes); a page that runs a program also `import` (an ES module by its address), `subtle` (Web
+ * bytes), `performance` (the browser's, a page's clock) and `loaded`, which calls its argument after the
+ * load event; a page that runs a program also `import` (an ES module by its address), `subtle` (Web
  * Crypto's) and `microtask`. Each run whose `autostart` holds starts before the page is bound, so
  * a use with a base waits for its listener rather than failing; a Query of such a use that failed,
  * as one does while its run is not running, reloads once the run listens again.
@@ -5502,6 +5536,9 @@ export function mount(program, root, io) {
     timers: io.timers,
     microtask: io.microtask ?? (f => Promise.resolve().then(f)),
   }))
+  const queries = new Set()
+  const reread = () => { for (const q of queries) if (q.use.page) q.reload() }
+  io.loaded?.(reread)
   // A use with a base talks to its run's listener; any other to the page's origin.
   const transports = new Map()
   const rt = {
@@ -5520,8 +5557,9 @@ export function mount(program, root, io) {
       return transports.get(key)
     },
     timers: io.timers,
-    queries: new Set(),
+    queries,
     reads: {begun: 0},
+    times: pageTimes(io.performance, reread),
     binding(n) {
       const b = program.bindings?.[Number(n)]
       if (b === null || typeof b !== "object") throw new ValueError(`the program has no binding ${show(n)}`)
@@ -5598,6 +5636,8 @@ if (typeof document !== "undefined") {
       timers: {setTimeout: (f, ms) => globalThis.setTimeout(f, ms), clearTimeout: id => globalThis.clearTimeout(id)},
       now: () => Date.now(),
       random: n => globalThis.crypto.getRandomValues(new Uint8Array(n)),
+      performance: globalThis.performance,
+      loaded: f => globalThis.addEventListener("load", () => globalThis.setTimeout(f)),
       import: path => import(new URL(path, document.baseURI).href),
       subtle: globalThis.crypto?.subtle,
       microtask: f => queueMicrotask(f),
@@ -5607,7 +5647,7 @@ if (typeof document !== "undefined") {
 </script>
 </head>
 <body>
-<main id="ui-root"><div id="recorded" class="Column kit-stack"><h1 id="recorded.title" class="kit-heading">Parcels</h1><template data-ui="0"><ul id="recorded.parcels" aria-label="Parcels" class="Column kit-collection"><template data-ui="1"><li><div class="Column kit-stack" data-ui="2"><p class="kit-paragraph" data-ui="3"><!--ui:4--></p><template data-ui="5"><div class="Column kit-stack" data-ui="6"><template data-ui="7"><p class="kit-paragraph" data-ui="8"><!--ui:9--></p></template><template data-ui="10"><p class="kit-notice" role="status" data-ui="11"><!--ui:12--></p></template></div></template></div></li></template></ul></template><form id="recorded.close" aria-label="Close the day" class="Column kit-form" data-ui="13"><button id="recorded.close.go" class="kit-submit" data-emphasis="secondary" type="submit">Close the day</button><template data-ui="14"><p id="recorded.close.refused" class="kit-notice" role="status"><!--ui:15--></p></template></form></div></main>
-<script type="application/json" id="ui-live">{"bindings":[{"args":{},"as":"v1","query":"parcels"},{"as":"v2","at":"i1","each":{"p":["v1","data"]},"key":{"p":["v2","id"]},"path":["recorded.parcels.",{"sx":[{"x":{"p":["v2","id"]}}]}]},{"a":{"id":[{"x":{"p":["i1"]}},".parcel"]}},{"a":{"id":[{"x":{"p":["i1"]}},".parcel.to"]}},{"t":[{"x":{"p":["v2","id"]}}," to ",{"x":{"p":["v2","to"]}}]},{"args":{"id":{"p":["v2","id"]}},"as":"v3","messages":{"answer":["bad answer: ",{"ph":"detail"}],"http":["HTTP ",{"ph":"status"},": ",{"ph":"code"},": ",{"ph":"error"}],"httpEmpty":["HTTP ",{"ph":"status"}],"httpText":["HTTP ",{"ph":"status"},": ",{"ph":"text"}],"input":["bad input: ",{"ph":"detail"}],"network":[{"ph":"reason"}]},"query":"note"},{"a":{"id":[{"x":{"p":["i1"]}},".parcel.about"]}},{"if":{"eq":[{"p":["v3","phase"]},{"m":"Ready"}]}},{"a":{"id":[{"x":{"p":["i1"]}},".parcel.about.note"]}},{"t":[{"x":{"p":["v3","data","text"]}}]},{"if":{"eq":[{"p":["v3","phase"]},{"m":"Failed"}]}},{"a":{"id":[{"x":{"p":["i1"]}},".parcel.about.missing"]}},{"t":[{"x":{"p":["v3","error"]}}]},{"messages":{"answer":["bad answer: ",{"ph":"detail"}],"http":["HTTP ",{"ph":"status"},": ",{"ph":"code"},": ",{"ph":"error"}],"httpEmpty":["HTTP ",{"ph":"status"}],"httpText":["HTTP ",{"ph":"status"},": ",{"ph":"text"}],"input":["bad input: ",{"ph":"detail"}],"network":["network: ",{"ph":"reason"}],"repeated":["The request from before was answered"],"timeout":["no answer; the outcome is unknown"],"unknown":["It is not known whether the request took effect; check the state before you send it again"]},"scope":"v4","submit":{"args":{},"exclusive":true,"use":"close"}},{"if":{"eq":[{"p":["v4","phase"]},{"m":"Failed"}]}},{"t":[{"x":{"p":["v4","error"]}}]}],"recorded":{"GET api/parcels":[200,"[{\"id\": \"P 1\", \"to\": \"the north quay\"}, {\"id\": \"P 2\", \"to\": \"the lighthouse\"}]"],"GET api/parcels/P%201/note":[200,"{\"text\": \"Keep \u003c/script> dry\"}"],"POST api/parcels/close":[409,"{\"code\": \"open-parcel\", \"error\": \"a parcel is still on its way\"}"]},"schema":"ui-web/12","types":{"Parcel":{"checks":[{"clause":"identity(id)","test":{"identity":{"p":["id"]}}}],"fields":[{"name":"id","required":true,"type":{"kind":"named","name":"Text"}},{"name":"to","required":true,"type":{"kind":"named","name":"Text"}}]},"ParcelNote":{"fields":[{"name":"text","required":true,"type":{"kind":"named","name":"Text"}}]}},"uses":{"close":{"after":[],"answer":"Parcel","body":[],"method":"POST","path":"api/parcels/close"},"note":{"after":[],"answer":"ParcelNote","body":[],"method":"GET","path":["api/parcels/",{"f":"id"},"/note"]},"parcels":{"after":["close"],"answer":"List\u003cParcel>","body":[],"method":"GET","path":"api/parcels"}}}</script>
+<main id="ui-root"><div id="recorded" class="Column kit-stack"><h1 id="recorded.title" class="kit-heading">Parcels</h1><template data-ui="0"><ul id="recorded.parcels" aria-label="Parcels" class="Column kit-collection"><template data-ui="1"><li><div class="Column kit-stack" data-ui="2"><p class="kit-paragraph" data-ui="3"><!--ui:4--></p><template data-ui="5"><div class="Column kit-stack" data-ui="6"><template data-ui="7"><p class="kit-paragraph" data-ui="8"><!--ui:9--></p></template><template data-ui="10"><p class="kit-notice" role="status" data-ui="11"><!--ui:12--></p></template></div></template></div></li></template></ul></template><form id="recorded.close" aria-label="Close the day" class="Column kit-form" data-ui="13"><button id="recorded.close.go" class="kit-submit" data-emphasis="secondary" type="submit">Close the day</button><template data-ui="14"><p id="recorded.close.refused" class="kit-notice" role="status"><!--ui:15--></p></template></form><template data-ui="16"><div id="recorded.times" class="Row kit-kpi-row"><div id="recorded.times.load" class="Row kit-kpi"><p id="recorded.times.load.value" class="kit-kpi-value"><!--ui:17--></p><p id="recorded.times.load.unit" class="kit-kpi-unit">ms</p><p id="recorded.times.load.label" class="kit-kpi-label">Load</p></div><div id="recorded.times.first" class="Row kit-kpi"><p id="recorded.times.first.value" class="kit-kpi-value"><!--ui:18--></p><p id="recorded.times.first.unit" class="kit-kpi-unit">ms</p><p id="recorded.times.first.label" class="kit-kpi-label">First render</p></div><div id="recorded.times.last" class="Row kit-kpi"><p id="recorded.times.last.value" class="kit-kpi-value"><!--ui:19--></p><p id="recorded.times.last.unit" class="kit-kpi-unit">ms</p><p id="recorded.times.last.label" class="kit-kpi-label">Last render</p></div><div id="recorded.times.renders" class="Row kit-kpi"><p id="recorded.times.renders.value" class="kit-kpi-value"><!--ui:20--></p><p id="recorded.times.renders.label" class="kit-kpi-label">Renders</p></div></div></template></div></main>
+<script type="application/json" id="ui-live">{"bindings":[{"args":{},"as":"v1","query":"parcels"},{"as":"v2","at":"i1","each":{"p":["v1","data"]},"key":{"p":["v2","id"]},"path":["recorded.parcels.",{"sx":[{"x":{"p":["v2","id"]}}]}]},{"a":{"id":[{"x":{"p":["i1"]}},".parcel"]}},{"a":{"id":[{"x":{"p":["i1"]}},".parcel.to"]}},{"t":[{"x":{"p":["v2","id"]}}," to ",{"x":{"p":["v2","to"]}}]},{"args":{"id":{"p":["v2","id"]}},"as":"v3","messages":{"answer":["bad answer: ",{"ph":"detail"}],"http":["HTTP ",{"ph":"status"},": ",{"ph":"code"},": ",{"ph":"error"}],"httpEmpty":["HTTP ",{"ph":"status"}],"httpText":["HTTP ",{"ph":"status"},": ",{"ph":"text"}],"input":["bad input: ",{"ph":"detail"}],"network":[{"ph":"reason"}]},"query":"note"},{"a":{"id":[{"x":{"p":["i1"]}},".parcel.about"]}},{"if":{"eq":[{"p":["v3","phase"]},{"m":"Ready"}]}},{"a":{"id":[{"x":{"p":["i1"]}},".parcel.about.note"]}},{"t":[{"x":{"p":["v3","data","text"]}}]},{"if":{"eq":[{"p":["v3","phase"]},{"m":"Failed"}]}},{"a":{"id":[{"x":{"p":["i1"]}},".parcel.about.missing"]}},{"t":[{"x":{"p":["v3","error"]}}]},{"messages":{"answer":["bad answer: ",{"ph":"detail"}],"http":["HTTP ",{"ph":"status"},": ",{"ph":"code"},": ",{"ph":"error"}],"httpEmpty":["HTTP ",{"ph":"status"}],"httpText":["HTTP ",{"ph":"status"},": ",{"ph":"text"}],"input":["bad input: ",{"ph":"detail"}],"network":["network: ",{"ph":"reason"}],"repeated":["The request from before was answered"],"timeout":["no answer; the outcome is unknown"],"unknown":["It is not known whether the request took effect; check the state before you send it again"]},"scope":"v4","submit":{"args":{},"exclusive":true,"use":"close"}},{"if":{"eq":[{"p":["v4","phase"]},{"m":"Failed"}]}},{"t":[{"x":{"p":["v4","error"]}}]},{"args":{},"as":"v5","query":"pageTimes"},{"t":[{"x":{"p":["v5","data","load"]}}]},{"t":[{"x":{"p":["v5","data","firstRender"]}}]},{"t":[{"x":{"p":["v5","data","lastRender"]}}]},{"t":[{"x":{"p":["v5","data","renders"]}}]}],"recorded":{"GET api/parcels":[200,"[{\"id\": \"P 1\", \"to\": \"the north quay\"}, {\"id\": \"P 2\", \"to\": \"the lighthouse\"}]"],"GET api/parcels/P%201/note":[200,"{\"text\": \"Keep \u003c/script> dry\"}"],"POST api/parcels/close":[409,"{\"code\": \"open-parcel\", \"error\": \"a parcel is still on its way\"}"]},"schema":"ui-web/12","types":{"Parcel":{"checks":[{"clause":"identity(id)","test":{"identity":{"p":["id"]}}}],"fields":[{"name":"id","required":true,"type":{"kind":"named","name":"Text"}},{"name":"to","required":true,"type":{"kind":"named","name":"Text"}}]},"ParcelNote":{"fields":[{"name":"text","required":true,"type":{"kind":"named","name":"Text"}}]},"ui::PageTimes":{"fields":[{"name":"load","required":false,"type":{"args":[{"kind":"named","name":"Text"}],"kind":"named","name":"Option"}},{"name":"firstRender","required":false,"type":{"args":[{"kind":"named","name":"Text"}],"kind":"named","name":"Option"}},{"name":"lastRender","required":false,"type":{"args":[{"kind":"named","name":"Text"}],"kind":"named","name":"Option"}},{"default":0,"name":"renders","required":false,"type":{"kind":"named","name":"Natural"}}]}},"uses":{"close":{"after":[],"answer":"Parcel","body":[],"method":"POST","path":"api/parcels/close"},"note":{"after":[],"answer":"ParcelNote","body":[],"method":"GET","path":["api/parcels/",{"f":"id"},"/note"]},"pageTimes":{"after":[],"answer":"ui::PageTimes","method":"GET","page":true,"path":""},"parcels":{"after":["close"],"answer":"List\u003cParcel>","body":[],"method":"GET","path":"api/parcels","refresh":2000}}}</script>
 </body>
 </html>

@@ -1,8 +1,8 @@
 spec 0.1
 
 # The transport of the synthetic screen Recorded.jsx (records/console-design.md
-# D211): two reads and a command of a service that a page with recorded answers
-# never calls.
+# D211, D212): two reads and a command of a service that a page with recorded
+# answers never calls, and the times the page measured of itself.
 
 use ui::{Action, HttpRoutePlan, HttpUse}
 
@@ -32,6 +32,7 @@ parcelList : HttpUse {
     route = parcelListRoute
     answer = "List<Parcel>"
     after = [parcelCloseUse]
+    refresh = 2s
 }
 
 parcelNoteRoute : HttpRoutePlan {
@@ -66,4 +67,11 @@ parcelCloseUse : HttpUse {
 parcelClose : Action {
     name = "parcelClose"
     transport = parcelCloseUse
+}
+
+pageTimes : HttpUse {
+    name = "pageTimes"
+    query = true
+    opening = false
+    answer = "ui::PageTimes"
 }

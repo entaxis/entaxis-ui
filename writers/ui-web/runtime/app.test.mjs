@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import {test} from "node:test"
 import {
-  HttpError, POLL_MS, ValueError, canonical, client, parseJson, poller, recordedFetch, stringifyJson,
+  HttpError, POLL_MS, ValueError, canonical, client, pageTimes, parseJson, poller, recordedFetch, stringifyJson,
 } from "./app.js"
 
 const text = value => ({kind: "text", value})
@@ -124,6 +124,21 @@ test("a recorded answer is given for its method and path, and a request without 
   assert.deepEqual(await api.get("api/a?x=1"), {n: 1})
   await assert.rejects(api.post("api/a", "{}"), e => e instanceof HttpError && e.status === 409 && e.body === "")
   await assert.rejects(api.get("api/a"), e => e.unsent && e.message === "no answer is recorded for GET api/a")
+})
+
+test("a page counts the renders of its answers and measures the first and the last", () => {
+  const entry = {loadEventEnd: 0}
+  let now = 40.04
+  let changes = 0
+  const times = pageTimes({now: () => now, getEntriesByType: type => type === "navigation" ? [entry] : []}, () => changes++)
+  assert.deepEqual(times.read(), {load: undefined, firstRender: undefined, lastRender: undefined, renders: 0})
+  for (const took of [2.26, 0]) {
+    const began = times.now()
+    now += took
+    times.rendered(began)
+  }
+  entry.loadEventEnd = 55
+  assert.deepEqual([times.read(), changes], [{load: "55.0", firstRender: "42.3", lastRender: "0.0", renders: 2}, 2])
 })
 
 test("the poller loads at start and again every interval after a load ends", async () => {

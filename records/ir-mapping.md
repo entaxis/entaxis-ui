@@ -19,7 +19,7 @@ Checked with the spec command line at spec main d458bb2, the writers' pinned rev
 | `forms.spec` | input rules, form layouts and record stores of the surface |
 | `surface.spec` | the expression graph of an interactive surface |
 | `http.spec` | the HTTP transport |
-| `live.spec` | the live scopes a screen binds, as machines: `Loaded<T>` of a Query, `FormScope<A>` of a form |
+| `live.spec` | the live scopes a screen binds, as machines: `Loaded<T>` of a Query, `FormScope<A>` of a form; `PageTimes`: the times a page measures of itself (records/console-design.md D212) |
 | `service.spec` | the service view and the service API's values: `ValueKind`, `ServiceField`, `ServiceInput`, `ServiceEvent`, `ServiceTransition`, `ServiceType`, `Service`, `ValueEntry`, `ServiceInstance`, `StepOutcome`, `TraceLine` |
 | `page.spec` | `Page`: a published page |
 | `graph.spec` | `StateGraph`, `GraphNode`, `GraphEdge`: a state machine's graph; `Diagram`: what an element of kind Graph draws and marks (records/console-design.md D121) |

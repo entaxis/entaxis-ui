@@ -90,8 +90,10 @@ type ValueModel = SpecModel1 | SpecModel2
 # One use of a binding by a screen. Opening is an explicitly selected
 # input-free command. A front end without a service placement gives a use
 # its own `route` and the type of its `answer` (a host type, as
-# Parameter.valueType). A query may read again every `refresh` and once
-# after each answer of the commands in `after`. `timeout` bounds the wait
+# Parameter.valueType). A query without a route whose answer is
+# `ui::PageTimes` asks no service: the page answers it with the times it
+# measured of itself (live.spec). A query may read again every `refresh` and
+# once after each answer of the commands in `after`. `timeout` bounds the wait
 # for an answer, after which the outcome is unknown (§8). `fields` names
 # the inputs a screen gives the use, none unless it says so.
 # `queryArguments` bind the values of the route's query parameters: each
