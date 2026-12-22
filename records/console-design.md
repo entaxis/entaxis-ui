@@ -1536,7 +1536,9 @@ row opens. The browser opens and closes a row, so it works with scripts off.
 choose which of them show. A Filter names a facet and holds options, one of
 which is chosen, the first one at the start; an option without a value chooses
 every row. A row shows while it holds every chosen value, so filters over two
-facets are a combination. What a row holds is what it shows: a Text with
+facets are a combination. A Filtered has one Filter for each facet: the writer
+refuses a second one by the facet's name, for its choice would replace the
+first one's. What a row holds is what it shows: a Text with
 `facet="status"`, such as a Badge, is the row's value of that facet, and a row
 with several such texts has several values. FilterCount says how many rows
 show by its message `shown`; its own text stands while no script runs. A row

@@ -333,8 +333,9 @@ impl Scope {
 /// control it is directly inside of, whether it is live, the live
 /// repetition keyed by position it is in, if any, whether it is inside a
 /// link or a button, which holds no link, the landmark it is inside of
-/// (D106), the use the form it is inside of submits to (D145), and whether
-/// it is among rows that are filtered (D187).
+/// (D106), the use the form it is inside of submits to (D145), the facets
+/// that the filters of its Filtered choose by, if it is in one, and whether
+/// a live repetition in there repeats it (D187).
 #[derive(Clone, Default)]
 struct Place {
     parent: Option<Parent>,
@@ -343,7 +344,8 @@ struct Place {
     interactive: bool,
     landmark: Option<&'static str>,
     form: Option<Rc<FormUse>>,
-    filtered: bool,
+    filtered: Option<Rc<RefCell<BTreeSet<String>>>>,
+    repeated: bool,
 }
 
 /// The use a form submits to, and whether it exchanges values of
@@ -2293,6 +2295,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     ..scope.clone()
                 };
                 let mut inner_place = place.live();
+                inner_place.repeated = true;
                 let (key, pos) = match key {
                     Some(key) => (self.expression(key, &inner)?, None),
                     None => {
@@ -3536,13 +3539,23 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 "a facet belongs to a Filter, or to a Text of a row whose text is its value"
             }));
         }
-        if matches!(control, "Filter" | "FilterCount") && !place.filtered {
+        if matches!(control, "Filter" | "FilterCount") && place.filtered.is_none() {
             return Err(el.invalid(format!(
                 "a {control} stands in a Filtered, beside the rows it is about"
             )));
         }
-        if control == "Filtered" && place.filtered {
+        if control == "Filtered" && place.filtered.is_some() {
             return Err(el.invalid("a Filtered in a Filtered: a row has one set of filters"));
+        }
+        // The runtime reads one chosen value for each facet, so the choice of
+        // a second filter would replace the first one's without a word.
+        if let (Some(facets), Some(name), "Filter") = (&place.filtered, &facet, control)
+            && (!facets.borrow_mut().insert(name.clone()) || place.repeated)
+        {
+            return Err(el.invalid(format!(
+                "a second Filter of the facet `{name}` in a Filtered: its rows have one filter \
+                 for each facet"
+            )));
         }
         let container_control = matches!(
             control,
@@ -3764,7 +3777,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if control == "Form" {
             child_place.form = self.form_use(submit.as_ref());
         }
-        child_place.filtered |= control == "Filtered";
+        if control == "Filtered" {
+            child_place.filtered = Some(Rc::default());
+            child_place.repeated = false;
+        }
         child_place.landmark = landmark.or(place.landmark);
         child_place.interactive |= matches!(kind, "Link" | "Button");
         if ENTRIES.contains(&control) {

@@ -544,6 +544,54 @@ fn a_filter_without_its_facet_or_its_rows_is_refused_by_name() {
     );
 }
 
+/// Rows have one filter for each facet (D187): the choice of a second one
+/// would replace the first one's, so the writer refuses it by the facet, be
+/// the two written one by one, by a repetition of the model's records or by
+/// one the page fills when it runs.
+#[test]
+fn a_second_filter_of_a_facet_is_refused_by_name() {
+    type Edit = fn(String) -> String;
+    let cases: [(&str, &str, &str, Edit); 3] = [
+        ("filter", "Bookshelf.spec", "floor", |text| {
+            let facet = "bookshelf_n9_a_facet : Argument {\n    parameter = \"facet\"\n    form = Literal\n    literal = \"subject\"";
+            replaced(text, facet, &facet.replace("subject", "floor"))
+        }),
+        ("filter", "Bookshelf.spec", "subject", |text| {
+            let content = "    content = [bookshelf_n5, bookshelf_n9, ";
+            replaced(text, content, &content.replace("n9", "each"))
+                + "\nbookshelf_each : Body {\n    form = Repeat\n    repeat = bookshelf_each_repeat\n}\n\n\
+                   bookshelf_each_repeat : Repeat {\n    collection = bookshelf_n16_of\n    \
+                   item = \"b\"\n    key = bookshelf_n17_key\n    body = bookshelf_n9\n}\n"
+        }),
+        ("runs", "Runs.spec", "state", |text| {
+            let text = replaced(
+                text,
+                "    component = ui::kit::kitFieldTable\n    arguments = [runs_n22_a_id, runs_n22_a_label]",
+                "    component = ui::kit::kitFiltered\n    arguments = [runs_n22_a_id]",
+            );
+            replaced(
+                text,
+                "    component = ui::kit::kitInline\n    arguments = [runs_n24_a_id]",
+                "    component = ui::kit::kitFilter\n    arguments = [runs_n24_a_id, runs_facet, runs_label]",
+            ) + "\nruns_facet : Argument {\n    parameter = \"facet\"\n    form = Literal\n    \
+                 literal = \"state\"\n}\n\nruns_label : Argument {\n    parameter = \"label\"\n    \
+                 form = Literal\n    literal = \"State\"\n}\n"
+        }),
+    ];
+    for (piece, unit, facet, edit) in cases {
+        let refused = refusal(piece, &|name, text| {
+            if name == unit { edit(text) } else { text }
+        });
+        assert!(refused.starts_with("ui-web-invalid: "), "{refused}");
+        assert!(
+            refused.contains(&format!(
+                "a second Filter of the facet `{facet}` in a Filtered"
+            )),
+            "{refused}"
+        );
+    }
+}
+
 /// The keys of an order: an expression and whether it descends.
 type Keys = &'static [(&'static str, bool)];
 
