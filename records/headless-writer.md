@@ -1,5 +1,7 @@
 # Headless writer
 
+Replaced on 2026-12-23 by decision of the organization: no program is written for the headless output. The resolver in Entaxis Spec gives what it observes ([A screen in a terminal](terminal-design.md), §1). What follows is the record of the earlier design; its §1 still says what 0.6.x produces, and the rows of the [parity ledger](parity.md) are proven against that.
+
 Design of phase 2 of [the move to Entaxis Spec](migration.md#move-to-entaxis-spec): "A headless writer whose observations on the existing fixtures equal the reviewed records of `task reviewed`." The owner's rule of 2026-12-17: no feature of 0.6.x may be lost. Org decision adr-0017 of 2026-12-17 keeps layout in Entaxis Spec (§4). No writer code exists.
 
 Line numbers refer to this repository at d10ca9f and to the spec repository at main 1a9594c (`docs/plugins.md` §6, `docs/contracts.md` §1, `docs/manifest.md`, `docs/queries.md`, `docs/design.md` §1–3, `crates/protocol/schemas/`). Phase 1 has not started: this tree has no `.model/` and no project manifest `.spec`. Phase 2 needs the phase 1 IR.

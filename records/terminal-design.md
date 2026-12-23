@@ -6,7 +6,8 @@ refer to this repository at 2cfca1b.
 
 The organization decided the two points of architecture on 2026-12-22: who resolves the elements (adr-0314) and who
 computes the layout in cells (adr-0315). The owner decided on 2026-12-23 what a record of a run keeps (adr-0326, §5).
-No point is open. The build waits for the organization's order.
+On the same day the organization decided what follows the older outputs beside the web (§1). One point is open: how a
+wrong path in a binding fails the check (§1, One resolver in Spec). The build waits for the organization's order.
 
 ## 1. Form
 
@@ -58,14 +59,27 @@ without a word about cells, so a page can use it too.
 
 - **A binding is read once.** Its text becomes a typed value, an enum with one member for each form `expr.rs` lists. A
   frame evaluates the value and never reads the text.
-- **A wrong path fails the check.** A type rule goes over all bindings of the screen, as the rule of §3 goes over its
-  elements. Whether a rule sees the declared types of the program's values is not known yet. It is found out first, and
-  if a rule does not see them, the work stops and the organization is asked.
+- **A wrong path fails the check.** A type rule was to go over all bindings of the screen, as the rule of §3 goes over
+  its elements. Tried on 2026-12-23 with Spec 6df4da86: such a rule does not see the declared types of a program's
+  values. `type_problems(v, T)` is the one function that reads a declared type, and `T` has to be written in the call. A
+  type parameter is refused there (`unknown-type`), and a text from a field too (`type-mismatch`). So a rule of this
+  package cannot be told the record of an application. The three ways stand below.
 - **The page follows.** It resolves with the same functions later, and then `expr.rs` and the resolving half of
   `compile.rs` go. Until then the cases of `expr.rs` run through both, and a difference fails the gate.
 - **The time of a frame.** Before anything is built on the resolver, its limit is written here. Then it is measured on
   the benchmark machine with the deepest screen of §6. The measurement waits for the organization's word.
 - **Depth.** Spec allows 256 nested calls, so a test holds the deepest screen, sixteen levels of elements.
+
+**Open: how a wrong path fails the check.** The organization decides.
+
+- **A, recommended.** Spec lets `type_problems` take a type parameter, and lets a system give the type arguments of the
+  one it extends: `#[extends(Screen<DeskData>)]`, which does not parse today. A function that answers whether a type
+  declares a path is better still, because a rule would not read the words of a message. The rule then stands once, in
+  `Screen<T>`. Cost: a change of Spec before step 2 of §7.
+- **B.** Each application writes the rule at its own screen type, with its record in the call. It works today, and the
+  check names the path: `["it.day.nope is not a member of probe::Day"] == []`. Cost: a screen without the rule is not
+  checked, and the rule depends on the words of a message.
+- **C.** The resolver refuses a wrong path when it runs. Cost: the error comes after the build, against adr-0314.
 
 Not chosen: the reader writing each component as a function of Spec as well (new Rust, two forms of a component), and a
 Rust writer for the terminal (handwritten Rust for what Spec can say, against adr-0203 and adr-0309).
@@ -80,11 +94,28 @@ page writer uses `diagram` and `graph` of the library and no other module, and t
   go in the same landing.
 - **Whole cells.** How a remainder is shared is a rule with examples at 80 and at 40 columns. The shares add up to the
   width.
-- **One layout for terminals.** The catalog has one already, `tui_split` and `system Layout` in its `terminal-ui`. It is
-  read before the first function is written, and one of the two stays.
+- **One layout for terminals: this one stays.** The catalog has `tui_split` and `system Layout` in its `terminal-ui`
+  (read at 591ec76f). They divide one axis by a length, a percentage, a minimum and a fill. Every fill gets the same
+  share, because its `value` is not read. There is no gap, cap, hug, wrap or variant by width. Two packages of the
+  catalog call `tui_split`: `ui-terminal`, which draws the older `ui-core` as lines, and `ui-kit`. They go together with
+  `ui-core` when its users have moved. Nothing is added to them until then, and nothing here calls them.
 
 Not chosen: Spec calling the Rust library. Nothing would go, and Spec calls a library with whole numbers, texts, lists
 and records, while this one computes in fractions.
+
+### What follows the older outputs beside the web
+
+UI 0.6.x has three: headless, SwiftUI and Qt. Decided by the organization on 2026-12-23:
+
+- **Headless comes back as the resolver.** A resolved element holds what the headless output observes: role, name,
+  content, destination and availability. `spec sim` walks the states of a screen over it. It is a result of its own and
+  no part of the terminal, because a terminal refuses elements that it has (§3: Image, Stack, Dialog). No program is
+  written for it. This replaces the writer that [headless-writer.md](headless-writer.md) designs.
+- **SwiftUI comes back in its phase** (adr-0008), with the controls of the platform.
+- **The window output takes over the use of Qt**, once it gives roles and names to the platform's accessibility
+  interface and has text input and selection.
+- **The terminal takes over none of the three.** No row of the [parity ledger](parity.md) is closed by it. Nothing of
+  the three is removed before its rows are proven.
 
 ### What goes
 
@@ -120,8 +151,13 @@ of a component of the kit.
 - **Width of a character.** One cell, two for the wide East Asian ranges and emoji, none for a combining mark, from a
   table in Spec. A family of joined emoji may be measured too wide.
 - **Text from data is only text.** Control characters in a value are shown as U+FFFD, so no value can send a command to
-  the terminal. A test holds it with an escape sequence in a value.
+  the terminal. So are the characters that change the direction of a line (U+061C, U+200E, U+200F, U+2028 to U+202E,
+  U+2066 to U+2069), so no value can show a text in another order than it has. A test holds both.
 - **Repaint.** Only rows that changed are written, each at its position.
+- **One region scrolls.** Without a Scroll the whole screen does. With one, it takes the rows that the elements above and
+  below leave, and those stay in place. While its last row is shown, new rows keep the end in view. After the reader
+  scrolled up, the same rows stay in view while the content grows.
+- **Too small.** Below 16 columns or 8 rows the screen shows one line that asks for more room.
 
 ## 3. What a terminal cannot show
 
@@ -137,8 +173,8 @@ The rule gives the element, its id, its component and the class of the refusal. 
 
 - **`ui-inexpressible`, no form in cells:** Image (a decorative one too: it is not left out silently), Ring, RingPart,
   Graph, Host.
-- **`ui-unsupported`, not in the first step:** Stack, a Scroll inside the page, and the controls Dialog, Menu,
-  CodeEditor, OptionalField, ListField, MapField, Filtered, Filter and FilterCount.
+- **`ui-unsupported`, not in the first step:** Stack, a second Scroll, and the controls Dialog, Menu, CodeEditor,
+  OptionalField, ListField, MapField, Filtered, Filter and FilterCount.
 - **`ui-out-of-scope`, belongs to a page:** a Query, a Program, an action with an HTTP request, a link to a route or
   a document.
 
@@ -152,14 +188,33 @@ branch that is not taken is refused as well, because the rule reads the componen
    keeps refusing it by name (`writers/ui-web/src/compile.rs:2913`), because a page has no program to give it to.
 2. **A key for an action.** `Action` gets the field `stroke`, one key. Every button of the action shows it, in a page as
    `aria-keyshortcuts` too. Two actions of one screen with the same key fail the check, as do the reserved keys: Tab,
-   Enter, Space, Escape, the arrows, Page Up, Page Down, Home, End and Ctrl-C. While a field has the focus a printable
-   key is text.
+   Enter, Space, Page Up, Page Down, Home and End. While a field has the focus a printable key is text.
 3. **Layouts by width.** The model has them (`Variants`, `Frame`, `.model/layout.spec`), and the reader refuses
    `layout`, `width`, `gap` and `padding` (`writers/jsx-syntax/src/slice.rs:878`). A Row and a Grid get the attribute
    `frames`, whose value is a list of `ui::Frame`. The terminal applies it by §1; the page writer's half is
    `entaxis-ui-page-places-no-layout`. The first step works without it, because a row wraps.
 4. **Buttons outside a form.** Closed on main: `ActionButton` binds `onPress` anywhere (`kit/ActionButton.jsx`,
    `writers/fixtures/jsx/run/Echo.jsx`). Only the target of the action was missing, which is find 1.
+
+### A conversation
+
+A chat with an agent needs this output. The organization has one that draws by itself: the text, the commands and the
+measures of the screen are Spec, and the terminal and the drawing are 2,076 lines of Rust with their tests. It was read
+on 2026-12-23 for what this page lacked:
+
+| The chat has | Here |
+|---|---|
+| The transcript scrolls, the editor and its status stay | One region that scrolls (§2) |
+| An answer that grows while the reader reads above it | The same rule |
+| A draft of up to 7 rows, a line break with Ctrl-J, a pasted text as one insertion | A TextField with several lines, in the first step. It needs a word in the model: today only CodeEditor has lines |
+| Up and Down recall earlier prompts, while the field has the focus | A key the field does not use goes to the program as an action |
+| A list of commands above the draft as soon as it begins with `/` | A Repeat of buttons that the program shows. The keys Up, Down and Enter reach it as actions while the field keeps the focus |
+| Ctrl-C cancels a turn, else clears the draft, else ends | Ctrl-C is a key (§5) |
+| Width at most 108, centred, less space around it below 60 columns | `Frame` and `Variants` of the model, step 5 of §7 |
+| Markdown of an answer as styled text | Runs with tones, made by the program |
+
+A **key that the field does not use** is an extension of find 2: `stroke` may name Up, Down, Escape or a key with Ctrl,
+and the action is taken while a field has the focus. A printable key stays text there.
 
 ## 5. What it needs from the host and from Spec
 
@@ -183,8 +238,10 @@ the native library.
   terminal answers the failure `not-a-terminal`, and nothing is written. One terminal is open at a time.
 - **The host puts the terminal back** at every end of the run: `terminal_close`, the exit, a refusal, a trap, a panic
   and a signal. A program that failed cannot do it itself.
-- **Ctrl-C** stays a signal and arrives as `stop:0`, so a program that hangs in its own work can be stopped. Ctrl-Z
-  does nothing.
+- **Ctrl-C** is a key: the byte 3 arrives in `data`, and an action may take it (§4, A conversation). A program without
+  such an action ends. So that a program that hangs in its own work can be stopped, the host ends it when the next
+  Ctrl-C comes before the program has read the last one. `stop:0` stays the end that another process asks for. This
+  changes the earlier text of this page, in which Ctrl-C was the signal. Ctrl-Z does nothing.
 - **`terminal_write`** takes the whole frame or fails; the host writes the rest of a short write itself.
 
 **What a record of a run keeps (adr-0326, decided by the owner on 2026-12-23).** Bytes of the keyboard can be a
@@ -262,10 +319,10 @@ compares its bytes with the scenario's.
 
 ## 7. Order of the build
 
-1. `rows`, `bytes`, `Screen` and the closing test over a tree written by hand. Two questions of §1 are answered beside
-   it: whether a rule sees the types of the program's values, and which of the two terminal layouts stays.
-2. The resolver over the components of the kit, and the refusals of §3. Its limit for a frame is written down and
-   measured before step 3.
+1. `rows`, `bytes`, `Screen` with the region that scrolls and the field with several lines, and the closing test over a
+   tree written by hand. Both questions that stood here are answered in §1.
+2. The resolver over the components of the kit, and the refusals of §3. It waits for the open point of §1. Its limit
+   for a frame is written down and measured before step 3.
 3. `stroke` in the model, the reader and the page writer.
 4. The rules of width in Spec, then the Rust modules of §1 go.
 5. `frames` in the reader.
