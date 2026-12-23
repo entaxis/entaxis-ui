@@ -19,7 +19,7 @@ Parameter kitPropertyChip_p_id {
 
 SlotDecl kitPropertyChip_s_children {
     name: "children";
-    content: ui::ResultKind.Inline;
+    content: ui::ResultKind.Block;
 }
 
 Body kitPropertyChip_n0 {
@@ -31,26 +31,13 @@ Element kitPropertyChip_n0_el {
     id: "n0";
     kind: ui::ElementKind.DescriptionDetails;
     anchor: kitPropertyChip_n0_id;
-    text: kitPropertyChip_n0_runs;
     appearance: kitPropertyChip_n0_app;
+    children: [kitPropertyChip_n1];
 }
 
 Binding kitPropertyChip_n0_id {
     expression: "id";
     dependencies: ["id"];
-}
-
-TextRuns kitPropertyChip_n0_runs {
-    runs: [kitPropertyChip_n0_r0];
-}
-
-Run kitPropertyChip_n0_r0 {
-    form: ui::RunForm.SlotRef;
-    slot: kitPropertyChip_n0_r0_slot;
-}
-
-SlotRef kitPropertyChip_n0_r0_slot {
-    name: "children";
 }
 
 Appearance kitPropertyChip_n0_app {
@@ -64,4 +51,13 @@ TextRuns kitPropertyChip_n0_variant {
 Run kitPropertyChip_n0_variant_r0 {
     form: ui::RunForm.Literal;
     literal: "kit-property-chip";
+}
+
+Body kitPropertyChip_n1 {
+    form: ui::BodyForm.SlotRef;
+    slot: kitPropertyChip_n1_slot;
+}
+
+SlotRef kitPropertyChip_n1_slot {
+    name: "children";
 }

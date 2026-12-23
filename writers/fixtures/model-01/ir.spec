@@ -141,8 +141,9 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # the page-unique ID a caller supplies (a kit component's `id` parameter);
 # the resolved Instance takes it, else the local ID. `text` holds the runs
 # of a Text, Heading, Link, Host, ListItem, Quote, HeaderCell, Cell,
-# Caption, DescriptionTerm or DescriptionDetails, and a Cell holds runs or
-# children, such as a badge or a form (records/console-design.md D143);
+# Caption, DescriptionTerm or DescriptionDetails; a Cell, a ListItem and a
+# DescriptionDetails hold runs or children, such as a badge, a form or a
+# list (records/console-design.md D143, D215);
 # `capability` names the leaf the application supplies for a Host;
 # `enabled` binds the availability of a Button, and `available` whether a
 # Disclosure's action is available, a Bool known when the page is built
@@ -239,11 +240,11 @@ type Element {
     check as != ""
     check unique(children)
     check unique(events)
-    # Text, headings, list items, quotes, header cells, captions, bars and
-    # the terms and details of a description list hold runs, not children;
-    # a data cell holds runs or children (D143);
+    # Text, headings, quotes, header cells, captions, bars and the terms of a
+    # description list hold runs, not children; a data cell, a list item and
+    # the details of a term hold runs or children, not both (D143, D215);
     # images, host leaves and graphs have no children (§4).
-    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Caption or kind == Bar or kind == RingPart or kind == DescriptionTerm or kind == DescriptionDetails or kind == Graph implies empty(children)
+    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == Quote or kind == HeaderCell or kind == Caption or kind == Bar or kind == RingPart or kind == DescriptionTerm or kind == Graph implies empty(children)
     # Open: a graph, and only a graph, draws a diagram. Needs `present`
     # evaluated at check time.
     check present(diagram) == (kind == Graph)
@@ -797,7 +798,7 @@ type Instance {
     check nonempty(path)
     check unique(children)
     check unique(content)
-    check kind == Text or kind == Slot or kind == Card or kind == ListItem or kind == Quote or kind == HeaderCell or kind == Cell or kind == Caption or kind == Bar or kind == RingPart or kind == DescriptionTerm or kind == DescriptionDetails implies empty(children)
+    check kind == Text or kind == Slot or kind == Card or kind == Quote or kind == HeaderCell or kind == Caption or kind == Bar or kind == RingPart or kind == DescriptionTerm implies empty(children)
     check kind == Link implies role == Link
     # A control's role, name and content (controls.spec control_shape).
     check control == Form or control == Tabs or control == Tab or control == OptionalField or control == ListField or control == MapField or control == Disclosure or control == Menu implies role == Group

@@ -2,9 +2,9 @@ spec 0.1
 
 package ui::kit
 
-use ui::{Binding, Body, Component, Element, Parameter, Run, SlotDecl, SlotRef, TextRuns}
+use ui::{Binding, Body, Component, Element, Parameter, SlotDecl, SlotRef}
 
-# The value of a Property.
+# The value of a Property; it holds text, or kit elements such as a badge, a link or a list.
 kitPropertyValue : Component {
     symbol = "PropertyValue"
     parameters = [kitPropertyValue_p_id]
@@ -19,7 +19,7 @@ kitPropertyValue_p_id : Parameter {
 
 kitPropertyValue_s_children : SlotDecl {
     name = "children"
-    content = Inline
+    content = Block
 }
 
 kitPropertyValue_n0 : Body {
@@ -31,7 +31,7 @@ kitPropertyValue_n0_el : Element {
     id = "n0"
     kind = DescriptionDetails
     anchor = kitPropertyValue_n0_id
-    text = kitPropertyValue_n0_runs
+    children = [kitPropertyValue_n1]
 }
 
 kitPropertyValue_n0_id : Binding {
@@ -39,15 +39,11 @@ kitPropertyValue_n0_id : Binding {
     dependencies = ["id"]
 }
 
-kitPropertyValue_n0_runs : TextRuns {
-    runs = [kitPropertyValue_n0_r0]
-}
-
-kitPropertyValue_n0_r0 : Run {
+kitPropertyValue_n1 : Body {
     form = SlotRef
-    slot = kitPropertyValue_n0_r0_slot
+    slot = kitPropertyValue_n1_slot
 }
 
-kitPropertyValue_n0_r0_slot : SlotRef {
+kitPropertyValue_n1_slot : SlotRef {
     name = "children"
 }

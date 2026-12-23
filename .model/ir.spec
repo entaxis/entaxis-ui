@@ -169,8 +169,9 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // the page-unique ID a caller supplies (a kit component's `id` parameter);
 // the resolved Instance takes it, else the local ID. `text` holds the runs
 // of a Text, Heading, Link, Host, ListItem, Quote, HeaderCell, Cell,
-// Caption, DescriptionTerm or DescriptionDetails, and a Cell holds runs or
-// children, such as a badge or a form (records/console-design.md D143);
+// Caption, DescriptionTerm or DescriptionDetails; a Cell, a ListItem and a
+// DescriptionDetails hold runs or children, such as a badge, a form or a
+// list (records/console-design.md D143, D215);
 // `capability` names the leaf the application supplies for a Host;
 // `enabled` binds the availability of a Button, and `available` whether a
 // Disclosure's action is available, a Bool known when the page is built
@@ -232,9 +233,9 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // image beside it, its bytes as a data URL in a single file, and names it by
 // the semantics' label, its text alternative, unless it is decorative
 // (records/console-design.md D161). No image comes from an external URL.
-// Text, headings, list items, quotes, header cells, captions, bars and
-// the terms and details of a description list hold runs, not children;
-// a data cell holds runs or children (D143);
+// Text, headings, quotes, header cells, captions, bars and the terms of a
+// description list hold runs, not children; a data cell, a list item and
+// the details of a term hold runs or children, not both (D143, D215);
 // images, host leaves and graphs have no children (§4).
 // Open: a graph, and only a graph, draws a diagram. Needs `present`
 // evaluated at check time.
@@ -415,7 +416,7 @@ self.id != "",
 self.as != "",
 spec01::unique(self.children),
 spec01::unique(self.events),
-!(self.kind == ElementKind.Text || self.kind == ElementKind.Heading || self.kind == ElementKind.Image || self.kind == ElementKind.Host || self.kind == ElementKind.ListItem || self.kind == ElementKind.Quote || self.kind == ElementKind.HeaderCell || self.kind == ElementKind.Caption || self.kind == ElementKind.Bar || self.kind == ElementKind.RingPart || self.kind == ElementKind.DescriptionTerm || self.kind == ElementKind.DescriptionDetails || self.kind == ElementKind.Graph) || spec01::empty(self.children),
+!(self.kind == ElementKind.Text || self.kind == ElementKind.Heading || self.kind == ElementKind.Image || self.kind == ElementKind.Host || self.kind == ElementKind.Quote || self.kind == ElementKind.HeaderCell || self.kind == ElementKind.Caption || self.kind == ElementKind.Bar || self.kind == ElementKind.RingPart || self.kind == ElementKind.DescriptionTerm || self.kind == ElementKind.Graph) || spec01::empty(self.children),
 spec01::present(self.diagram) == (self.kind == ElementKind.Graph),
 linkHasLinkRole(self.kind, self.semantics),
 buttonHasButtonRole(self.kind, self.semantics),
@@ -981,7 +982,7 @@ self.id != "",
 spec01::nonempty(self.path),
 spec01::unique(self.children),
 spec01::unique(self.content),
-!(self.kind == InstanceKind.Text || self.kind == InstanceKind.Slot || self.kind == InstanceKind.Card || self.kind == InstanceKind.ListItem || self.kind == InstanceKind.Quote || self.kind == InstanceKind.HeaderCell || self.kind == InstanceKind.Cell || self.kind == InstanceKind.Caption || self.kind == InstanceKind.Bar || self.kind == InstanceKind.RingPart || self.kind == InstanceKind.DescriptionTerm || self.kind == InstanceKind.DescriptionDetails) || spec01::empty(self.children),
+!(self.kind == InstanceKind.Text || self.kind == InstanceKind.Slot || self.kind == InstanceKind.Card || self.kind == InstanceKind.Quote || self.kind == InstanceKind.HeaderCell || self.kind == InstanceKind.Caption || self.kind == InstanceKind.Bar || self.kind == InstanceKind.RingPart || self.kind == InstanceKind.DescriptionTerm) || spec01::empty(self.children),
 !(self.kind == InstanceKind.Link) || self.role == Role.Link,
 !(self.control == Control.Form || self.control == Control.Tabs || self.control == Control.Tab || self.control == Control.OptionalField || self.control == Control.ListField || self.control == Control.MapField || self.control == Control.Disclosure || self.control == Control.Menu) || self.role == Role.Group,
 !(self.control == Control.Collection) || self.role == Role.Collection,

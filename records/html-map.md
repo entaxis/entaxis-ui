@@ -13,7 +13,7 @@ The component files of the catalog at 4aa6a054: 169 files with 1,671 HTML elemen
 746 expressions. The counts below give the 65 files first and all 169 second. A one-off scan took them and
 is not kept. Calls of components are not elements and are not counted.
 
-477 of the 554 elements have a kind, and 1,426 of the 1,671. The rest is under
+493 of the 554 elements have a kind, and 1,456 of the 1,671. The rest is under
 [What has no kind](#what-has-no-kind).
 
 ## The map
@@ -30,9 +30,12 @@ components that do.
 | `h1` to `h6` | | Text, role Heading, with `level` | 43 | 136 |
 | `p` | holds phrases | Text, role Paragraph; role Status for `role="status"` | 39 | 149 |
 | `ul`, `ol` | every item holds phrases | UnorderedList, OrderedList | 14 | 36 |
+| `ul`, `ol` | an item holds a block, without a label | the same (D215) | 5 | 11 |
 | `ul`, `ol` | items come from a component that writes a `li` of phrases | the same; the component's body becomes the ListItem | 5 | 22 |
 | `li` | holds phrases | ListItem | 23 | 62 |
+| `li` | holds a block | ListItem, whose children are the blocks (D215) | 8 | 13 |
 | `dl`, `dt`, `dd` | hold phrases; a `div` around a pair is the group | DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails | 25 | 79 |
+| `dd` | holds a block | DescriptionDetails, whose children are the blocks (D215) | 3 | 6 |
 | `table`, `thead`, `tbody`, `tr`, `th`, `td`, `caption` | | Table, TableRow, HeaderCell, Cell, Caption; `thead` and `tbody` have no kind, the writer writes them | 98 | 307 |
 | `details` with `summary` | | Column, control Disclosure; the text of the summary is its label, else a Summary | 14 | 17 |
 | `pre`, `figcaption` | | Text of role Code; Text of role Paragraph | 0 | 3 |
@@ -75,15 +78,12 @@ the 65 files: Badge, StatTile, Kpi, ChipRow, Card, CardGrid, Properties, Meter, 
 
 ## What has no kind
 
-77 of the 554 elements and 245 of the 1,671. The model, the reader or the project has to change for them,
+61 of the 554 elements and 215 of the 1,671. The model, the reader or the project has to change for them,
 or the reader refuses them by name.
 
 | What | 65 files | All | What it needs |
 |---|---|---|---|
 | Drawings: `svg` and what it holds, a link in one included | 31 | 121 | No kind of their own. See [Drawings](#drawings). |
-| A `li` that holds a block | 8 | 13 | ListItem holds a text only. A Cell may hold elements since D143; a ListItem needs the same. |
-| A `ul` or `ol` of blocks without a label | 5 | 11 | A Collection needs a label. With the row above these are lists. |
-| A `dd` that holds a block | 3 | 6 | DescriptionDetails holds a text only, as ListItem. |
 | An empty `i` or `span` with a class or a style | 11 | 30 | A decoration, such as a dot of a legend. It holds no text; the reader leaves it out with an entry. |
 | An empty `span` with a name | 1 | 1 | Refused by name. Its name becomes a text or a Badge by hand. |
 | An emphasis or a code inside a link, or around one | 2 | 7 | A run has one form. The link stays and the inner form is an entry in the coverage. |
@@ -138,7 +138,7 @@ converter `systems1-convert` of spec-formats 6a187c8 and Spec fa6c1363:
 
 ## Order of the work
 
-1. ListItem and DescriptionDetails hold elements as a Cell does. This removes 16 of the 77 elements above.
+1. ListItem and DescriptionDetails hold elements as a Cell does (D215): done, 16 of the 77 elements that had no kind.
 2. The reader takes HTML elements by this map, behind an option that names the project's class map.
 3. The component forms above.
 4. The writer reads evaluated values, and the page's functions stand in the project's model.

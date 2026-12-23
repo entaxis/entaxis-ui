@@ -19,7 +19,7 @@ Parameter kitPropertyNote_p_id {
 
 SlotDecl kitPropertyNote_s_children {
     name: "children";
-    content: ui::ResultKind.Inline;
+    content: ui::ResultKind.Block;
 }
 
 Body kitPropertyNote_n0 {
@@ -31,26 +31,13 @@ Element kitPropertyNote_n0_el {
     id: "n0";
     kind: ui::ElementKind.DescriptionDetails;
     anchor: kitPropertyNote_n0_id;
-    text: kitPropertyNote_n0_runs;
     appearance: kitPropertyNote_n0_app;
+    children: [kitPropertyNote_n1];
 }
 
 Binding kitPropertyNote_n0_id {
     expression: "id";
     dependencies: ["id"];
-}
-
-TextRuns kitPropertyNote_n0_runs {
-    runs: [kitPropertyNote_n0_r0];
-}
-
-Run kitPropertyNote_n0_r0 {
-    form: ui::RunForm.SlotRef;
-    slot: kitPropertyNote_n0_r0_slot;
-}
-
-SlotRef kitPropertyNote_n0_r0_slot {
-    name: "children";
 }
 
 Appearance kitPropertyNote_n0_app {
@@ -64,4 +51,13 @@ TextRuns kitPropertyNote_n0_variant {
 Run kitPropertyNote_n0_variant_r0 {
     form: ui::RunForm.Literal;
     literal: "kit-property-note";
+}
+
+Body kitPropertyNote_n1 {
+    form: ui::BodyForm.SlotRef;
+    slot: kitPropertyNote_n1_slot;
+}
+
+SlotRef kitPropertyNote_n1_slot {
+    name: "children";
 }

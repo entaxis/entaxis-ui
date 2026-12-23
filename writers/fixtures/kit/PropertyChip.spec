@@ -19,7 +19,7 @@ kitPropertyChip_p_id : Parameter {
 
 kitPropertyChip_s_children : SlotDecl {
     name = "children"
-    content = Inline
+    content = Block
 }
 
 kitPropertyChip_n0 : Body {
@@ -31,26 +31,13 @@ kitPropertyChip_n0_el : Element {
     id = "n0"
     kind = DescriptionDetails
     anchor = kitPropertyChip_n0_id
-    text = kitPropertyChip_n0_runs
     appearance = kitPropertyChip_n0_app
+    children = [kitPropertyChip_n1]
 }
 
 kitPropertyChip_n0_id : Binding {
     expression = "id"
     dependencies = ["id"]
-}
-
-kitPropertyChip_n0_runs : TextRuns {
-    runs = [kitPropertyChip_n0_r0]
-}
-
-kitPropertyChip_n0_r0 : Run {
-    form = SlotRef
-    slot = kitPropertyChip_n0_r0_slot
-}
-
-kitPropertyChip_n0_r0_slot : SlotRef {
-    name = "children"
 }
 
 kitPropertyChip_n0_app : Appearance {
@@ -64,4 +51,13 @@ kitPropertyChip_n0_variant : TextRuns {
 kitPropertyChip_n0_variant_r0 : Run {
     form = Literal
     literal = "kit-property-chip"
+}
+
+kitPropertyChip_n1 : Body {
+    form = SlotRef
+    slot = kitPropertyChip_n1_slot
+}
+
+kitPropertyChip_n1_slot : SlotRef {
+    name = "children"
 }

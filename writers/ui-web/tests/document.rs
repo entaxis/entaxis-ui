@@ -423,6 +423,133 @@ fn lists_are_ol_and_ul_of_li() {
     }
 }
 
+/// A list item and the details of a term hold elements (D215): a list of its
+/// own, a paragraph, a heading; or their runs, which a slot gives them as a
+/// body, and the page is the same.
+#[test]
+fn a_list_item_and_the_details_of_a_term_hold_elements_or_runs() {
+    let sorts = || {
+        El(
+            "UnorderedList",
+            "sorts",
+            None,
+            vec![leaf("ListItem", "apple", "Apple")],
+        )
+    };
+    let details = |kids| {
+        El(
+            "DescriptionList",
+            "goods",
+            None,
+            vec![El(
+                "DescriptionGroup",
+                "fruit",
+                None,
+                vec![
+                    leaf("DescriptionTerm", "name", "Fruit"),
+                    El("DescriptionDetails", "value", None, kids),
+                ],
+            )],
+        )
+    };
+    let item = |kids| {
+        El(
+            "OrderedList",
+            "kinds",
+            None,
+            vec![El("ListItem", "fruit", None, kids)],
+        )
+    };
+    let nested =
+        |at: &str| format!("<ul id=\"{at}.sorts\"><li id=\"{at}.sorts.apple\">Apple</li></ul>");
+    let cases = [
+        (
+            "a list in an item, beside its text",
+            item(vec![Runs("Fruit"), sorts()]),
+            format!(
+                "<ol id=\"kinds\"><li id=\"kinds.fruit\">Fruit{}</li></ol>",
+                nested("kinds.fruit")
+            ),
+        ),
+        (
+            "a paragraph in an item",
+            item(vec![leaf("Text", "note", "Fruit")]),
+            "<ol id=\"kinds\"><li id=\"kinds.fruit\"><p id=\"kinds.fruit.note\">Fruit</p></li></ol>"
+                .into(),
+        ),
+        (
+            "runs as the body of an item",
+            item(vec![Runs("Fruit")]),
+            "<ol id=\"kinds\"><li id=\"kinds.fruit\">Fruit</li></ol>".into(),
+        ),
+        (
+            "a list in the details of a term",
+            details(vec![sorts()]),
+            format!(
+                "<dl id=\"goods\"><div id=\"goods.fruit\"><dt id=\"goods.fruit.name\">Fruit</dt><dd \
+                 id=\"goods.fruit.value\">{}</dd></div></dl>",
+                nested("goods.fruit.value")
+            ),
+        ),
+    ];
+    for (what, root, html) in cases {
+        assert_eq!(rendered(what, &page_of(&root, "")), html, "{what}");
+    }
+    let strong = |page: String| {
+        let run = "    form = Literal\n    literal = \"Fruit\"\n";
+        page.replace(run, &format!("{run}    inline = Strong\n"))
+    };
+    for root in [
+        item(vec![Runs("Fruit")]),
+        El(
+            "OrderedList",
+            "kinds",
+            None,
+            vec![leaf("ListItem", "fruit", "Fruit")],
+        ),
+    ] {
+        assert_eq!(
+            rendered("strong runs", &strong(page_of(&root, ""))),
+            "<ol id=\"kinds\"><li id=\"kinds.fruit\"><strong>Fruit</strong></li></ol>"
+        );
+    }
+    for (kind, root) in [
+        (
+            "ListItem",
+            El(
+                "OrderedList",
+                "kinds",
+                None,
+                vec![El("ListItem", "fruit", Some("Fruit"), vec![sorts()])],
+            ),
+        ),
+        (
+            "DescriptionDetails",
+            El(
+                "DescriptionList",
+                "goods",
+                None,
+                vec![El(
+                    "DescriptionGroup",
+                    "fruit",
+                    None,
+                    vec![El(
+                        "DescriptionDetails",
+                        "value",
+                        Some("Fruit"),
+                        vec![sorts()],
+                    )],
+                )],
+            ),
+        ),
+    ] {
+        let r = refused(kind, &page_of(&root, ""));
+        assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
+        let part = format!("a {kind} holds runs or children, not both");
+        assert!(r.message.contains(&part), "{}", r.message);
+    }
+}
+
 #[test]
 fn a_quote_is_a_blockquote_of_its_runs() {
     assert_eq!(

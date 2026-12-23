@@ -137,8 +137,7 @@ const NO_DEFAULT: &str = "a default belongs to a Text parameter of a component, 
 const HEADINGS: [&str; 6] = ["h1", "h2", "h3", "h4", "h5", "h6"];
 
 /// The element kinds that hold runs (`.model/ir.spec`): each of them no
-/// children, but a data cell, which holds runs or children
-/// (records/console-design.md D143).
+/// children, but those of [`HOLDS_EITHER`].
 const HOLDS_RUNS: [&str; 11] = [
     "Text",
     "Heading",
@@ -152,6 +151,10 @@ const HOLDS_RUNS: [&str; 11] = [
     "DescriptionTerm",
     "DescriptionDetails",
 ];
+
+/// The element kinds that hold runs or children, not both
+/// (records/console-design.md D143, D215).
+const HOLDS_EITHER: [&str; 3] = ["Cell", "ListItem", "DescriptionDetails"];
 
 /// The landmarks of a page (records/console-design.md D106): the roles of a
 /// container written as its banner, its content information, its main
@@ -437,24 +440,38 @@ fn brand_nodes(fill: &BrandFill) -> Vec<Json> {
     kids
 }
 
-/// What an element of `kind` holds: a kind of [`HOLDS_RUNS`] its runs and
-/// no children, but a data cell, which holds runs or children, not both
-/// (records/console-design.md D143); a link runs or children, not both
-/// (D203); every other kind children and no runs. Apart from the element's
-/// compile, whose frame each level of a page's nesting takes.
+/// What an element of `kind` holds: a kind of [`HOLDS_EITHER`] and a link
+/// (records/console-design.md D203) runs or children, not both; another kind
+/// of [`HOLDS_RUNS`] its runs and no children; every other kind children and
+/// no runs. Apart from the element's compile, whose frame each level of a
+/// page's nesting takes.
 #[inline(never)]
 fn holds(el: &Obj, kind: &str, text: bool, children: bool) -> Result<(), Refusal> {
     let runs = HOLDS_RUNS.contains(&kind);
     if text && kind != "Link" && !runs {
         return Err(el.invalid(format!("a {kind} holds no text")));
     }
-    if matches!(kind, "Cell" | "Link") && text && children {
+    let either = kind == "Link" || HOLDS_EITHER.contains(&kind);
+    if either && text && children {
         return Err(el.invalid(format!("a {kind} holds runs or children, not both")));
     }
-    if runs && kind != "Cell" && children {
+    if runs && !either && children {
         return Err(el.invalid(format!("a {kind} holds runs, not children")));
     }
     Ok(())
+}
+
+/// Bare text runs that are all an element holds lie in it as its own runs
+/// would: without the `span` that keeps them one node beside others (D215).
+fn unwrapped(mut kids: Vec<Json>) -> Vec<Json> {
+    if let [Json::Object(only)] = kids.as_mut_slice()
+        && only.len() == 2
+        && only.get("el").is_some_and(|el| el == "span")
+        && let Some(Json::Array(runs)) = only.get_mut("c")
+    {
+        return std::mem::take(runs);
+    }
+    kids
 }
 
 /// The kinds a parent holds, as a refusal names them.
@@ -5039,10 +5056,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 if variant.is_some() {
                     node.attr("class", variant_class(&[]));
                 }
-                // A data cell's children, such as a badge or a form, lie in
-                // it as its runs would (D143).
+                // What a cell, a list item or a term's details hold, such as
+                // a badge or a list, lies in it as its runs would (D143, D215).
                 node.kids = if text.is_none() && !children.is_empty() {
-                    kids
+                    unwrapped(kids)
                 } else {
                     text_nodes()
                 };

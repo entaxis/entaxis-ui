@@ -4,7 +4,7 @@ package ui::kit;
 
 use ui;
 
-// The value of a Property.
+// The value of a Property; it holds text, or kit elements such as a badge, a link or a list.
 Component kitPropertyValue {
     symbol: "PropertyValue";
     parameters: [kitPropertyValue_p_id];
@@ -19,7 +19,7 @@ Parameter kitPropertyValue_p_id {
 
 SlotDecl kitPropertyValue_s_children {
     name: "children";
-    content: ui::ResultKind.Inline;
+    content: ui::ResultKind.Block;
 }
 
 Body kitPropertyValue_n0 {
@@ -31,7 +31,7 @@ Element kitPropertyValue_n0_el {
     id: "n0";
     kind: ui::ElementKind.DescriptionDetails;
     anchor: kitPropertyValue_n0_id;
-    text: kitPropertyValue_n0_runs;
+    children: [kitPropertyValue_n1];
 }
 
 Binding kitPropertyValue_n0_id {
@@ -39,15 +39,11 @@ Binding kitPropertyValue_n0_id {
     dependencies: ["id"];
 }
 
-TextRuns kitPropertyValue_n0_runs {
-    runs: [kitPropertyValue_n0_r0];
+Body kitPropertyValue_n1 {
+    form: ui::BodyForm.SlotRef;
+    slot: kitPropertyValue_n1_slot;
 }
 
-Run kitPropertyValue_n0_r0 {
-    form: ui::RunForm.SlotRef;
-    slot: kitPropertyValue_n0_r0_slot;
-}
-
-SlotRef kitPropertyValue_n0_r0_slot {
+SlotRef kitPropertyValue_n1_slot {
     name: "children";
 }

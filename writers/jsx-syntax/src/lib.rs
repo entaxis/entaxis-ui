@@ -537,22 +537,20 @@ impl PortableKind {
     }
 
     /// Whether the kind holds runs, exactly `{children}`, as a Text does;
-    /// every other kind holds nodes. A data cell holds nodes, so its
-    /// `{children}` shows text or kit elements, a header cell runs
-    /// (records/console-design.md D143). A Link holds runs: its text is its
-    /// name (D172).
+    /// every other kind holds nodes. A data cell, a list item and the details
+    /// of a term hold nodes, so their `{children}` shows text or kit elements;
+    /// a header cell and a term hold runs (records/console-design.md D143,
+    /// D215). A Link holds runs: its text is its name (D172).
     pub fn holds_text(self) -> bool {
         matches!(
             self,
             PortableKind::Text
-                | PortableKind::ListItem
                 | PortableKind::Quote
                 | PortableKind::HeaderCell
                 | PortableKind::Caption
                 | PortableKind::Bar
                 | PortableKind::RingPart
                 | PortableKind::DescriptionTerm
-                | PortableKind::DescriptionDetails
                 | PortableKind::Link
         )
     }
