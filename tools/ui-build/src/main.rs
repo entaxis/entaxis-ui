@@ -394,8 +394,6 @@ impl Build {
                 "--config",
                 "playwright.service.config.mjs",
                 "--workers=1",
-                "service.spec",
-                "site.spec",
             ]);
         for (fixture, suffix) in FIXTURES.iter().zip(["", "_KINDS"]) {
             cmd.env(
@@ -478,7 +476,8 @@ fn task() -> Result<()> {
         (Some("spec-cli"), []) => Ok(()),
         (Some("service"), []) => ui.service(),
         (Some("values"), []) => ui.values(),
-        (Some("served"), [runner]) => ui.served(&ui.root.join(runner)),
+        (Some("served"), []) => ui.served(),
+        (Some("bindings"), []) => ui.bindings(),
         (Some("console4"), [out]) => {
             ui.console4(Path::new(out), Line::Spec01)?;
             ui.installed()

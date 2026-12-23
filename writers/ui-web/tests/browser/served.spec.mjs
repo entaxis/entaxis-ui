@@ -4,7 +4,8 @@
 import {readFileSync} from "node:fs"
 import {expect, test} from "playwright/test"
 
-const {UI_SERVED_PAGE: dir, UI_SERVED_SERVICE: service} = process.env
+const dir = new URL("../../../../build/writers/served/", import.meta.url)
+const service = `http://${process.env.UI_SERVED_SERVICE}`
 const origin = "https://library.example"
 const files = {
   "/desk": ["index.html", "text/html"],
@@ -22,7 +23,7 @@ async function open(page, old) {
     const {pathname} = new URL(request.url())
     if (files[pathname]) {
       const [name, contentType] = files[pathname]
-      const text = readFileSync(`${dir}/${name}`, "utf8")
+      const text = readFileSync(new URL(name, dir), "utf8")
       const body = old ? text.replace(/"digest":\s*"sha256:[0-9a-f]+"/, `"digest":"${old}"`) : text
       return route.fulfill({body, contentType})
     }

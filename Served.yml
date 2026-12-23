@@ -10,7 +10,20 @@ tasks:
     desc: Test the page that served/entaxis-ui-http-web.spec writes from the route table of served/fixtures in a browser against a service in Spec on entaxis-host-run
     deps: [":spec-cli", ":writers:browser:tools", catalog, runner]
     cmds:
-      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- served {{.SPEC | shellQuote}} {{.HOST_TOOLS}}/bin/entaxis-host-run
+      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- served {{.SPEC | shellQuote}}
+      - "{{.SPEC | shellQuote}} test served/fixtures/door"
+      - "{{.SPEC | shellQuote}} build --target cir/wasi-wasm32 --entry service served/fixtures/door"
+      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- bindings {{.SPEC | shellQuote}}
+      - task: browser
+
+  browser:
+    desc: Run the browser test over the page and the service that task served has built
+    internal: true
+    dir: writers/ui-web/tests/browser
+    env:
+      UI_SERVED_RUNNER: '{{.ROOT_DIR}}/{{.HOST_TOOLS}}/bin/entaxis-host-run'
+    cmds:
+      - npx playwright test --config playwright.served.config.mjs --workers=1
 
   catalog:
     desc: Check out the catalog revision CATALOG_REV into build/catalog, whose package browser-app the page is written over

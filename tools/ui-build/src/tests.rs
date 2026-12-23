@@ -321,9 +321,7 @@ fn playwright_receives_the_checked_spec_and_every_site_and_service() {
             "test",
             "--config",
             "playwright.service.config.mjs",
-            "--workers=1",
-            "service.spec",
-            "site.spec"
+            "--workers=1"
         ]
     );
     assert_eq!(setting(&browser, "UI_WEB_SPEC"), ui.spec);
@@ -491,19 +489,16 @@ fn a_report_holds_the_cases_of_this_repository() {
 }
 
 #[test]
-fn a_trace_gives_the_files_of_a_page_and_the_address_of_a_service() {
+fn a_trace_gives_the_files_a_scenario_wrote() {
     let line = |set: serde_json::Value| serde_json::json!({"step": 1, "set": set}).to_string();
-    let page = r#"{"app.css": "", "app.js": "x", "app.json": "{}", "index.html": "<p>"}"#;
-    let files = served::files(&line(serde_json::json!({"files": page}))).unwrap();
-    assert_eq!(files[1], ("app.js".into(), "x".into()));
-    let other = r#"{"../app.js": "x"}"#;
-    assert!(served::files(&line(serde_json::json!({"files": other}))).is_err());
+    let names = ["app.js", "index.html"];
+    let page = r#"{"app.js": "x", "index.html": "<p>"}"#;
+    let files = served::files(&line(serde_json::json!({"files": page})), &names).unwrap();
+    assert_eq!(files, ["x", "<p>"]);
+    let other = r#"{"../app.js": "x", "index.html": "<p>"}"#;
+    assert!(served::files(&line(serde_json::json!({"files": other})), &names).is_err());
     let refused = r#"{"outcome": "refused", "data": {"problems": "reserve has no route"}}"#;
-    let problem = served::files(refused).unwrap_err().to_string();
+    let problem = served::files(refused, &names).unwrap_err().to_string();
     assert!(problem.contains("reserve has no route"), "{problem}");
-    assert!(served::files("").is_err());
-
-    let listen = line(serde_json::json!({"bound": "\"127.0.0.1:4711\""}));
-    assert_eq!(served::address(&listen).unwrap(), "127.0.0.1:4711");
-    assert!(served::address(refused).is_err());
+    assert!(served::files("", &names).is_err());
 }

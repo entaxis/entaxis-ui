@@ -4,7 +4,12 @@ version = 2;
 
 Project project {
     name: "entaxis-ui-http-door";
-    sources: ["../../entaxis-ui-http.spec", "../shelf.spec", "shelf-service.spec"];
+    sources: [
+        "../../entaxis-ui-http.spec",
+        "../shelf.spec",
+        "shelf-bindings.spec",
+        "shelf-service.spec",
+    ];
 }
 
 // The service of the browser test, a module for entaxis-host-run.
