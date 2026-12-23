@@ -6,8 +6,8 @@ refer to this repository at 2cfca1b.
 
 The organization decided the two points of architecture on 2026-12-22: who resolves the elements (adr-0314) and who
 computes the layout in cells (adr-0315). The owner decided on 2026-12-23 what a record of a run keeps (adr-0326, §5).
-On the same day the organization decided what follows the older outputs beside the web (§1). One point is open: how a
-wrong path in a binding fails the check (§1, One resolver in Spec). The build waits for the organization's order.
+On the same day the organization decided what follows the older outputs beside the web (adr-0351, §1) and how a wrong
+path in a binding fails the check (adr-0359, §1). No point is open. Step 1 of §7 is ordered.
 
 ## 1. Form
 
@@ -61,28 +61,20 @@ without a word about cells, so a page can use it too.
   frame evaluates the value and never reads the text.
 - **A wrong path fails the check.** A type rule was to go over all bindings of the screen, as the rule of §3 goes over
   its elements. Tried on 2026-12-23 with Spec 6df4da86: such a rule does not see the declared types of a program's
-  values. `type_problems(v, T)` is the one function that reads a declared type, and `T` has to be written in the call. A
-  type parameter is refused there (`unknown-type`), and a text from a field too (`type-mismatch`). So a rule of this
-  package cannot be told the record of an application. The three ways stand below.
+  values: `type_problems(v, T)` is the one function that reads a declared type, and `T` has to be written in the call. So
+  Spec gets two things (adr-0359): `declares(T, path)`, which answers whether a type declares a path, and type arguments
+  for the parent of a system, `#[extends(Screen<DeskData>)]`. The rule then stands once, on a generic struct of this
+  package that holds the paths a screen reads, and names the wrong one. Step 2 of §7 waits for both.
 - **The page follows.** It resolves with the same functions later, and then `expr.rs` and the resolving half of
   `compile.rs` go. Until then the cases of `expr.rs` run through both, and a difference fails the gate.
 - **The time of a frame.** Before anything is built on the resolver, its limit is written here. Then it is measured on
   the benchmark machine with the deepest screen of §6. The measurement waits for the organization's word.
 - **Depth.** Spec allows 256 nested calls, so a test holds the deepest screen, sixteen levels of elements.
 
-**Open: how a wrong path fails the check.** The organization decides.
-
-- **A, recommended.** Spec lets `type_problems` take a type parameter, and lets a system give the type arguments of the
-  one it extends: `#[extends(Screen<DeskData>)]`, which does not parse today. A function that answers whether a type
-  declares a path is better still, because a rule would not read the words of a message. The rule then stands once, in
-  `Screen<T>`. Cost: a change of Spec before step 2 of §7.
-- **B.** Each application writes the rule at its own screen type, with its record in the call. It works today, and the
-  check names the path: `["it.day.nope is not a member of probe::Day"] == []`. Cost: a screen without the rule is not
-  checked, and the rule depends on the words of a message.
-- **C.** The resolver refuses a wrong path when it runs. Cost: the error comes after the build, against adr-0314.
-
 Not chosen: the reader writing each component as a function of Spec as well (new Rust, two forms of a component), and a
-Rust writer for the terminal (handwritten Rust for what Spec can say, against adr-0203 and adr-0309).
+Rust writer for the terminal (handwritten Rust for what Spec can say, against adr-0203 and adr-0309). For a wrong path:
+a rule that each application writes at its own screen type (a screen without it is not checked), and a refusal when the
+resolver runs (it comes after the build).
 
 ### The layout in cells is Spec (adr-0315)
 
@@ -105,13 +97,13 @@ and records, while this one computes in fractions.
 
 ### What follows the older outputs beside the web
 
-UI 0.6.x has three: headless, SwiftUI and Qt. Decided by the organization on 2026-12-23:
+UI 0.6.x has three: headless, SwiftUI and Qt. Decided by the organization on 2026-12-23 (adr-0351):
 
 - **Headless comes back as the resolver.** A resolved element holds what the headless output observes: role, name,
   content, destination and availability. `spec sim` walks the states of a screen over it. It is a result of its own and
   no part of the terminal, because a terminal refuses elements that it has (§3: Image, Stack, Dialog). No program is
   written for it. This replaces the writer that [headless-writer.md](headless-writer.md) designs.
-- **SwiftUI comes back in its phase** (adr-0008), with the controls of the platform.
+- **SwiftUI comes back as a writer of its own in its phase** (adr-0008), with the controls of the platform.
 - **The window output takes over the use of Qt**, once it gives roles and names to the platform's accessibility
   interface and has text input and selection.
 - **The terminal takes over none of the three.** No row of the [parity ledger](parity.md) is closed by it. Nothing of
@@ -323,7 +315,7 @@ compares its bytes with the scenario's.
 
 1. `rows`, `bytes`, `Screen` with the region that scrolls and the field with several lines, and the closing test over a
    tree written by hand. Both questions that stood here are answered in §1.
-2. The resolver over the components of the kit, and the refusals of §3. It waits for the open point of §1. Its limit
+2. The resolver over the components of the kit, and the refusals of §3. It waits for `declares` (§1). Its limit
    for a frame is written down and measured before step 3.
 3. `stroke` in the model, the reader and the page writer.
 4. The rules of width in Spec, then the Rust modules of §1 go.
