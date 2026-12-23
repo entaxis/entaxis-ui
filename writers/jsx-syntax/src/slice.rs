@@ -9,8 +9,8 @@ use crate::markup::{Markup, RawAttr, RawAttrKind, RawBody, RawItem, RawNode, Raw
 use crate::{
     Attribute, Call, CallBody, Class, Component, Each, Element, Else, Expr, GRAPH_BINDINGS,
     GRAPH_MESSAGES, If, Insertion, Key, LINK_DESTINATIONS, Node, PortableKind, Program, Query,
-    RUN_MESSAGES, Refusal, Slot, Span, Tag, TextBody, TextRun, Value, is_message, message_code,
-    placeholder_problem,
+    RUN_MESSAGES, Refusal, Slot, Span, TIMES, Tag, TextBody, TextRun, Value, is_message,
+    message_code, placeholder_problem,
 };
 
 const NOT_IN_SLICE: &str = "not in the slice";
@@ -778,6 +778,13 @@ fn element(
                     a.span,
                 )
             }),
+            other if kind == PortableKind::Time && TIMES.contains(&other) => literal.then(|| {
+                portable(
+                    format!("{other} takes an expression: {other}={{run.begun}}"),
+                    Class::Unsupported,
+                    a.span,
+                )
+            }),
             "as" if kind != PortableKind::Column => Some(undeclared(&a.name, a.span)),
             "name" | "value" | "required" | "facet" if kind == PortableKind::Row => {
                 Some(undeclared(&a.name, a.span))
@@ -978,6 +985,25 @@ fn element(
         ));
         ok = false;
     }
+    // A Time shows how long something took or when it was, one of the two
+    // (records/console-design.md D221).
+    if kind == PortableKind::Time {
+        let has = |wanted: &str| {
+            raw.attrs
+                .iter()
+                .any(|a| matches!(&a.kind, RawAttrKind::Named { name, .. } if name == wanted))
+        };
+        if has("since") == has("at") || has("at") && (has("until") || has("asOf")) {
+            refusals.push(refusal(
+                "element:portable",
+                Class::Invalid,
+                "a Time shows how long something took, `since` with `until` and `asOf`, or when it \
+                 was, `at`: one of the two",
+                tag.span,
+            ));
+            ok = false;
+        }
+    }
     let content = match shape(src, raw.body, refusals) {
         None => None,
         Some(Shape::Empty) if tag.body.is_some() => {
@@ -1000,6 +1026,14 @@ fn element(
             refusals.push(unsupported(
                 "element:form",
                 "a Line holds no children: it draws its points",
+                tag.body.unwrap_or(tag.span),
+            ));
+            None
+        }
+        Some(s) if kind == PortableKind::Time && !matches!(s, Shape::Empty) => {
+            refusals.push(unsupported(
+                "element:form",
+                "a Time holds no children: it shows its times",
                 tag.body.unwrap_or(tag.span),
             ));
             None

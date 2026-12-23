@@ -71,10 +71,11 @@ pub const READER: &str = "jsx";
 /// input of one of these names is that kit component, written as the
 /// instance `kit<Name>` (D18, IR-8), so `spec read jsx kit` writes the kit
 /// and every call of it resolves without the kit among the inputs.
-pub const KIT: [&str; 105] = [
+pub const KIT: [&str; 107] = [
     "AccessNotice",
     "ActionButton",
     "ActionRow",
+    "Age",
     "AppShell",
     "Available",
     "Badge",
@@ -85,6 +86,7 @@ pub const KIT: [&str; 105] = [
     "Checkbox",
     "ChipRow",
     "Choice",
+    "ClockTime",
     "Code",
     "CodeEditor",
     "CodeView",
@@ -185,10 +187,14 @@ pub const KIT: [&str; 105] = [
 const METER: [&str; 5] = ["min", "max", "low", "high", "optimum"];
 
 /// The attributes of a code editor and a code view, each a binding on its
-/// Text, and a line's points (D219), written as the Element's field of its
-/// name (D129, D131, D134 to D136).
-const BOUND_ATTRIBUTES: [&str; 6] = [
+/// Text, a line's points (D219) and the times of a Time (D221), written as the
+/// Element's field of its name (D129, D131, D134 to D136).
+const BOUND_ATTRIBUTES: [&str; 10] = [
     "points",
+    "since",
+    "until",
+    "asOf",
+    "at",
     "markers",
     "tabIndents",
     "lines",
@@ -1386,7 +1392,8 @@ impl<'a> Lower<'a> {
         if graph {
             fields.push(("diagram", format!("{n}_diagram")));
         }
-        // A line's points (D219); a code editor's and a code view's markers,
+        // A line's points (D219) and the times of a Time (D221); a code
+        // editor's and a code view's markers,
         // lines and file, the Tab key's indentation and a draft's first text
         // (D129, D131, D134 to D136).
         for attr in BOUND_ATTRIBUTES {

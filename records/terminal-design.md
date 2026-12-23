@@ -23,10 +23,11 @@ of both lines, so the model and the kit stay as they are.
 | rows (`rows.spec`, `text.spec`) | the tree, the width, a `View` | lines of styled spans, each naming its control |
 | keys (`keys.spec`) | bytes of the keyboard, what an earlier read left | keys, and the bytes of one that goes on |
 | bytes (`screen.spec`) | the last frame, the new one | the bytes the terminal is sent |
-| `system Screen` | size, bytes of the keyboard, a deadline | an event for each action, and the bytes to write |
+| `system Screen` | size, bytes of the keyboard, a deadline, the time of day | an event for each action, and the bytes to write |
 
 `View` is what the person has done to the screen: the focus, the cursor, the drafts, the open disclosures and the
-chosen tabs. The functions take it as an argument, so a test draws a tree without a system.
+chosen tabs. It also holds the time of the drawing, from which an age that runs counts on (D221). The functions take it
+as an argument, so a test draws a tree without a system.
 
 `Screen` keeps the width and the height, the first line shown and whether the end stays in view, the parts of the
 `View`, the keys that wait, the bytes of a key that is not complete, and the last frame. The focus is the path of the
@@ -203,9 +204,11 @@ The rule gives the element, its id, its component and the class of the refusal. 
 - **`ui-out-of-scope`, belongs to a page:** a Query, a Program, an action with an HTTP request, a link to a route or
   a document.
 
-The other 25 kinds and 18 controls are shown. A link to another site is its text and its address. A Line is the
-first and the last value of a figure's past with the direction between them, as `310 ↗ 412`. An element inside a
-branch that is not taken is refused as well, because the rule reads the component and not one state of it.
+The other 26 kinds and 18 controls are shown. A link to another site is its text and its address. A Line is the
+first and the last value of a figure's past with the direction between them, as `310 ↗ 412`. How long something took
+or has run stands as on a page, `1 min 28 s`, and when it was as `04:26:44 UTC` (D221): the program calls
+`clock(now)` once a second, and no host call tells a zone. An element inside a branch that is not taken is refused
+as well, because the rule reads the component and not one state of it.
 
 ## 4. The four finds
 

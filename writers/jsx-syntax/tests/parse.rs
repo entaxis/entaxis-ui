@@ -358,7 +358,7 @@ fn expected() -> Vec<Expected> {
 #[test]
 fn every_refusal_fixture_is_refused_once() {
     let rows = expected();
-    assert_eq!(rows.len(), 141);
+    assert_eq!(rows.len(), 146);
     let dir = root().join("writers/fixtures/jsx/refusals");
     let mut files: Vec<String> = std::fs::read_dir(&dir)
         .expect("the fixtures")
@@ -443,8 +443,9 @@ fn every_kit_component_is_in_the_kit_extension() {
             names.push(name);
             continue;
         }
-        // The past of a figure is drawn of its points (D219): a leaf, as a graph.
-        if name == "KpiLine.jsx" {
+        // The past of a figure is drawn of its points (D219) and a time shows its
+        // own (D221): leaves, as a graph.
+        if ["Age.jsx", "ClockTime.jsx", "KpiLine.jsx"].contains(&name.as_str()) {
             assert!(c.slot().is_none(), "{name}");
             let Node::Element(root) = &c.root else {
                 panic!("{name}: a portable root")
@@ -501,7 +502,7 @@ fn every_kit_component_is_in_the_kit_extension() {
         assert_eq!(c.root.preorder().len(), 1 + root.children.len(), "{name}");
         names.push(name);
     }
-    assert_eq!(names.len(), 105);
+    assert_eq!(names.len(), 107);
 }
 
 #[test]

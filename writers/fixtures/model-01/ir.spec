@@ -132,10 +132,11 @@ type Body {
 # as its value's share of the largest value (D107); a ring of its parts,
 # each an arc as long as its value's share of the sum of the values, which
 # stands in the middle (D181); a line of the points of a figure's past, which
-# lies behind the figure's texts (D219); a description list of groups, each a
+# lies behind the figure's texts (D219); how long something took or when it
+# was (D221); a description list of groups, each a
 # name and its value: a description term and its description details (D111);
 # and the graph of a state machine (D121).
-type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Ring | RingPart | Line | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph
+type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Ring | RingPart | Line | Time | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph
 
 # An element: its local ID, kind, content, destination, layout request,
 # appearance, semantics, event bindings and ordered children. `anchor` binds
@@ -190,6 +191,13 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # (records/console-design.md D219). A Line has no children and no label:
 # its text is the message `past` of its semantics, filled with the first,
 # last, lowest and highest value.
+# `since`, `until` and `asOf` bind times of a Time (records/console-design.md
+# D221), each milliseconds since 1970 in UTC: how long something took, from
+# `since` to `until`, or without an `until` how long it has run, which counts
+# on. `asOf` is the time of the answer that holds `since`, by the clock of its
+# service; without one the clock of the page counts. `at` binds a time instead,
+# which the Time shows by the clock of its reader. A Time has no children, no
+# role and no label: its text is what it shows.
 # `diagram` is what a Graph draws and marks: a state machine's graph and
 # its current node, enabled and taken transitions (graph.spec Diagram,
 # records/console-design.md D121). `markers` binds the live list of
@@ -231,6 +239,10 @@ type Element {
     optimum : Option<TextRuns>
     diagram : Option<Diagram>
     points : Option<Binding>
+    since : Option<Binding>
+    until : Option<Binding>
+    asOf : Option<Binding>
+    at : Option<Binding>
     markers : Option<Binding>
     tabIndents : Option<Binding>
     lines : Option<Binding>
@@ -251,13 +263,18 @@ type Element {
     # description list hold runs, not children; a data cell, a list item and
     # the details of a term hold runs or children, not both (D143, D215);
     # images, host leaves and graphs have no children (§4).
-    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == Quote or kind == HeaderCell or kind == Caption or kind == Bar or kind == RingPart or kind == Line or kind == DescriptionTerm or kind == Graph implies empty(children)
+    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == Quote or kind == HeaderCell or kind == Caption or kind == Bar or kind == RingPart or kind == Line or kind == Time or kind == DescriptionTerm or kind == Graph implies empty(children)
     # Open: a graph, and only a graph, draws a diagram. Needs `present`
     # evaluated at check time.
     check present(diagram) == (kind == Graph)
     # Open: a line, and only a line, draws points (D219). Needs `present`
     # evaluated at check time.
     check present(points) == (kind == Line)
+    # Open: a Time, and only a Time, has times, `since` or `at` and not both
+    # (D221). Needs `present` evaluated at check time.
+    check (present(since) or present(at)) == (kind == Time)
+    check present(at) implies absent(since)
+    check present(until) or present(asOf) implies present(since)
     # Open: the rules below read through the optional semantics. Needs paths
     # through `Option` in checks. Each predicate stands for the expression
     # in its comment.
@@ -722,7 +739,7 @@ type Binding {
 
 # The kinds of a resolved instance: the element kinds, a host slot and an
 # embedded component instance (0.6.x page Card).
-type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Ring | RingPart | Line | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph | Slot | Card
+type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Ring | RingPart | Line | Time | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph | Slot | Card
 
 # One resolved text run: the definition node it came from, its presentation
 # variant, its text, how it shows inline and, for a link, its resolved local
@@ -795,7 +812,8 @@ type RouteIntent {
 # the resolved level of a heading (Semantics.level); `language` the
 # resolved language of a code block (Element.language); `min`, `max`,
 # `low`, `high` and `optimum` the resolved numbers of a meter; `points` the
-# resolved points of a line.
+# resolved points of a line; `since`, `until`, `asOf` and `at` the resolved
+# times of a Time.
 type Instance {
     path : List<Text>
     id : Text
@@ -827,6 +845,10 @@ type Instance {
     high : Option<Text>
     optimum : Option<Text>
     points : List<ResolvedPoint> = []
+    since : Option<Natural>
+    until : Option<Natural>
+    asOf : Option<Natural>
+    at : Option<Natural>
 
     check id != ""
     check nonempty(path)

@@ -75,6 +75,8 @@ const MACHINE = new Set([
   "part", "ring", "track", "arc", "pathLength", "dasharray", "dashoffset", "sum", "menu",
   // What the points of a figure's past are held to one kind of, their times and their values (D219).
   "times", "values", "at",
+  // The times a Time says (D221).
+  "since", "until", "asOf",
   // A state graph's marks (D121): the bindings, the attributes that name a node and an edge, the
   // classes and the value of aria-current of the current node.
   "current", "enabled", "taken", "node", "transitions",

@@ -1,7 +1,8 @@
 spec 0.1
 
 # The transport of the synthetic screen Depot.jsx: GET api/parcels, the
-# parcels of today, every 2 s (records/console-design.md D220).
+# parcels and the scans of today, every 2 s (records/console-design.md D220,
+# D221).
 
 use ui::{HttpRoutePlan, HttpUse}
 

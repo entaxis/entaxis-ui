@@ -1,8 +1,9 @@
 spec 0.1
 
 # The records the synthetic screen Depot.jsx reads (records/console-design.md
-# D220): parcels on their way through a depot, each with its steps, and the
-# answer of a service with the parcels of today.
+# D220, D221): parcels on their way through a depot, each with its steps; the
+# scans of a day, each with the time it began and, once it ended, the time it
+# did; and the answer of a service with those of today and its own time.
 
 package yard
 
@@ -21,8 +22,40 @@ type Parcel {
     check identity(name)
 }
 
+type Result = Going | Fine | Damaged
+
+type Scan {
+    number : Natural
+    what : Text
+    begun : Natural
+    ended : Option<Natural> = absent
+    result : Result = Going
+
+    check identity(number)
+}
+
 type Parcels {
+    at : Natural
     parcels : List<Parcel> = []
+    scans : List<Scan> = []
+
+    check unique(scans)
+}
+
+scan1 : Scan {
+    number = 1
+    what = "Scan the label"
+    begun = 1798000000000
+    ended = 1798000000020
+    result = Fine
+}
+
+scan2 : Scan {
+    number = 2
+    what = "Weigh the parcel"
+    begun = 1798000004000
+    ended = 1798000092000
+    result = Damaged
 }
 
 step11 : Step {

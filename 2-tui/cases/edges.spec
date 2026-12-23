@@ -6,7 +6,7 @@ package entaxis-ui-terminal-cases;
 use ui, entaxis-ui-terminal;
 
 fn fresh() -> View {
-    View {focus: "", cursor: null, drafts: {}, open: {}, tabs: {}}
+    View {focus: "", cursor: null, drafts: {}, open: {}, tabs: {}, now: 0, heard: {}}
 }
 
 /// An element as a person reads it on a screen of that width.
@@ -49,6 +49,19 @@ fn past(values: List<String?>) -> ui::Instance {
             range(len(values)),
             |i| ui::ResolvedPoint {at: str(i), value: values[i]},
         ),
+    }
+}
+
+/// How long something took or has run, or when it was.
+fn time(id: String, since: Int?, until: Int?, asOf: Int?, at: Int?) -> ui::Instance {
+    ui::Instance {
+        path: ["screen", id],
+        id: id,
+        kind: ui::InstanceKind.Time,
+        since: since,
+        until: until,
+        asOf: asOf,
+        at: at,
     }
 }
 
@@ -155,5 +168,47 @@ system Edges {
             bytes(["one", "two"], ["one", "2"]) == "\u{1b}[2;1H\u{1b}[2K2";
             bytes(["one", "two"], ["one", "two"]) == "";
         };
+    }
+}
+
+/// A list of what happened: one that ended, one that runs and one without a time.
+#[extends(Screen)]
+system Happened {
+    state { asked: Int = 1798000060000; }
+
+    let tree = box(
+        [],
+        "screen",
+        ui::InstanceKind.Column,
+        [
+            time("began", null, null, null, 1798000004000),
+            time("took", 1798000000000, 1798000003899, 1798000060000, null),
+            time("runs", 1798000004000, null, state.asked, null),
+            time("none", null, null, null, null),
+        ],
+    );
+
+    operation answer(at: Int) { update { asked: at }; }
+
+    let rows = filter(readable(state.frame), |r| r != "");
+
+    scenario an-age-counts-on-between-two-answers {
+        // The clock of the terminal is an hour ahead of the service.
+        step clock(now: 1798003660000);
+        step resize(width: 40, height: 10);
+        step expect { let.rows == ["04:26:44 UTC", "3.8 s", "56 s"]; };
+        step clock(now: 1798003663500);
+        step expect { let.rows == ["04:26:44 UTC", "3.8 s", "59 s"]; };
+        step clock(now: 1798003664000);
+        step expect { let.rows == ["04:26:44 UTC", "3.8 s", "1 min 0 s"]; };
+        // A new answer counts from its own time.
+        step answer(at: 1798000065000);
+        step expect { let.rows == ["04:26:44 UTC", "3.8 s", "1 min 1 s"]; };
+        step clock(now: 1798003665000);
+        step clock(now: 1798003667000);
+        step expect { let.rows == ["04:26:44 UTC", "3.8 s", "1 min 3 s"]; };
+        // The next day the time has its date.
+        step clock(now: 1798070400000);
+        step expect { let.rows[0] == "2026-12-23 04:26:44 UTC"; };
     }
 }

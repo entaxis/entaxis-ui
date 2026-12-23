@@ -72,6 +72,8 @@ fn at(v: View, focus: String) -> View {
         drafts: v.drafts,
         open: v.open,
         tabs: v.tabs,
+        now: v.now,
+        heard: v.heard,
     }
 }
 
@@ -82,6 +84,8 @@ fn drafted(v: View, field: String, text: String, cursor: Int?) -> View {
         drafts: put(v.drafts, field, text),
         open: v.open,
         tabs: v.tabs,
+        now: v.now,
+        heard: v.heard,
     }
 }
 
@@ -179,7 +183,7 @@ fn edited(k: Key, stop: Stop, v: View) -> Change {
             else if k.name == "home" { lineStart }
             else if k.name == "end" { lineEnd }
             else { here };
-        View {focus: v.focus, cursor: cursor, drafts: v.drafts, open: v.open, tabs: v.tabs}
+        View {focus: v.focus, cursor: cursor, drafts: v.drafts, open: v.open, tabs: v.tabs, now: v.now, heard: v.heard}
     };
     change(next, Move.Show)
 }
@@ -206,6 +210,8 @@ fn taken(stop: Stop, all: List<Stop>, v: View) -> Change {
                 drafts: v.drafts,
                 open: v.open,
                 tabs: put(v.tabs, stop.owner, stop.address),
+                now: v.now,
+                heard: v.heard,
             },
             Move.Show,
         )
@@ -218,6 +224,8 @@ fn taken(stop: Stop, all: List<Stop>, v: View) -> Change {
                 drafts: v.drafts,
                 open: put(v.open, stop.address, !default(v.open[stop.address], false)),
                 tabs: v.tabs,
+                now: v.now,
+                heard: v.heard,
             },
             Move.Show,
         )
@@ -404,6 +412,10 @@ system Screen {
         drafts: Map<String, String> = {};
         open: Map<String, Bool> = {};
         tabs: Map<String, String> = {};
+        /// The time of day the host last said, and when the screen first held each answer an age
+        /// counts from (View).
+        now: Int = 0;
+        heard: Map<String, Int> = {};
         /// The first row that shows of those that scroll, and whether their end stays in view.
         top: Int = 0;
         follow: Bool = false;
@@ -431,6 +443,8 @@ system Screen {
         drafts: state.drafts,
         open: state.open,
         tabs: state.tabs,
+        now: state.now,
+        heard: state.heard,
     };
     let stop = focused(stops(shown, kept, null), kept.focus);
     let seen = at(kept, if stop == null { "" } else { stop.address });
@@ -462,6 +476,16 @@ system Screen {
             height: height,
             frame: [],
             show: len(there) > 0 && there[0] >= top && there[0] < top + window.room,
+        };
+    }
+
+    /// The time of day, in milliseconds since 1970 in UTC, which the host says once a second. The
+    /// ages on the screen count on, and a frame is drawn when one of them reads otherwise.
+    operation clock(now: Int) {
+        let none: Map<String, Int> = {};
+        update {
+            now: now,
+            heard: fold(answers(shown), none, |all, a| put(all, a, default(state.heard[a], now))),
         };
     }
 

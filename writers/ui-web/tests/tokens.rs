@@ -372,7 +372,7 @@ fn zero(n: &str) -> bool {
 /// of an open menu above what it covers, and of a table (D193) the height
 /// that fits the window, the room of its head row and the layer of its head
 /// above its first column.
-const LAYOUT: [(&str, &str); 24] = [
+const LAYOUT: [(&str, &str); 25] = [
     (
         "grid-template-columns",
         "minmax(0, 1fr) auto minmax(0, 1fr)",
@@ -380,6 +380,7 @@ const LAYOUT: [(&str, &str); 24] = [
     ("grid-template-columns", "minmax(0, 1fr) minmax(0, 1fr)"),
     ("grid-template-columns", "minmax(0, 1fr)"),
     ("grid-template-columns", "minmax(0, 2fr) minmax(0, 1fr)"),
+    ("grid-template-columns", "auto minmax(0, 1fr) auto auto"),
     (
         "grid-template-columns",
         "repeat(auto-fit, minmax(min(var(--ui-measure-key), 100%), 1fr))",

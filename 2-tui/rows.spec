@@ -17,6 +17,11 @@ struct View {
     open: Map<String, Bool>;
     /// The chosen tab of each set of tabs.
     tabs: Map<String, String>;
+    /// The time of the drawing, in milliseconds since 1970 in UTC.
+    now: Int;
+    /// When the screen first held an answer of each time, by the time as a text. An age counts on
+    /// from there, by the clock of the service that answered.
+    heard: Map<String, Int>;
 }
 
 /// A control that takes the focus.
@@ -282,6 +287,10 @@ fn rows(n: ui::Instance, room: Int, v: View, outer: ui::ResolvedAction?) -> List
             ui::InstanceKind.Table => tableRows(n, room),
             ui::InstanceKind.BarList => barRows(n, room),
             ui::InstanceKind.Line => pastRows(n, room),
+            ui::InstanceKind.Time => map(
+                fill([span(timeText(n, v), lookOf(n))], room),
+                |r| line(r),
+            ),
             ui::InstanceKind.DescriptionGroup => {
                 let terms = filter(n.children, |c| c.kind == ui::InstanceKind.DescriptionTerm);
                 let label = join_with(map(terms, |c| plain(c)), ", ") + ": ";
@@ -556,6 +565,105 @@ fn pastRows(n: ui::Instance, room: Int) -> List<Line> {
         let way = if more > 0 { " ↗ " } else if more < 0 { " ↘ " } else { " → " };
         map(fill([span(known[0] + way + last, Look.Plain)], room), |r| line(r))
     }
+}
+
+/// How long something took, as its two largest units, the smaller one whole. What still runs shows
+/// its whole seconds; what ended also its milliseconds below a second and its tenths below ten.
+/// The page says it by the same rule (writers/ui-web/src/time.rs), and the cases are the same.
+fn spanText(ms: Int, runs: Bool) -> String {
+    let seconds = idiv(ms, 1000);
+    let minutes = idiv(seconds, 60);
+    let hours = idiv(minutes, 60);
+    let tenths = irem(idiv(ms, 100), 10);
+    if !runs && ms < 1000 { str(ms) + " ms" }
+    else if !runs && ms < 10000 && tenths > 0 { str(seconds) + "." + str(tenths) + " s" }
+    else if seconds < 60 { str(seconds) + " s" }
+    else if minutes < 60 { str(minutes) + " min " + str(irem(seconds, 60)) + " s" }
+    else if hours < 24 { str(hours) + " h " + str(irem(minutes, 60)) + " min" }
+    else { str(idiv(hours, 24)) + " d " + str(irem(hours, 24)) + " h" }
+}
+
+examples spanText {
+    case(0, false) => "0 ms";
+    case(0, true) => "0 s";
+    case(999, false) => "999 ms";
+    case(999, true) => "0 s";
+    case(1099, false) => "1 s";
+    case(3899, false) => "3.8 s";
+    case(3899, true) => "3 s";
+    case(9999, false) => "9.9 s";
+    case(10900, false) => "10 s";
+    case(59999, true) => "59 s";
+    case(60000, false) => "1 min 0 s";
+    case(3599999, true) => "59 min 59 s";
+    case(3600000, true) => "1 h 0 min";
+    case(86399999, false) => "23 h 59 min";
+    case(86400000, true) => "1 d 0 h";
+}
+
+/// A number of at least two digits.
+fn two(n: Int) -> String {
+    if n < 10 { "0" + str(n) } else { str(n) }
+}
+
+/// The date of a day, counted from 1 January 1970. The years here begin in March, so a leap day is
+/// the last of its year.
+fn dateText(day: Int) -> String {
+    let d = day + 719468;
+    let era = idiv(d, 146097);
+    let inEra = irem(d, 146097);
+    let years = idiv(inEra - idiv(inEra, 1460) + idiv(inEra, 36524) - idiv(inEra, 146096), 365);
+    let inYear = inEra - (365 * years + idiv(years, 4) - idiv(years, 100));
+    let month = idiv(5 * inYear + 2, 153);
+    let year = 400 * era + years + (if month < 10 { 0 } else { 1 });
+    str(year) + "-" + two(if month < 10 { month + 3 } else { month - 9 }) + "-"
+        + two(inYear - idiv(153 * month + 2, 5) + 1)
+}
+
+examples dateText {
+    case(0) => "1970-01-01";
+    case(789) => "1972-02-29";
+    case(11016) => "2000-02-29";
+    case(11017) => "2000-03-01";
+    case(20809) => "2026-12-22";
+    case(20819) => "2027-01-01";
+}
+
+/// When something was, with its date unless that is the day of `now`. The host of a terminal tells
+/// no zone, so the text names the one it is in.
+fn clockText(ms: Int, now: Int) -> String {
+    let day = idiv(ms, 86400000);
+    let seconds = idiv(irem(ms, 86400000), 1000);
+    let time = join_with(
+        [two(idiv(seconds, 3600)), two(irem(idiv(seconds, 60), 60)), two(irem(seconds, 60))],
+        ":",
+    ) + " UTC";
+    if day == idiv(now, 86400000) { time } else { dateText(day) + " " + time }
+}
+
+examples clockText {
+    case(1798000000000, 1798000060000) => "04:26:40 UTC";
+    case(1798000000000, 1798100000000) => "2026-12-23 04:26:40 UTC";
+}
+
+/// What a time says at the moment of the drawing. Without its first time it says nothing.
+fn timeText(n: ui::Instance, v: View) -> String {
+    let since = default(n.since, 0);
+    let asOf = default(n.asOf, 0);
+    if present(n.at) { clockText(default(n.at, 0), v.now) }
+    else if !present(n.since) { "" }
+    else if present(n.until) { spanText(max([0, default(n.until, 0) - since]), false) }
+    else {
+        let now = if present(n.asOf) { asOf + v.now - default(v.heard[str(asOf)], v.now) }
+            else { v.now };
+        spanText(max([0, now - since]), true)
+    }
+}
+
+/// The times of the answers from which the ages that run count.
+fn answers(n: ui::Instance) -> List<String> {
+    let own = if present(n.asOf) && !present(n.until) { [str(default(n.asOf, 0))] } else { [] };
+    flatten([own, flatten(map(n.children, |c| answers(c)))])
 }
 
 /// `Name: blocks text`.

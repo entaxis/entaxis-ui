@@ -46,7 +46,8 @@ const COMPOSED: [&str; 3] = ["RunLog", "RunStatus", "Step"];
 /// a Text and as a block by a Column or a Row, and its root binds `id` as
 /// the anchor beside the local ID `n0`. MachineGraph's root is a Graph,
 /// which holds no children, so it declares no slot (D121), and KpiLine's
-/// is a Line, which holds none either (D219); RunLog, RunStatus
+/// is a Line, which holds none either (D219), as the
+/// Time of Age and ClockTime (D221); RunLog, RunStatus
 /// and Step compose the kit's components and declare none.
 #[test]
 fn every_component_declares_its_slot_and_anchors_its_root() {
@@ -75,6 +76,14 @@ fn every_component_declares_its_slot_and_anchors_its_root() {
             assert_eq!(name, "KpiLine");
             assert!(!fields.contains_key("slots") && !el.contains_key("children"));
             assert_eq!(el["points"], format!("{comp}_n0_points"));
+            continue;
+        }
+        // A time shows the times it binds (D221): a leaf too.
+        if el["kind"] == "Time" {
+            assert!(["Age", "ClockTime"].contains(&name), "{name}");
+            assert!(!fields.contains_key("slots") && !el.contains_key("children"));
+            let first = if name == "Age" { "since" } else { "at" };
+            assert_eq!(el[first], format!("{comp}_n0_{first}"));
             continue;
         }
         // The views of a run in the page compose the kit's own components

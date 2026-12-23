@@ -2011,3 +2011,28 @@ such things has to show where each one stands. The kit had a badge for one state
   breaks every track after the same step, and the page does not scroll sideways.
 - *Limit.* Tracks with a different number of steps stand in different columns.
 - *The terminal* shows a track as the ordered list it is, each step with its name and the word of its state.
+
+**D221 How long something took, which counts on while it runs, and when it was (2026-12-23, order of entaxis-org for the
+page of a running service; tests: `writers/ui-web/tests/browser/depot.spec.mjs`, `writers/ui-web/tests/span-cases.json`,
+`2-tui/cases/edges.spec`).** *Cause.* A list of what happened shows the time, how long each entry took and its result.
+A page showed a duration as the data wrote it, and one that runs stood still until the next answer.
+
+- **One kind, `Time`, with two kit parts.** `Age` takes `since`, `until` and `asOf`, `ClockTime` takes `at`: each a
+  Natural, milliseconds since 1970 in UTC, or absent. The list itself is a `FieldTable` with a `ClockTime`, a text, an
+  `Age` and a `Badge`, so it needs no part of its own. The rows of such a table share four columns.
+- **An age that runs counts on without a request.** `asOf` is the time of the answer by the clock of its service. The
+  page adds what has passed since it first held an answer of that time. So a wrong clock of the reader changes no age.
+  Without `asOf` the clock of the page counts.
+- **The number alone changes.** One timer serves every age of the page and stops with the last one that runs. Nothing
+  moves, so reduced motion needs no form of its own. A new `asOf` alone writes nothing to the page. An answer that comes
+  up to 5 s earlier than the one before does not put an age back.
+- **One rule makes the text**: the two largest units, the smaller one whole: `20 ms`, `3.8 s`, `1 min 28 s`,
+  `2 h 5 min`, `3 d 4 h`. An age that runs shows whole seconds. The writer says a time that is known when the page is
+  built, and the runtime every other. Both are held to the same cases.
+- **A clock time is the reader's**, with the date unless it was today. A time the calendar does not hold is an error
+  with its number.
+- An absent `since` or `at` shows nothing. An `until` before `since` counts as 0.
+- *The terminal* shows an age at the moment of the drawing. Its host says the time of day once a second, and a frame is
+  drawn when a text differs. The host tells no zone, so a clock time is in UTC and says so.
+- *Not chosen.* The kit writing the unit texts from messages: `ms`, `s`, `min`, `h` and `d` are symbols, and no page has
+  asked for other ones.

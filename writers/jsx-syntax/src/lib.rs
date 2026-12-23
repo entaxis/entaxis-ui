@@ -411,8 +411,9 @@ pub struct Key {
 /// element whose attributes bind its graph and marks; the link (D172),
 /// which holds runs and takes its one destination as `href` or `external`;
 /// the image (D177), an empty element that names its picture's resource
-/// and has a label or is decorative; and the line of a figure's past (D219), an
-/// empty element that binds its points.
+/// and has a label or is decorative; the line of a figure's past (D219), an
+/// empty element that binds its points; and a time (D221), an empty element
+/// that binds the times it shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PortableKind {
     Column,
@@ -432,6 +433,7 @@ pub enum PortableKind {
     Ring,
     RingPart,
     Line,
+    Time,
     DescriptionList,
     DescriptionGroup,
     DescriptionTerm,
@@ -473,9 +475,12 @@ pub const GRAPH_MESSAGES: [&str; 11] = [
     "legendFailing",
 ];
 
+/// The attributes of a Time (records/console-design.md D221), each a binding.
+pub const TIMES: [&str; 4] = ["since", "until", "asOf", "at"];
+
 impl PortableKind {
     /// Every portable kind of the slice.
-    pub const ALL: [PortableKind; 24] = [
+    pub const ALL: [PortableKind; 25] = [
         PortableKind::Column,
         PortableKind::Row,
         PortableKind::Text,
@@ -493,6 +498,7 @@ impl PortableKind {
         PortableKind::Ring,
         PortableKind::RingPart,
         PortableKind::Line,
+        PortableKind::Time,
         PortableKind::DescriptionList,
         PortableKind::DescriptionGroup,
         PortableKind::DescriptionTerm,
@@ -505,7 +511,7 @@ impl PortableKind {
     /// The tag and the `ui::ElementKind` member: `Column`, `Row`, `Text`,
     /// `OrderedList`, `UnorderedList`, `ListItem`, `Quote`, `Table`, `TableRow`,
     /// `HeaderCell`, `Cell`, `Caption`, `BarList`, `Bar`, `Ring`, `RingPart`,
-    /// `Line`, `DescriptionList`, `DescriptionGroup`, `DescriptionTerm`,
+    /// `Line`, `Time`, `DescriptionList`, `DescriptionGroup`, `DescriptionTerm`,
     /// `DescriptionDetails`, `Graph`, `Link`, `Image`.
     pub fn name(self) -> &'static str {
         match self {
@@ -526,6 +532,7 @@ impl PortableKind {
             PortableKind::Ring => "Ring",
             PortableKind::RingPart => "RingPart",
             PortableKind::Line => "Line",
+            PortableKind::Time => "Time",
             PortableKind::DescriptionList => "DescriptionList",
             PortableKind::DescriptionGroup => "DescriptionGroup",
             PortableKind::DescriptionTerm => "DescriptionTerm",
@@ -573,6 +580,7 @@ impl PortableKind {
                 | PortableKind::Ring
                 | PortableKind::RingPart
                 | PortableKind::Line
+                | PortableKind::Time
                 | PortableKind::Graph
                 | PortableKind::Link
                 | PortableKind::Image
@@ -583,13 +591,15 @@ impl PortableKind {
     /// `key`: a bar list's `label`, its accessible name, and a bar's `value`
     /// (records/console-design.md D107); a ring's `label`, what its parts are
     /// parts of, and a part's `value` and tone (D181); a line's `points` and the
-    /// message that says them (D219); none for another kind.
+    /// message that says them (D219); the times of a time (D221); none for
+    /// another kind.
     pub fn chart_attributes(self) -> &'static [&'static str] {
         match self {
             PortableKind::BarList | PortableKind::Ring => &["label"],
             PortableKind::Bar => &["value"],
             PortableKind::RingPart => &["value", "tone", "tones"],
             PortableKind::Line => &["points", "pastMessage"],
+            PortableKind::Time => &TIMES,
             _ => &[],
         }
     }

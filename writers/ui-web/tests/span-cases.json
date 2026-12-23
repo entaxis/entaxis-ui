@@ -1,0 +1,18 @@
+[
+  {"ms": "0", "took": "0 ms", "runs": "0 s"},
+  {"ms": "20", "took": "20 ms", "runs": "0 s"},
+  {"ms": "999", "took": "999 ms", "runs": "0 s"},
+  {"ms": "1000", "took": "1 s", "runs": "1 s"},
+  {"ms": "1099", "took": "1 s", "runs": "1 s"},
+  {"ms": "3899", "took": "3.8 s", "runs": "3 s"},
+  {"ms": "9999", "took": "9.9 s", "runs": "9 s"},
+  {"ms": "10900", "took": "10 s", "runs": "10 s"},
+  {"ms": "59999", "took": "59 s", "runs": "59 s"},
+  {"ms": "60000", "took": "1 min 0 s", "runs": "1 min 0 s"},
+  {"ms": "88000", "took": "1 min 28 s", "runs": "1 min 28 s"},
+  {"ms": "3599999", "took": "59 min 59 s", "runs": "59 min 59 s"},
+  {"ms": "3600000", "took": "1 h 0 min", "runs": "1 h 0 min"},
+  {"ms": "86399999", "took": "23 h 59 min", "runs": "23 h 59 min"},
+  {"ms": "86400000", "took": "1 d 0 h", "runs": "1 d 0 h"},
+  {"ms": "9223372036854775807", "took": "106751991167 d 7 h", "runs": "106751991167 d 7 h"}
+]

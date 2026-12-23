@@ -469,6 +469,13 @@ enum Past {
     Live(Json),
 }
 
+/// What a Time shows (records/console-design.md D221): its text, or the times
+/// the runtime says.
+enum Spoken {
+    Text(String),
+    Live(Json),
+}
+
 /// The text of a message of a live program, its placeholders `names` filled
 /// with `values`.
 fn filled(parts: &Json, names: &[&str], values: &[String]) -> String {
@@ -1609,6 +1616,71 @@ impl<'m, 'i> Compiler<'m, 'i> {
             });
         }
         crate::line::line(&points).map(Past::Known).map_err(refuse)
+    }
+
+    /// What the Time `el` shows (records/console-design.md D221): its text, when
+    /// the page is built with every time it needs, or the times the runtime
+    /// says and counts on. The clock of a reader is known to the runtime alone.
+    #[inline(never)]
+    fn time(&mut self, el: &Obj<'m, 'i>, scope: &Scope) -> Result<Spoken, Refusal> {
+        let mut given: BTreeMap<&str, Staged> = BTreeMap::new();
+        for name in ["since", "until", "asOf", "at"] {
+            let Some(b) = el.reference(name)? else {
+                continue;
+            };
+            let text = self.ir.obj(b, "ui::Binding")?.req_text("expression")?;
+            let refuse = |why: String| {
+                el.invalid(format!(
+                    "`{name}` of a Time, `{text}`, is {why}: a time is a Natural, milliseconds \
+                     since 1970 in UTC"
+                ))
+            };
+            let ty = self
+                .binding_type(b, scope)?
+                .ok_or_else(|| refuse("a field path of no type the model declares".into()))?;
+            if types::text(types::unwrap_option(&ty)) != "Natural" {
+                return Err(refuse(format!("a {}", types::text(&ty))));
+            }
+            match self.stage(b, scope)? {
+                Staged::Const(PVal::Absent | PVal::StoredAbsent) => {}
+                Staged::Const(v) if !matches!(v, PVal::Nat(_)) => {
+                    return Err(refuse(described(&v)));
+                }
+                staged => {
+                    given.insert(name, staged);
+                }
+            }
+        }
+        let known = |name: &str| match given.get(name) {
+            Some(Staged::Const(PVal::Nat(n))) => Some(*n),
+            _ => None,
+        };
+        let live = |name: &str| given.contains_key(name) && known(name).is_none();
+        if !given.contains_key("since") && !given.contains_key("at") {
+            return Ok(Spoken::Text(String::new()));
+        }
+        if let Some(since) = known("since")
+            && !live("until")
+            && !live("asOf")
+            && let Some(end) = known("until").or(known("asOf"))
+        {
+            let runs = known("until").is_none();
+            return Ok(Spoken::Text(crate::time::span(
+                end.saturating_sub(since),
+                runs,
+            )));
+        }
+        let times: Map<String, Json> = given
+            .into_iter()
+            .map(|(name, staged)| {
+                let e = match staged {
+                    Staged::Live(e) => e,
+                    Staged::Const(v) => literal(&v).expect("a natural is a literal"),
+                };
+                (name.to_string(), e)
+            })
+            .collect();
+        Ok(Spoken::Live(Json::Object(times)))
     }
 
     /// The first text a TextField's or a CodeEditor's draft takes from the data
@@ -3824,6 +3896,29 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 if role.is_some() { "a role" } else { "a label" }
             )));
         }
+        let timed = |name: &str| el.has(name);
+        if (timed("since") || timed("at")) != (kind == "Time") {
+            return Err(el.invalid(if kind == "Time" {
+                "a Time shows how long something took (`since`) or when it was (`at`)"
+            } else {
+                "a time belongs to a Time"
+            }));
+        }
+        if timed("at") && timed("since") || !timed("since") && (timed("until") || timed("asOf")) {
+            return Err(el.invalid(
+                "a Time shows how long something took, `since` with `until` and `asOf`, or when \
+                 it was, `at`: one of the two",
+            ));
+        }
+        if kind == "Time" && !children.is_empty() {
+            return Err(el.invalid("a Time holds no children: it shows its times"));
+        }
+        if kind == "Time" && (role.is_some() || label.is_some()) {
+            return Err(el.unsupported(format!(
+                "a Time with {}: its text is what it shows",
+                if role.is_some() { "a role" } else { "a label" }
+            )));
+        }
         if kind == "Graph" && !children.is_empty() {
             return Err(el.invalid("a Graph holds no children: it draws its diagram"));
         }
@@ -5110,6 +5205,16 @@ impl<'m, 'i> Compiler<'m, 'i> {
                             "line".into(),
                             json!({ "points": points, "past": texts["past"] }),
                         );
+                    }
+                }
+            }
+            ("Time", "") => {
+                node.tag = "span";
+                node.attr("class", class(&[json!("ui-time")], &variant));
+                match self.time(el, scope)? {
+                    Spoken::Text(text) => node.kids = vec![json!({ "t": text })],
+                    Spoken::Live(times) => {
+                        node.extra.insert("time".into(), times);
                     }
                 }
             }

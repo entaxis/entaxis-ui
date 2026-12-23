@@ -11,6 +11,7 @@ import {
   evaluate, failureOf, fill, formStep, graphMarks, graphPositions, graphRequest, holdChecks, idempotencyKey, inputText, itemKeys, keyOf, keySkew,
   liveAttribute, loadedStep, mappedTone, message, mount, outcomeUnknown, parseJson, partsText, queryString, readSince, runErrorOf, same, segment, sender,
   stateGraph, tagged, taggedRecord, textOf, barWidths, linePath, ringArcs, ringTotal, leaveMenus, shownRows,
+  ages, clockText, spanText,
 } from "./app.js"
 
 const env = (values) => Object.assign(Object.create(null), values)
@@ -292,6 +293,50 @@ test("a thousand points are a short path", () => {
   assert.ok(path.match(/[ML]/g).length <= 804, path)
   assert.deepEqual(past, {first: "0", last: "81", lowest: "0", highest: "999"})
   assert.match(path, /^M0 1000L.*L200 919$/)
+})
+
+// The one rule of how long something took or has run (records/console-design.md D221), on the cases
+// the writer's unit test holds (src/time.rs).
+test("a span is its two largest units", () => {
+  for (const {ms, took, runs} of JSON.parse(readFileSync(new URL("../tests/span-cases.json", import.meta.url), "utf8"))) {
+    assert.equal(spanText(BigInt(ms), false), took, ms)
+    assert.equal(spanText(BigInt(ms), true), runs, ms)
+  }
+})
+
+test("a clock time has its date unless it is today", () => {
+  const noon = new Date(2026, 11, 23, 12, 0, 0).getTime()
+  assert.equal(clockText(new Date(2026, 11, 23, 9, 5, 7).getTime(), noon), "09:05:07")
+  assert.equal(clockText(new Date(2026, 11, 22, 23, 59, 59).getTime(), noon), "2026-12-22 23:59:59")
+  assert.throws(() => clockText(9223372036854775807n, noon), /outside the calendar/)
+})
+
+test("the ages of a page share one timer, which stops with the last of them", () => {
+  let now = 0
+  const waiting = []
+  const clock = {now: () => now}
+  const timers = {setTimeout: (f, ms) => waiting.push({f, ms}), clearTimeout: () => waiting.pop()}
+  const all = ages({clock, timers})
+  const said = []
+  const [one, two] = [() => said.push("one"), () => said.push("two")]
+  all.run(one)
+  all.run(two)
+  all.run(one)
+  assert.deepEqual(waiting.map(t => t.ms), [1000])
+  now = 1010
+  waiting.shift().f()
+  assert.deepEqual(said, ["one", "two"])
+  // The next second counts from the first, not from the late call.
+  assert.deepEqual(waiting.map(t => t.ms), [990])
+  all.stop(one)
+  assert.equal(waiting.length, 1)
+  all.stop(two)
+  assert.equal(waiting.length, 0)
+  // Each age of one answer counts from the moment the page first held it.
+  assert.equal(all.moment(5), 1010)
+  now = 4000
+  assert.equal(all.moment(5), 1010)
+  assert.equal(all.moment(6), 4000)
 })
 
 // A menu (records/console-design.md D183) closes when the click leaves it or chooses a link in it, and

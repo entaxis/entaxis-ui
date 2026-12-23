@@ -548,6 +548,14 @@ th {
 .kit-step > .kit-badge[data-tone="warn"]::before { content: "■" / ""; }
 .kit-step > .kit-badge[data-tone="error"]::before { content: "✕" / ""; }
 
+/* A time (D221) keeps its place while it counts on: its digits are of one width and its units stay
+   beside them. The rows of a table with ages share four columns: when, what, how long, the result.
+   Nothing of it moves, so a reader who asks for less motion sees the same: the number alone changes. */
+.ui-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.kit-rows:has(> li > .kit-inline > .kit-age) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: var(--ui-space-sm); }
+.kit-rows > li:has(> .kit-inline > .kit-age), .kit-rows > li > .kit-inline:has(> .kit-age) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.kit-rows > li > .kit-inline > .kit-age { text-align: end; }
+
 .kit-actions { align-items: flex-start; gap: var(--ui-space-sm); }
 
 .kit-card > .kit-actions {

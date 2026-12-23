@@ -140,3 +140,8 @@ attribute-portable-line-label.jsx	attribute:portable	invalid	80	92	Line declares
 attribute-portable-line-points.jsx	attribute:portable	unsupported	69	79	not in the slice: points takes an expression: points={figure.data.past}
 element-portable-line.jsx	element:portable	invalid	56	70	a Line needs its points: `points`
 element-form-line-children.jsx	element:form	unsupported	80	90	not in the slice: a Line holds no children: it draws its points
+attribute-portable-time-since.jsx	attribute:portable	unsupported	69	78	not in the slice: since takes an expression: since={run.begun}
+attribute-portable-time-role.jsx	attribute:portable	invalid	79	92	Time declares no attribute `role`
+element-portable-time.jsx	element:portable	invalid	56	70	a Time shows how long something took, `since` with `until` and `asOf`, or when it was, `at`: one of the two
+element-portable-time-both.jsx	element:portable	invalid	56	87	a Time shows how long something took, `since` with `until` and `asOf`, or when it was, `at`: one of the two
+element-form-time-children.jsx	element:form	unsupported	79	89	not in the slice: a Time holds no children: it shows its times

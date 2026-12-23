@@ -159,11 +159,12 @@ struct Body {
 // as its value's share of the largest value (D107); a ring of its parts,
 // each an arc as long as its value's share of the sum of the values, which
 // stands in the middle (D181); a line of the points of a figure's past, which
-// lies behind the figure's texts (D219); a description list of groups, each a
+// lies behind the figure's texts (D219); how long something took or when it
+// was (D221); a description list of groups, each a
 // name and its value: a description term and its description details (D111);
 // and the graph of a state machine (D121).
 #[seq(64)]
-enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, Line, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph }
+enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, Line, Time, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph }
 
 // An element: its local ID, kind, content, destination, layout request,
 // appearance, semantics, event bindings and ordered children. `anchor` binds
@@ -222,6 +223,13 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // (records/console-design.md D219). A Line has no children and no label:
 // its text is the message `past` of its semantics, filled with the first,
 // last, lowest and highest value.
+// `since`, `until` and `asOf` bind times of a Time (records/console-design.md
+// D221), each milliseconds since 1970 in UTC: how long something took, from
+// `since` to `until`, or without an `until` how long it has run, which counts
+// on. `asOf` is the time of the answer that holds `since`, by the clock of its
+// service; without one the clock of the page counts. `at` binds a time instead,
+// which the Time shows by the clock of its reader. A Time has no children, no
+// role and no label: its text is what it shows.
 // `diagram` is what a Graph draws and marks: a state machine's graph and
 // its current node, enabled and taken transitions (graph.spec Diagram,
 // records/console-design.md D121). `markers` binds the live list of
@@ -248,6 +256,8 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // images, host leaves and graphs have no children (§4).
 // Open: a line, and only a line, draws points (D219). Needs `present`
 // evaluated at check time.
+// Open: a Time, and only a Time, has times, `since` or `at` and not both
+// (D221). Needs `present` evaluated at check time.
 // Open: a graph, and only a graph, draws a diagram. Needs `present`
 // evaluated at check time.
 // Open: the rules below read through the optional semantics. Needs paths
@@ -427,9 +437,12 @@ self.id != "",
 self.as != "",
 spec01::unique(self.children),
 spec01::unique(self.events),
-!(self.kind == ElementKind.Text || self.kind == ElementKind.Heading || self.kind == ElementKind.Image || self.kind == ElementKind.Host || self.kind == ElementKind.Quote || self.kind == ElementKind.HeaderCell || self.kind == ElementKind.Caption || self.kind == ElementKind.Bar || self.kind == ElementKind.RingPart || self.kind == ElementKind.Line || self.kind == ElementKind.DescriptionTerm || self.kind == ElementKind.Graph) || spec01::empty(self.children),
+!(self.kind == ElementKind.Text || self.kind == ElementKind.Heading || self.kind == ElementKind.Image || self.kind == ElementKind.Host || self.kind == ElementKind.Quote || self.kind == ElementKind.HeaderCell || self.kind == ElementKind.Caption || self.kind == ElementKind.Bar || self.kind == ElementKind.RingPart || self.kind == ElementKind.Line || self.kind == ElementKind.Time || self.kind == ElementKind.DescriptionTerm || self.kind == ElementKind.Graph) || spec01::empty(self.children),
 spec01::present(self.diagram) == (self.kind == ElementKind.Graph),
 spec01::present(self.points) == (self.kind == ElementKind.Line),
+(spec01::present(self.since) || spec01::present(self.at)) == (self.kind == ElementKind.Time),
+!spec01::present(self.at) || spec01::absent(self.since),
+!(spec01::present(self.until) || spec01::present(self.asOf)) || spec01::present(self.since),
 linkHasLinkRole(self.kind, self.semantics),
 buttonHasButtonRole(self.kind, self.semantics),
 decorativeIsImage(self.kind, self.semantics),
@@ -490,6 +503,10 @@ struct Element {
     optimum: TextRuns?;
     diagram: Diagram?;
     points: Binding?;
+    since: Binding?;
+    until: Binding?;
+    asOf: Binding?;
+    at: Binding?;
     markers: Binding?;
     tabIndents: Binding?;
     lines: Binding?;
@@ -882,7 +899,7 @@ struct Binding {
 // The kinds of a resolved instance: the element kinds, a host slot and an
 // embedded component instance (0.6.x page Card).
 #[seq(85)]
-enum InstanceKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, Line, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph, Slot, Card }
+enum InstanceKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, Line, Time, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph, Slot, Card }
 
 // One resolved text run: the definition node it came from, its presentation
 // variant, its text, how it shows inline and, for a link, its resolved local
@@ -982,7 +999,8 @@ struct ResolvedAction {
 // the resolved level of a heading (Semantics.level); `language` the
 // resolved language of a code block (Element.language); `min`, `max`,
 // `low`, `high` and `optimum` the resolved numbers of a meter; `points` the
-// resolved points of a line.
+// resolved points of a line; `since`, `until`, `asOf` and `at` the resolved
+// times of a Time.
 // `actions` are what its events take, `tone` the resolved tone of Appearance,
 // `initial` the first text of a field's draft and `rows` how many rows a
 // text field with several lines shows at most: a field without `rows` has
@@ -1104,4 +1122,8 @@ struct Instance {
     rows: Natural?;
     #[default([])]
     points: List<ResolvedPoint>;
+    since: Natural?;
+    until: Natural?;
+    asOf: Natural?;
+    at: Natural?;
 }

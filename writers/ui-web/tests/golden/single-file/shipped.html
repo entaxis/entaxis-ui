@@ -564,6 +564,14 @@ th {
 .kit-step > .kit-badge[data-tone="warn"]::before { content: "■" / ""; }
 .kit-step > .kit-badge[data-tone="error"]::before { content: "✕" / ""; }
 
+/* A time (D221) keeps its place while it counts on: its digits are of one width and its units stay
+   beside them. The rows of a table with ages share four columns: when, what, how long, the result.
+   Nothing of it moves, so a reader who asks for less motion sees the same: the number alone changes. */
+.ui-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.kit-rows:has(> li > .kit-inline > .kit-age) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: var(--ui-space-sm); }
+.kit-rows > li:has(> .kit-inline > .kit-age), .kit-rows > li > .kit-inline:has(> .kit-age) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
+.kit-rows > li > .kit-inline > .kit-age { text-align: end; }
+
 .kit-actions { align-items: flex-start; gap: var(--ui-space-sm); }
 
 .kit-card > .kit-actions {
@@ -4013,6 +4021,127 @@ export function linePath(points) {
   return {path, past: {first: known[0].text, last: known.at(-1).text, lowest: lowest.text, highest: highest.text}}
 }
 
+/**
+ * The text of a span of `ms` milliseconds, a natural (records/console-design.md D221): its two largest
+ * units, the smaller one whole. One that `runs` shows its whole seconds, which count on one by one;
+ * one that ended also its milliseconds below a second and its tenths below ten. This is the one
+ * rule, which the writer says for times it knows (time::span) and the runtime for those it reads.
+ */
+export function spanText(ms, runs) {
+  const n = BigInt(ms)
+  const seconds = n / 1000n
+  const tenths = n / 100n % 10n
+  if (!runs && n < 1000n) return `${n} ms`
+  if (!runs && n < 10000n && tenths > 0n) return `${seconds}.${tenths} s`
+  if (seconds < 60n) return `${seconds} s`
+  if (seconds < 3600n) return `${seconds / 60n} min ${seconds % 60n} s`
+  if (seconds < 86400n) return `${seconds / 3600n} h ${seconds / 60n % 60n} min`
+  return `${seconds / 86400n} d ${seconds / 3600n % 24n} h`
+}
+
+/** The time `ms` by the clock of its reader, with its date unless that is the day of `now`. */
+export function clockText(ms, now) {
+  const two = n => String(n).padStart(2, "0")
+  const day = t => `${String(t.getFullYear()).padStart(4, "0")}-${two(t.getMonth() + 1)}-${two(t.getDate())}`
+  const t = new Date(Number(ms))
+  if (Number.isNaN(t.getTime())) throw new ValueError(`the time ${ms} is outside the calendar`)
+  const time = [t.getHours(), t.getMinutes(), t.getSeconds()].map(two).join(":")
+  return day(t) === day(new Date(now)) ? time : `${day(t)} ${time}`
+}
+
+// By how much the same age may fall between two answers and be said unchanged: an answer that came
+// faster than the one before puts it back by the difference.
+const JITTER_MS = 5000
+
+/**
+ * The ages of a page (records/console-design.md D221): each one that runs is said again every second,
+ * by one timer for all of them, which stops when none runs. `moment` gives when the page first held
+ * an answer of the time `at`, so each age that counts from it counts alike. `clock` is the page's
+ * clock and `timers` holds setTimeout and clearTimeout.
+ */
+export function ages({clock, timers}) {
+  const running = new Set()
+  const moments = new Map()
+  let timer = null
+  let began = 0
+  function wait() {
+    if (timer !== null || running.size === 0) return
+    timer = timers.setTimeout(() => {
+      timer = null
+      for (const say of [...running]) say()
+      wait()
+    }, 1000 - (clock.now() - began) % 1000)
+  }
+  return {
+    now: () => clock.now(),
+    moment(at) {
+      const key = String(at)
+      if (!moments.has(key)) {
+        moments.set(key, clock.now())
+        if (moments.size > 16) moments.delete(moments.keys().next().value)
+      }
+      return moments.get(key)
+    },
+    run(say) {
+      if (running.size === 0) began = clock.now()
+      running.add(say)
+      wait()
+    },
+    stop(say) {
+      running.delete(say)
+      if (running.size > 0 || timer === null) return
+      timers.clearTimeout(timer)
+      timer = null
+    },
+  }
+}
+
+/**
+ * What the element `el` of the times `time` says: when it was, or how long it took or has run.
+ * Without its first time it says nothing. Only a text that differs is written, so an answer of a new
+ * `asOf` alone changes nothing.
+ */
+function timeView(el, time, env, rt) {
+  const text = el.ownerDocument.createTextNode("")
+  el.replaceChildren(text)
+  let answer
+  let last
+  const read = name => {
+    const value = time[name] === undefined ? undefined : evaluate(time[name], env)
+    if (value !== undefined && typeof value !== "number" && typeof value !== "bigint") {
+      throw new ValueError(`the time ${name} ${show(value)} is no natural, milliseconds since 1970`)
+    }
+    return value === undefined ? undefined : natural(value, `the time ${name}`)
+  }
+  function spoken() {
+    const at = read("at")
+    if (at !== undefined) return {text: clockText(at, rt.wall())}
+    const since = read("since")
+    if (since === undefined) return {text: ""}
+    const until = read("until")
+    if (until !== undefined) return {text: spanText(until > since ? BigInt(until) - BigInt(since) : 0, false)}
+    const asOf = read("asOf")
+    if (asOf !== undefined && answer?.at !== asOf) answer = {at: asOf, held: rt.ages.moment(asOf)}
+    const now = asOf === undefined ? rt.wall() : Number(asOf) + rt.ages.now() - answer.held
+    let ms = Math.max(0, Math.floor(now - Number(since)))
+    if (last?.since === since && ms < last.ms && last.ms - ms < JITTER_MS) ms = last.ms
+    last = {since, ms}
+    return {text: spanText(ms, true), runs: true}
+  }
+  function say() {
+    const {text: said, runs} = spoken()
+    if (text.data !== said) text.data = said
+    return runs === true
+  }
+  return {
+    update() {
+      if (say()) rt.ages.run(say)
+      else rt.ages.stop(say)
+    },
+    dispose() { rt.ages.stop(say) },
+  }
+}
+
 /** The text of a field of a point; undefined for an absent one, an unknown one and spec's null. */
 function measuredText(value) {
   if (value instanceof Tagged && value.value.kind === "null") return undefined
@@ -5128,6 +5257,8 @@ function elementView(el, b, env, rt) {
       if (event.target.closest?.("[data-filter]")) filterRows(el)
     })
   }
+  const time = b.time ? timeView(el, b.time, inner, rt) : null
+  if (time) time.update()
   const editor = b.editor ? editorView(el, b, inner) : null
   if (editor) editor.update()
   const self = {
@@ -5138,6 +5269,7 @@ function elementView(el, b, env, rt) {
       if (b.bars) measureBars(el)
       if (b.ring) drawRing(el)
       if (b.line) drawLine(el, b.line, inner)
+      if (time) time.update()
       if (b.filtered) filterRows(el)
       if (editor) editor.update()
     },
@@ -5149,6 +5281,7 @@ function elementView(el, b, env, rt) {
         graph.seq++
         stopWaiting(graph)
       }
+      if (time) time.dispose()
       kids.dispose()
     },
   }
@@ -5768,6 +5901,8 @@ export function mount(program, root, io) {
     queries,
     reads: {begun: 0},
     times: pageTimes(io.performance, reread),
+    ages: ages({clock: io.performance, timers: io.timers}),
+    wall: () => io.now(),
     binding(n) {
       const b = program.bindings?.[Number(n)]
       if (b === null || typeof b !== "object") throw new ValueError(`the program has no binding ${show(n)}`)

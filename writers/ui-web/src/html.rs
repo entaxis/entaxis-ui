@@ -24,7 +24,8 @@
 //!   action, "ext"?: true, "local"?: var, "present"?: var, "add"?: var,
 //!   "remove"?: {"of": var, "key": expr}, "messages"?: messages, "label"?:
 //!   parts, "bars"?: true, "ring"?: true, "line"?: {"points": expr,
-//!   "past": parts}, "marks"?: {"current"?: expr,
+//!   "past": parts}, "time"?: {"since": expr, "until"?: expr, "asOf"?:
+//!   expr} or {"at": expr}, "marks"?: {"current"?: expr,
 //!   "enabled"?: expr, "taken"?: expr, "maybe"?: expr, "failing"?: expr},
 //!   "graph"?:
 //!   {"value": expr, "messages": messages,
@@ -41,7 +42,8 @@
 //!   (D101); `bars` on a bar list whose bars the runtime measures once
 //!   it fills them (D107), and `ring` on a ring whose arcs and sum it draws
 //!   then (D181), `line` on a line it draws of the points and names by the
-//!   message (D219), and `filtered` on rows it shows by their filters (D187);
+//!   message (D219), `time` on a Time it says and counts on (D221), and
+//!   `filtered` on rows it shows by their filters (D187);
 //!   the live marks of a Graph's SVG (D121, D123),
 //!   which the runtime sets on its nodes and edges by id; a graph known
 //!   at run time alone with its messages and its labels' line height
@@ -272,8 +274,8 @@ impl Writer {
         }
         for key in [
             "scope", "submit", "press", "ext", "local", "present", "add", "remove", "messages",
-            "label", "tone", "bars", "ring", "line", "filtered", "marks", "graph", "editor",
-            "initial",
+            "label", "tone", "bars", "ring", "line", "time", "filtered", "marks", "graph",
+            "editor", "initial",
         ] {
             if let Some(v) = node.get(key) {
                 live.insert(key.into(), v.clone());

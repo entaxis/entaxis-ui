@@ -53,6 +53,7 @@ system Refusals {
             refusedKind(ui::InstanceKind.Host) == ["ui-inexpressible: Host at screen/x"];
             refusedKind(ui::InstanceKind.Column) == [];
             refusedKind(ui::InstanceKind.Line) == [];
+            refusedKind(ui::InstanceKind.Time) == [];
         };
     }
 
