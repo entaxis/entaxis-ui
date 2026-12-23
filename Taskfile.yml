@@ -158,6 +158,20 @@ tasks:
     cmds:
       - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- values {{.SPEC | shellQuote}}
 
+  writers:old:
+    desc: Read the page of gaps of the old catalog from its component files, build it and compare its texts, links and landmarks with the page that the old line wrote
+    deps: [spec-cli, writers, writers:browser:tools, served:catalog]
+    cmds:
+      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- old {{.SPEC | shellQuote}}
+      - task: writers:old:browser
+
+  writers:old:browser:
+    desc: Run the browser test over the page that task writers:old has built
+    internal: true
+    dir: writers/ui-web/tests/browser
+    cmds:
+      - npx playwright test --config playwright.old.config.mjs --workers=1
+
   writers:serve:
     desc: Test the development server writers/ui-web/serve.mjs against a stub upstream
     dir: writers
@@ -194,6 +208,7 @@ tasks:
       - task: plan
       - task: writers:service
       - task: writers:values
+      - task: writers:old
       - task: layout:cir:test
       - task: layout:wasm
       - task: run-host:test

@@ -1,6 +1,7 @@
 //! UI writer integration gates. All commands use the same verified Spec
 //! executable, including those started from a fixture or the browser tests.
 
+mod old;
 mod output;
 mod pages;
 mod served;
@@ -476,6 +477,7 @@ fn task() -> Result<()> {
         (Some("spec-cli"), []) => Ok(()),
         (Some("service"), []) => ui.service(),
         (Some("values"), []) => ui.values(),
+        (Some("old"), []) => ui.old(),
         (Some("served"), []) => ui.served(),
         (Some("bindings"), []) => ui.bindings(),
         (Some("console4"), [out]) => {
