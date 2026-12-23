@@ -8,7 +8,8 @@
 // and a Boolean, the type's defaults where an instance gives none), and every gap as a row of the
 // columns the screen names, in the model's order, an absent note an empty cell. The page calls no
 // API. Written as a single file (D104, tests/golden/single-file/board.html) and opened from a
-// file:// URL with no server, it shows the same rows and requests nothing.
+// file:// URL with no server, it shows the same rows and requests nothing. The page of what a unit
+// computes (writers/fixtures/jsx/computed, D214) is read from its golden files in the same way.
 import {expect, test as base} from "playwright/test"
 import {start} from "./server.mjs"
 
@@ -72,6 +73,19 @@ test("without JavaScript each milestone shows the gaps it needs, their number an
   }
   expect(await noScript.locator('[id$=".milestone"]').evaluateAll(tiles => tiles.map(tile => tile.id)))
     .toEqual(tiles.map(([id]) => `board.${id}.milestone`))
+})
+
+test("without JavaScript a page of a site and a single file show what their unit computes", async ({browser}) => {
+  const context = await browser.newContext({javaScriptEnabled: false})
+  const page = await context.newPage()
+  for (const directory of ["computed-page", "single-file"]) {
+    await page.goto(new URL(`../golden/${directory}/progress.html`, import.meta.url).href)
+    await expect(page.locator('[id="progress.figures"]')).toHaveText("2 open, 2 ranked")
+    await expect(page.getByRole("listitem")).toHaveText(["Tables of rows", "Loops over a list"])
+    const ready = page.getByRole("table", {name: "Gaps"}).locator("tbody tr td:last-child")
+    await expect(ready).toHaveText(["false", "true", "false"])
+  }
+  await context.close()
 })
 
 test("from a file:// URL with no server the single file shows the same rows and requests nothing", async ({browser}) => {

@@ -5,8 +5,10 @@
 //! `spec-plugin/4` carries (section 9), the one `--v2` prints. The
 //! digest a page shows is the one `spec check` prints for the phase `build`,
 //! in which a page is built: a digest covers the active contexts, and `spec
-//! model --digest` activates none.
+//! model --digest` activates none. It is so for a unit in Spec 0.1 over the
+//! published protocol and for one in Spec 0.3 over the draft.
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
@@ -232,9 +234,17 @@ fn compare(page: &Texts, spec: &Texts) -> Result<()> {
     Ok(())
 }
 
+/// `text` with `to` in the one place of `from`.
+fn replaced(text: &str, from: &str, to: &str) -> Result<String> {
+    match text.matches(from).count() {
+        1 => Ok(text.replace(from, to)),
+        n => Err(format!("`{from}` stands {n} times").into()),
+    }
+}
+
 impl Build {
-    fn print(&self, args: &[&str], units: &[&str]) -> Result<Value> {
-        let mut cmd = self.command(&self.root);
+    fn print(&self, dir: &Path, args: &[&str], units: &[impl AsRef<OsStr>]) -> Result<Value> {
+        let mut cmd = self.command(dir);
         let out = cmd.args(args).args(units).output()?;
         if !out.status.success() {
             let why = String::from_utf8_lossy(&out.stderr);
@@ -244,7 +254,7 @@ impl Build {
     }
 
     pub fn values(&self) -> Result<()> {
-        let dir = self.fresh(OUT.as_ref(), &["values.spec", "out", "computed"])?;
+        let dir = self.fresh(OUT.as_ref(), &["values.spec", "out", "computed", "stamp"])?;
         let writer = self.root.join("build/writers/release/spec-ui");
         let sources = UNITS.map(|unit| format!("../../../{unit}"));
         let manifest = include_str!("../fixtures/values.spec.in")
@@ -264,28 +274,82 @@ impl Build {
             )?))
         };
 
-        let state = self.print(&["sim", "--step", "--initial"], &UNITS)?;
+        let state = self.print(&self.root, &["sim", "--step", "--initial"], &UNITS)?;
         let mut texts = page("board.html")?;
         texts.retain(|id, _| {
             !id.starts_with("board.gaps.head.") && !id.starts_with("board.gaps.caption")
         });
-        let model = self.print(&["model"], &UNITS)?;
+        let model = self.print(&self.root, &["model"], &UNITS)?;
         compare(&texts, &board(&model, &state["state"])?)?;
 
-        let check = self.print(&["check", "--json", "--phase", "build"], &UNITS)?;
+        let stamp = self.stamp(&self.root, &state, &UNITS)?;
+        compare(&page("stamp.html")?, &stamp)?;
+        self.stamped(&dir.join("stamp"), &writer)?;
+        self.computed(&dir.join("computed"), &writer)
+    }
+
+    /// The texts of the page `stamp` of `units`: the title of its note and the
+    /// digest `spec check` prints.
+    fn stamp(&self, dir: &Path, state: &Value, units: &[impl AsRef<OsStr>]) -> Result<Texts> {
+        let check = self.print(dir, &["check", "--json", "--phase", "build"], units)?;
         let digest = check["digest"].as_str().ok_or("spec check: no digest")?;
-        let spec = Texts::from([
-            (
-                "stamp.title".into(),
-                fill(&state["state"], &"notes::first".into(), "{title}")?,
-            ),
+        let title = fill(&state["state"], &"notes::first".into(), "{title}")?;
+        Ok(Texts::from([
+            ("stamp.title".into(), title),
             (
                 "stamp.digest".into(),
                 format!("Built from the model {digest}"),
             ),
-        ]);
-        compare(&page("stamp.html")?, &spec)?;
-        self.computed(&dir.join("computed"), &writer)
+        ]))
+    }
+
+    /// The page `stamp` over its unit in Spec 0.3 and the draft 4, which the
+    /// project tracks beside its output.
+    fn stamped(&self, dir: &Path, writer: &Path) -> Result<()> {
+        let page = pages::page("stamp", &[]);
+        self.project(&page, dir, writer)?;
+        let manifest = dir.join(".spec");
+        let draft = pages::draft(&fs::read_to_string(&manifest)?)?;
+        let out = "    out: \"out\";\n";
+        let tracked = format!("{out}    tracked: {{\"ui-web\": \"pages\"}};\n");
+        fs::write(&manifest, replaced(&draft, out, &tracked)?)?;
+        run(self.command(dir).args(["build", "--target", "ui-web"]))?;
+        output::inspect(dir)?;
+        let units = page.sources();
+        let state = self.print(dir, &["sim", "--v2", "--step", "--initial"], &units)?;
+        let page = fs::read_to_string(dir.join("out/ui-web/stamp.html"))?;
+        compare(&shown(&page), &self.stamp(dir, &state, &units)?)?;
+        self.stale(dir)
+    }
+
+    /// `spec build --check` takes the tracked page of `dir` as it was built. It
+    /// refuses the page once its file or a record of its model is another.
+    fn stale(&self, dir: &Path) -> Result<()> {
+        const PAGE: &str = "pages/stamp.html";
+        let check = || -> Result<Option<String>> {
+            let out = self.command(dir).args(["build", "--check"]).output()?;
+            let printed = [out.stderr, out.stdout].concat();
+            let printed = String::from_utf8_lossy(&printed).into_owned();
+            Ok((!out.status.success()).then_some(printed))
+        };
+        if let Some(printed) = check()? {
+            return Err(format!("the page as it was built is refused: {printed}").into());
+        }
+        for (file, from, to) in [
+            (PAGE, "First note", "Another note"),
+            ("jsx/stamp/model.spec", "\"First note\"", "\"Another note\""),
+        ] {
+            let path = dir.join(file);
+            let own = fs::read_to_string(&path)?;
+            fs::write(&path, replaced(&own, from, to)?)?;
+            let refused = check()?;
+            let differs = format!("tracked-differs: {PAGE}");
+            if !refused.as_ref().is_some_and(|text| text.contains(&differs)) {
+                return Err(format!("{file} is another: {refused:?} lacks {differs}").into());
+            }
+            fs::write(&path, own)?;
+        }
+        Ok(())
     }
 
     /// The page of what a unit in Spec 0.3 computes, over the draft 4. A
@@ -300,7 +364,8 @@ impl Build {
         run(build.args(["--target", "ui-web"]))?;
         output::inspect(dir)?;
         let page = dir.join("out/ui-web/progress.html");
-        let state = self.print(&["sim", "--v2", "--step", "--initial"], &COMPUTED)?;
+        let args = ["sim", "--v2", "--step", "--initial"];
+        let state = self.print(&self.root, &args, &COMPUTED)?;
         let mut texts: Vec<_> = shown(&fs::read_to_string(&page)?);
         texts.retain(|(id, _)| {
             !id.starts_with("progress.rows.head.") && id != "progress.rows.caption"

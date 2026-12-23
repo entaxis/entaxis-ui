@@ -95,7 +95,7 @@ pub struct Page {
     pub service: Option<&'static Service>,
 }
 
-const fn page(name: &'static str, files: &'static [&'static str]) -> Page {
+pub const fn page(name: &'static str, files: &'static [&'static str]) -> Page {
     Page {
         name,
         variant: None,
@@ -433,6 +433,14 @@ impl Build {
         Ok(())
     }
 
+    /// Upgrade the units of `page` below `project`, over the active files.
+    pub fn project(&self, page: &Page, project: &Path, writer: &Path) -> Result<()> {
+        let sources = page.staged();
+        self.staged(project, &sources, &page.manifest(writer)?)?;
+        self.upgrade(project, page.service.map(|_| "site"))?;
+        self.activate(project, &sources)
+    }
+
     /// Upgrade and build every page of [`PAGES`] and every console.
     pub fn pages(&self, out: &Path) -> Result<()> {
         let mut owned = vec!["consoles", "reader", "services"];
@@ -442,10 +450,7 @@ impl Build {
         self.read(&dir.join("reader"), &writer)?;
         for page in PAGES {
             let project = dir.join(page.name);
-            let sources = page.staged();
-            self.staged(&project, &sources, &page.manifest(&writer)?)?;
-            self.upgrade(&project, page.service.map(|_| "site"))?;
-            self.activate(&project, &sources)?;
+            self.project(page, &project, &writer)?;
             if let Some(service) = page.service {
                 let own = dir.join("services").join(page.name);
                 let sources = service.sources();
