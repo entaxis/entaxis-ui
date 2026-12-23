@@ -1,7 +1,7 @@
 version: "3"
 
 vars:
-  CATALOG_REV: 870aad7fdeede5107ff29d39aa901232c2cde683
+  CATALOG_REV: 8dd818239380e4de8b30a64bd2a6a531480a791e
   HOST_REV: b117cdf1a1bc5e212c3ef80c9f94e8f5a417c516
   HOST_TOOLS: 'build/host/{{.HOST_REV}}'
 
