@@ -348,6 +348,38 @@ fn the_past_of_a_figure_is_a_line_behind_it() {
     assert_eq!(program.matches("\"line\":{").count(), 1, "{program}");
 }
 
+/// A unit names the scope of a Query and the points a component takes as text
+/// alone, so spec leaves both types out of what it gives the writer of a page
+/// on an installed package. The page is the same without them, and a type of
+/// one of these names with other fields is refused.
+#[test]
+fn the_types_the_writer_names_itself_need_no_declaration() {
+    let whole = page_of("past", &same);
+    let own = ["ui::Loaded", "ui::Point"];
+    let mut m = model("past", &same);
+    let held = m.types.len();
+    m.types.retain(|t| !own.contains(&t.name.as_str()));
+    assert_eq!(m.types.len(), held - own.len());
+    let files = rendered(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    assert!(file(&files, "past.html") == whole, "the page differs");
+    for (name, field) in [("ui::Loaded", "data"), ("ui::Point", "at")] {
+        let mut m = model("past", &same);
+        let decl = m.types.iter_mut().find(|t| t.name == name);
+        let fields = &mut decl.expect("a type of the IR").fields;
+        fields.retain(|f| f.name != field);
+        let refused = rendered(&m).expect_err("another type of that name");
+        assert_eq!(refused.code, "ui-web-invalid");
+        assert!(
+            refused
+                .message
+                .contains(&format!("the type {name} of this unit"))
+                && refused.message.contains(&format!("`{field}`")),
+            "{}",
+            refused.message
+        );
+    }
+}
+
 /// Points of a type no line can be drawn of are refused by the field.
 #[test]
 fn points_without_a_time_or_a_number_are_refused_by_name() {

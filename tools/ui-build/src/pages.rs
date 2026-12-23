@@ -15,7 +15,7 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use super::{Build, FIXTURES, Fixture, GOLDEN, Result, compare, copy, output, run};
+use super::{Build, FIXTURES, Fixture, GOLDEN, Line, Result, compare, copy, output, run};
 
 const MODEL: &str = "model-01";
 /// The build of a page on a route table.
@@ -109,6 +109,7 @@ pub const PAGES: &[Page] = &[
     page("editor", &["editor.html"]),
     page("figures", &["figures.html"]),
     page("links", &["links.html", "guide/about.html"]),
+    page(PACKAGED, &["past.html"]),
     page("report", &["report.html"]),
     Page {
         variant: Some(single("figures")),
@@ -179,6 +180,11 @@ pub const PAGES: &[Page] = &[
         ..page("workbench", &["workbench.html"])
     },
 ];
+
+/// The page that is built once more on the installed package: it reads fields
+/// of an answer, and calls a component of the package whose parameter is a
+/// list of records.
+const PACKAGED: &str = "past";
 
 /// The manifest of a project that only has units.
 fn units(sources: &[String]) -> Result<String> {
@@ -443,7 +449,7 @@ impl Build {
 
     /// Upgrade and build every page of [`PAGES`] and every console.
     pub fn pages(&self, out: &Path) -> Result<()> {
-        let mut owned = vec!["consoles", "reader", "services"];
+        let mut owned = vec!["consoles", "package", "reader", "services"];
         owned.extend(PAGES.iter().map(|p| p.name));
         let dir = self.fresh(out, &owned)?;
         let writer = self.root.join("build/writers/release/spec-ui");
@@ -461,7 +467,10 @@ impl Build {
                 let site = page.site(&writer)?.ok_or("no build of the page")?;
                 File::create_new(project.join(SITE))?.write_all(site.as_bytes())?;
             }
-            self.page(page, &project)?;
+            self.page(page, &project, None)?;
+            if page.name == PACKAGED {
+                self.packaged(page, &project, &dir.join("package"), &writer)?;
+            }
         }
         for console in &CONSOLES {
             let project = dir.join("consoles").join(console.fixture.name);
@@ -552,13 +561,35 @@ impl Build {
         Ok(())
     }
 
-    fn page(&self, page: &Page, project: &Path) -> Result<()> {
+    /// Build `page` from its own units in `from` on the installed package, as
+    /// a project outside this repository does. Spec gives the writer what those
+    /// units refer to, and not every declaration of the package.
+    fn packaged(&self, page: &Page, from: &Path, dir: &Path, writer: &Path) -> Result<()> {
+        let project = dir.join("project");
+        fs::create_dir_all(&project)?;
+        let digest = self.dependency(dir, Line::Spec03)?;
+        let mut sources = page.sources();
+        sources.retain(|s| ACTIVE.iter().all(|(frozen, _)| s != frozen));
+        for source in &sources {
+            stage(&from.join(source), &project.join(source))?;
+        }
+        let manifest = include_str!("../fixtures/package.spec.in")
+            .replace("@digest@", &digest)
+            .replace("@sources@", &serde_json::to_string(&sources)?)
+            .replace("@writer@", &serde_json::to_string(writer)?);
+        File::create_new(project.join(".spec"))?.write_all(manifest.as_bytes())?;
+        self.page(page, &project, Some(&dir.join("data")))
+    }
+
+    /// Build `page` over both protocols, with the packages installed in `data`.
+    fn page(&self, page: &Page, project: &Path, data: Option<&Path>) -> Result<()> {
         let files = page.service.map(|s| [SITE, s.routes]);
         let manifest = project.join(files.map_or(".spec", |[site, _]| site));
         let published = fs::read_to_string(&manifest)?;
         let build = |text: &str| -> Result<()> {
             fs::write(&manifest, text)?;
             let mut cmd = self.command(project);
+            cmd.envs(data.map(|dir| ("XDG_DATA_HOME", dir)));
             cmd.arg("build").args(files.into_iter().flatten());
             run(cmd.args(["--target", "ui-web"]))?;
             self.compare_page(page, project)

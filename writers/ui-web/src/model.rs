@@ -3,11 +3,58 @@
 //! default, and a refusal that names the instance and points at its span.
 
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
-use spec_model::{Instance, Model, Span, TypeDecl, Value};
+use spec_model::{Field, Instance, Model, Span, TypeDecl, TypeRef, Value};
 
-use crate::Refusal;
 use crate::evaluated::Records;
+use crate::{Refusal, types};
+
+/// The types of the IR that the writer names itself: the scope of a Query
+/// (`.model/live.spec`) and the points of a Line (`.model/ir.spec`). A unit
+/// names both as text alone, so spec, which gives the writer what the unit
+/// refers to, leaves them out when the IR is an installed package. Here are
+/// the fields a page reads.
+static OWN: LazyLock<[TypeDecl; 2]> = LazyLock::new(|| {
+    let named = |text: &str| types::parse(text).expect("a type of the IR");
+    let decl = |name: &str, params: &[&str], fields: Vec<(&str, TypeRef)>| TypeDecl {
+        name: name.into(),
+        package: Some("ui".into()),
+        params: params.iter().map(|p| (*p).to_string()).collect(),
+        fields: fields
+            .into_iter()
+            .map(|(name, ty)| Field {
+                name: name.into(),
+                ty,
+                scope: false,
+                query: false,
+                derived: None,
+                default: None,
+            })
+            .collect(),
+        ..TypeDecl::default()
+    };
+    let phases = ["Loading", "Ready", "Failed", "Disposed"];
+    let phase = TypeRef::Enum {
+        members: phases.map(String::from).to_vec(),
+    };
+    [
+        decl(
+            "ui::Loaded",
+            &["T"],
+            vec![
+                ("phase", phase),
+                ("data", named("Option<T>")),
+                ("error", named("Text")),
+            ],
+        ),
+        decl(
+            "ui::Point",
+            &[],
+            vec![("at", named("Value")), ("value", named("Option<Value>"))],
+        ),
+    ]
+});
 
 /// The instances and record types of a model, by name.
 pub(crate) struct Ir<'m> {
@@ -33,8 +80,38 @@ impl<'m> Ir<'m> {
                 .iter()
                 .map(|i| (i.name.as_str(), i))
                 .collect(),
-            types: model.types.iter().map(|t| (t.name.as_str(), t)).collect(),
+            // A declaration of the model stands before the writer's own.
+            types: OWN
+                .iter()
+                .chain(&model.types)
+                .map(|t| (t.name.as_str(), t))
+                .collect(),
         }
+    }
+
+    /// Holds a type of the model that has the name of one of the writer's own
+    /// ([`OWN`]) to its fields: a page would read another type in its place.
+    pub(crate) fn own_types(&self) -> Result<(), Refusal> {
+        for own in OWN.iter() {
+            let name = own.name.as_str();
+            let held = self.types[name];
+            let other = own
+                .fields
+                .iter()
+                .find(|f| held.field(&f.name).is_none_or(|h| h.ty != f.ty));
+            if let Some(f) = other {
+                return Err(Refusal::invalid(
+                    format!(
+                        "the type {name} of this unit declares no field `{}` of the type {}: it \
+                         is no {name} of entaxis-ui, whose name the writer reads it by",
+                        f.name,
+                        types::text(&f.ty)
+                    ),
+                    self.model.spans.get(&format!("type:{name}")).cloned(),
+                ));
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn span(&self, instance: &str) -> Option<Span> {

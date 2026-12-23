@@ -9,7 +9,7 @@ package shop
 
 type Load {
     at : Text
-    value : Option<Natural> = absent
+    value : Option<Natural>
 }
 
 type Balance {
@@ -19,7 +19,7 @@ type Balance {
 
 type Visit {
     at : Text
-    value : Option<Natural> = absent
+    value : Option<Natural>
 }
 
 type Visits {
@@ -88,10 +88,12 @@ gap2 : Load {
 
 gap3 : Load {
     at = "2026-03-03"
+    value = absent
 }
 
 gap4 : Load {
     at = "2026-03-04"
+    value = absent
 }
 
 gap5 : Load {

@@ -909,6 +909,7 @@ fn render_pages(
             None,
         ));
     }
+    ir.own_types()?;
     let mut known: Option<PVal> = None;
     let mut cached = || -> Result<PVal, Refusal> {
         if let Some(v) = &known {

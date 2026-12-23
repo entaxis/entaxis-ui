@@ -1,0 +1,27 @@
+spec 0.3
+
+version = 2;
+
+Dependency entaxisUiConsole {
+    name: "entaxis-ui-console";
+    digest: "@digest@";
+}
+
+Project project {
+    name: "packaged";
+    sources: @sources@;
+}
+
+Build site {
+    sources: @sources@;
+    deps: [entaxisUiConsole];
+    out: "out";
+}
+
+Plugin uiWeb {
+    name: "ui-web";
+    version: "0.1.0";
+    protocol: 3;
+    contributes: [Contribution.Writer];
+    program: @writer@;
+}

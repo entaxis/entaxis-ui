@@ -70,6 +70,11 @@ for each component of an installed package with a record type in its parameters,
 the project that names a type of `ui` when `ui` is installed. Spec has no form for a field that
 names a declaration. The owner decides that form (org gap `spec-field-cannot-name-a-type`).
 
+Two types need no such form, because the writer names them itself: `ui::Loaded`, the scope of a Query, and
+`ui::Point`, the points that `KpiLine` takes. The writer has their fields (`OWN` in
+`writers/ui-web/src/model.rs`) and refuses a unit whose type of that name has others. `task writers:pages`
+builds the page `past` once more on the installed package and compares it with its golden.
+
 Until then `task writers:console4` and `task writers:service` hold that refusal by its text: both
 consoles and the three todo profiles of a Spec 0.3 project have to stop with it. A console that
 builds turns both tasks red, and so does another refusal. The gap is closed when the five builds
