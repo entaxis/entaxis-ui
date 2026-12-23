@@ -4,6 +4,8 @@
 //! (records/old-page-reader.md). The markup is read by [`crate::document`];
 //! this module reads the field block, the texts and the expressions. What an
 //! element or a call becomes is decided by the reader.
+//!
+//! It goes with the reader of these files, when no page of UI 0.6.x is left.
 
 use std::mem;
 

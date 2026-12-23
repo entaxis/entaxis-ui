@@ -8,6 +8,9 @@
 //! component draws becomes the syntax tree of a component of this line, whose
 //! expressions are paths into that struct, and [`crate::Lower`] writes it as it
 //! writes every other.
+//!
+//! It serves the old line alone: this module, its children and
+//! [`jsx_syntax::old`] go when no page of UI 0.6.x is left.
 
 mod print;
 mod screen;
