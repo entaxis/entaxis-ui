@@ -289,7 +289,9 @@ impl Build {
     }
 
     /// The texts of the page `stamp` of `units`: the title of its note and the
-    /// digest `spec check` prints.
+    /// digest `spec check` prints. A project in `dir` is checked without paths,
+    /// as it is built: paths of units in Spec 0.3 are the roots that the check
+    /// judges the unit by, which is another digest.
     fn stamp(&self, dir: &Path, state: &Value, units: &[impl AsRef<OsStr>]) -> Result<Texts> {
         let check = self.print(dir, &["check", "--json", "--phase", "build"], units)?;
         let digest = check["digest"].as_str().ok_or("spec check: no digest")?;
@@ -318,7 +320,8 @@ impl Build {
         let units = page.sources();
         let state = self.print(dir, &["sim", "--v2", "--step", "--initial"], &units)?;
         let page = fs::read_to_string(dir.join("out/ui-web/stamp.html"))?;
-        compare(&shown(&page), &self.stamp(dir, &state, &units)?)?;
+        let project: [&str; 0] = [];
+        compare(&shown(&page), &self.stamp(dir, &state, &project)?)?;
         self.stale(dir)
     }
 
