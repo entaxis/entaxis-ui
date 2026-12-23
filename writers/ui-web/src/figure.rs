@@ -139,6 +139,20 @@ fn known(nodes: &[Json]) -> bool {
         .all(|n| tag_of(n).is_some() || n.get("seg").is_some() && known(kids_of(n)))
 }
 
+/// Whether a row of `nodes` is there however the page runs.
+fn stands(nodes: &[Json]) -> bool {
+    nodes
+        .iter()
+        .any(|n| tag_of(n) == Some("tr") || n.get("seg").is_some() && stands(kids_of(n)))
+}
+
+/// How many cells of a row are known when the page is built.
+fn width(row: &Json) -> usize {
+    let mut found = Vec::new();
+    let _ = cells(kids_of(row), &mut found);
+    found.len()
+}
+
 /// The cells of a row, through the items of expanded repetitions and keyed
 /// calls; none when one is there only while the page runs.
 fn cells<'a>(nodes: &'a [Json], out: &mut Vec<&'a Json>) -> Option<()> {
@@ -181,8 +195,10 @@ fn holds(row: &Json, name: &str) -> bool {
 /// orders its rows: the caption, when its first child is one, the leading rows
 /// of header cells known when the page is built as `thead`, the last rows that
 /// hold a total as `tfoot`, and every other row, template or item as `tbody`.
+/// The line `empty` stands in a body of its own after it, unless a row is known
+/// when the page is built; the style sheet shows it while there is no row.
 /// The error says what stands in a wrong place.
-pub(crate) fn table(mut kids: Vec<Json>) -> Result<(Vec<Json>, bool), String> {
+pub(crate) fn table(mut kids: Vec<Json>, empty: Option<&str>) -> Result<(Vec<Json>, bool), String> {
     let caption = (kids.first().and_then(tag_of) == Some("caption")).then(|| kids.remove(0));
     if holds_tag(&kids, "caption") {
         return Err(
@@ -277,16 +293,24 @@ pub(crate) fn table(mut kids: Vec<Json>) -> Result<(Vec<Json>, bool), String> {
         })?;
     }
     let mut out: Vec<Json> = caption.into_iter().collect();
+    let line = empty.filter(|_| !stands(&body)).map(|text| {
+        let width = kids.iter().chain(found.iter().copied()).map(width).max();
+        let width = width.unwrap_or(1).max(1).to_string();
+        json!({ "el": "tbody", "a": { "class": "ui-table-empty" }, "c": [
+            { "el": "tr", "c": [{ "el": "td", "a": { "colspan": width }, "c": [{ "t": text }] }] },
+        ] })
+    });
     if !kids.is_empty() {
         out.push(json!({ "el": "thead", "c": kids }));
     }
-    let empty = found.is_empty() || !settled;
-    if !body.is_empty() {
+    let hidden = found.is_empty() || !settled;
+    if !body.is_empty() || line.is_some() {
         out.push(json!({ "el": "tbody", "c": body }));
     }
+    out.extend(line);
     if !foot.is_empty() {
         let mut part = json!({ "el": "tfoot", "c": foot });
-        if empty {
+        if hidden {
             part["b"] = json!({ "hidden": true });
         }
         out.push(part);

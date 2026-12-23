@@ -2095,3 +2095,16 @@ writer cannot tell the one case from the other.
 - **The project's own records of an installed type are listed**, as they are all there.
 - *Limit.* When the project leads to no record of the package at all, the list holds the project's own and nothing says
   that others exist.
+
+**D225 A table without a row says so (2026-12-24, order of entaxis-org after the first picture of D222; test:
+`writers/ui-web/tests/browser/depot.spec.mjs`).** *Cause.* A table whose data had no row showed its headings and its
+border. On a page that watches a service this is the normal case, and it looked like a page that had failed to load.
+
+- **The line is a message of the Table**, `empty`, which the kit part `DataTable` takes as `emptyMessage`, such as `No
+  trips yet`. Without one it says `No entries`. A Table of the IR without the message shows nothing, as before.
+- **It stands in the place of the rows**, over all columns, in a body of its own after that of the rows. The style sheet
+  shows it while no row is there, so the runtime does nothing for it. It is no row that a filter counts, a total adds up or
+  a reader sorts.
+- **A table with a row that is known when the page is built** does not hold the line.
+- *Limits.* A filter that hides every row does not bring the line, for the rows are there: the count of the filter says so.
+  The terminal shows the headings alone, as no resolved instance carries the text yet.

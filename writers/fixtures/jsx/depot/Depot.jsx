@@ -92,7 +92,7 @@ args:
           </Inline>
         </Each>
       </FieldTable>
-      <DataTable id="vans">
+      <DataTable id="vans" emptyMessage="No trips yet">
         <TableCaption id="caption">Trips of today</TableCaption>
         <TableRow id="head">
           <SortHeader id="name">Van</SortHeader>

@@ -4226,6 +4226,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
             ("a Cell with a total".into(), Some(codes))
         } else if el.has("number") || el.has("duration") {
             ("a Cell with a figure".into(), Some(messages::FIGURE))
+        } else if kind == "Table" {
+            ("a Table".into(), Some(messages::TABLE))
         } else {
             (format!("a {control}"), messages::codes(control))
         };
@@ -4234,7 +4236,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 return Err(el.invalid(
                     "messages belong to a TextField, a NaturalField, an IntegerField, a \
                      DecimalField, a DurationField, a ListField, a MapField, an OptionalField, a \
-                     CodeEditor, a CodeView, a FilterCount, a Form, a Line or a Cell with a figure",
+                     CodeEditor, a CodeView, a FilterCount, a Form, a Line, a Table or a Cell with a \
+                     figure",
                 ));
             }
             None => Map::new(),
@@ -4244,6 +4247,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         // text from the data (D136).
         if let Some(codes) = codes
             && control != "Form"
+            && kind != "Table"
             && (control != "TextField" || initial.is_some())
         {
             Self::require_messages(el, &texts, codes, &what)?;
@@ -5208,7 +5212,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 if variant.is_some() {
                     node.attr("class", variant_class(&[]));
                 }
-                let (parts, counts) = figure::table(kids).map_err(|why| el.invalid(why))?;
+                let empty = texts.get("empty").map(|text| filled(text, &[], &[]));
+                let (parts, counts) =
+                    figure::table(kids, empty.as_deref()).map_err(|why| el.invalid(why))?;
                 node.kids = parts;
                 if counts {
                     node.extra.insert("table".into(), json!(true));

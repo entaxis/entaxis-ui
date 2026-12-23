@@ -70,7 +70,8 @@ type Control = Form | TextField | NaturalField | IntegerField | DecimalField | D
 # `changed` (`label`), the note that the data's text changed under the
 # person's draft (D136); a CodeView the same but `changed` (D135); a
 # TextField `changed`, where it takes its first text from the data; a
-# FilterCount `shown` (`shown`, `total`), how many of the rows show; a Form the
+# FilterCount `shown` (`shown`, `total`), how many of the rows show; a Table
+# `empty` (none), its line while it has no row (D225); a Form the
 # texts of its scope's `error`, as a Query's (ir.spec)
 # and `timeout` (none) when no answer arrives within the use's timeout, and the
 # texts of its `note`, `unknown` and `repeated` (none; live.spec). The

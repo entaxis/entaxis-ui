@@ -113,6 +113,9 @@ pub(crate) const LARGEST: &[Code] = &[
     ("largest", &[]),
 ];
 
+/// A Table: the line of a body without a row (D225). A Table may have none.
+pub(crate) const TABLE: &[Code] = &[("empty", &[])];
+
 /// A Query: the failures of a read, the texts of its scope's `error`.
 pub(crate) const QUERY: &[Code] = &[
     ("http", &["status", "code", "error"]),
