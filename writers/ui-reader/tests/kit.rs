@@ -86,6 +86,26 @@ fn every_component_declares_its_slot_and_anchors_its_root() {
             assert_eq!(el[first], format!("{comp}_n0_{first}"));
             continue;
         }
+        // A cell with a figure or with a total of its column (D222): a leaf too.
+        let figure = match name {
+            "FigureCell" => Some(("number", format!("{comp}_n0_number"))),
+            "DurationCell" => Some(("duration", format!("{comp}_n0_duration"))),
+            "SumCell" => Some(("total", "Sum".into())),
+            "LargestCell" => Some(("total", "Largest".into())),
+            _ => None,
+        };
+        if let Some((field, holds)) = figure {
+            assert_eq!(el["kind"], "Cell", "{name}");
+            assert!(!fields.contains_key("slots") && !el.contains_key("children"));
+            assert_eq!(el[field], holds, "{name}");
+            continue;
+        }
+        // A cell that holds nothing (D222).
+        if name == "EmptyCell" {
+            assert_eq!(el["kind"], "Cell", "{name}");
+            assert!(!fields.contains_key("slots") && !el.contains_key("children"));
+            continue;
+        }
         // The views of a run in the page compose the kit's own components
         // and take no children (records/run-host-design.md §3.2).
         if COMPOSED.contains(&name) {

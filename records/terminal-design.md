@@ -207,8 +207,9 @@ The rule gives the element, its id, its component and the class of the refusal. 
 The other 26 kinds and 18 controls are shown. A link to another site is its text and its address. A Line is the
 first and the last value of a figure's past with the direction between them, as `310 ↗ 412`. How long something took
 or has run stands as on a page, `1 min 28 s`, and when it was as `04:26:44 UTC` (D221): the program calls
-`clock(now)` once a second, and no host call tells a zone. An element inside a branch that is not taken is refused
-as well, because the rule reads the component and not one state of it.
+`clock(now)` once a second, and no host call tells a zone. A figure of a table ends at the end of its
+column (D222). An element inside a branch that is not taken is refused as well, because the rule reads the component
+and not one state of it.
 
 ## 4. The four finds
 

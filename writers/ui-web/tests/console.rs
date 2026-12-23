@@ -716,17 +716,12 @@ fn a_record_type_outside_the_ir_is_an_answer_type() {
 /// name, never decoded in part.
 #[test]
 fn an_answer_type_the_runtime_does_not_decode_is_refused_by_name() {
-    let cases: [(&str, &str, &str); 5] = [
+    let cases: [(&str, &str, &str); 4] = [
         ("Text", "", "the answer type Text"),
         (
             "Hold",
             "type Hold = Stock | Payment\n",
             "the answer type Hold",
-        ),
-        (
-            "Price",
-            "type Price {\n    amount : Decimal\n}\n",
-            "the field `amount` of Price: its type Decimal is none the runtime decodes",
         ),
         (
             "List<Timer>",

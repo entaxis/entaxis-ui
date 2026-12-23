@@ -2037,6 +2037,34 @@ A page showed a duration as the data wrote it, and one that runs stood still unt
 - *Not chosen.* The kit writing the unit texts from messages: `ms`, `s`, `min`, `h` and `d` are symbols, and no page has
   asked for other ones.
 
+**D222 A table of figures with totals, which its reader sorts (2026-12-23, order of entaxis-org for the page of a running
+service; tests: `writers/ui-web/tests/browser/depot.spec.mjs`, `writers/ui-web/tests/figure-cases.json`,
+`2-tui/cases/edges.spec`).** *Cause.* A table showed a number as the text of its data, at the start of its cell. It had no
+total, and its rows stood in the order of the data alone.
+
+- **A Cell shows a figure**: `number` with its `unit` and `digits`, or `duration` in milliseconds. The kit parts are
+  `FigureCell` and `DurationCell`. A figure ends at the end of its column, and so does the header above it. Its thousands
+  stand apart by a narrow space and its digits are of one width.
+- **A figure the data does not have is said so**, `unknown`, and never shown as 0.
+- **A total is a Cell of the last rows**: `SumCell` or `LargestCell`, for what does not add up, such as a level. It has
+  the kind of the figures of its column. It holds the rows that show, so it follows a filter. How many of them are
+  unknown stands below it. Without a row the totals are hidden. A column without a total has an `EmptyCell` there.
+- **A total is exact.** Figures are counted in billionths, by the writer and by the runtime, which are held to the same
+  cases.
+- **The reader sorts by a column** whose header is a `SortHeader`, a button. The first press puts the largest figure or
+  the latest time first, or the texts from A to Z. The second one turns that round, and the third one gives the order of
+  the data. A row without a value stays last either way. The order holds when an answer changes the rows, and the focus
+  stays where it is. The choice is the reader's: it is in no address and is not kept.
+- **A column of ages** is sorted by the length of each and not by its text.
+- **The page does not scroll sideways.** A table wider than the page scrolls in its own box, as any other, and its totals
+  stay at the end of the box.
+- **An answer gives a Decimal as a text**, such as `"0.42"`, as Spec writes one: a reader of a JSON number may not keep
+  its digits. A JSON number there is refused by the name of the field.
+- *The terminal* shows a figure at the end of its column and does not sort.
+- *Limits.* A table that can be sorted has all of its rows known, or one repetition. A figure has at most 9 digits after
+  its point.
+- *Not chosen.* A total that the page gives: it would not follow a filter, and a page would add up what it already shows.
+
 **D223 A theme names the theme of its other mode (2026-12-24, order of entaxis-org after a page on the installed package
 showed one mode; tests: `writers/ui-web/tests/tokens.rs`, the page `past` of `task writers:pages`).** *Cause.* The writer
 looked for the other mode among all themes, by the name. Spec gives the writer of a project on the installed package the

@@ -7,6 +7,7 @@
 // Below the tracks stand the scans of a day (D221): when each began, by the clock of its reader, what
 // it was, how long it took and its result. One that runs counts on every second without a request,
 // from the time its service says it is, and nothing but the number changes.
+// Last stand the trips of its vans as a table with figures and their totals (D222).
 import {mkdirSync} from "node:fs"
 import {fileURLToPath} from "node:url"
 import {expect, test} from "playwright/test"
@@ -204,6 +205,139 @@ for (const scheme of ["dark", "light"]) {
       return [getComputedStyle(e).color, getComputedStyle(ground).backgroundColor]
     })
     expect(ratio(channels(colors[0]), channels(colors[1]))).toBeGreaterThanOrEqual(4.5)
+    expect(await sideways(page)).toBe(0)
+    expect(errors).toEqual([])
+    await close()
+  })
+}
+
+// The trips of the vans as a table with figures (D222): each ends at the end of its column, one the
+// data does not have is said so, a total holds the rows that show, and the reader sorts by a column.
+const trip = (name, begun, more = {}) => ({name, begun, result: "Going", ...more})
+const column = (table, i) => table.locator(`tbody > tr:not([hidden]) > *:nth-child(${i})`).allInnerTexts()
+const totals = async table => (await table.locator("tfoot > tr > *").allInnerTexts()).map(text => text.trim().split(/\n+/))
+const sorter = (table, name) => table.getByRole("columnheader", {name}).getByRole("button")
+
+for (const scheme of ["dark", "light"]) {
+  test(`a figure ends at the end of its column and an unknown one is said so in the ${scheme} mode`, async ({browser}) => {
+    const {page, errors, close} = await open(browser, scheme, {now: {}})
+    const table = page.getByRole("table", {name: "Known trips"})
+    expect(await column(table, 1)).toEqual(["North 1", "North 2", "South 1", "South 2"])
+    expect(await column(table, 3)).toEqual(["4", "12", "0", "unknown"])
+    expect(await column(table, 4)).toEqual(["1 min 28 s", "1 h 30 min", "unknown", "unknown"])
+    expect(await column(table, 5)).toEqual(["2\u202f600\u00a0kg", "940\u00a0kg", "11\u202f800\u00a0kg", "unknown"])
+    expect(await column(table, 6)).toEqual(["1\u202f409.50\u00a0cents", "86.25\u00a0cents", "unknown", "unknown"])
+    expect(await totals(table)).toEqual([["Total"], [""], ["16", "1 unknown"], ["1 h 31 min", "2 unknown"],
+      ["11\u202f800\u00a0kg", "1 unknown"], ["1\u202f495.75\u00a0cents", "2 unknown"], [""]])
+    for (const i of [3, 4, 5, 6]) {
+      const ends = await table.locator(`tr > *:nth-child(${i})`).evaluateAll(cells => cells.map(cell => {
+        const range = document.createRange()
+        range.selectNodeContents(cell.querySelector("button") ?? cell)
+        return getComputedStyle(cell).textAlign + " " + (range.getBoundingClientRect().right <= cell.getBoundingClientRect().right)
+      }))
+      expect(new Set(ends)).toEqual(new Set(["end true"]))
+    }
+    for (const part of [sorter(table, "Cost"), table.locator(".ui-figure-missing").first(), table.locator("tfoot th")]) {
+      const colors = await part.evaluate(e => {
+        let ground = e
+        while (/, 0\)$|transparent/.test(getComputedStyle(ground).backgroundColor)) ground = ground.parentElement
+        return [getComputedStyle(e).color, getComputedStyle(ground).backgroundColor]
+      })
+      expect(ratio(channels(colors[0]), channels(colors[1]))).toBeGreaterThanOrEqual(4.5)
+    }
+    await sorter(table, "Load").click()
+    await table.scrollIntoViewIfNeeded()
+    mkdirSync(SHOTS, {recursive: true})
+    await page.locator(`[id="depot"]`).screenshot({path: `${SHOTS}depot-tables-${scheme}.png`})
+    expect(errors).toEqual([])
+    await close()
+  })
+}
+
+test("a press on a header sorts by its column, a second one turns it round and a third one ends it", async ({browser}) => {
+  const {page, errors, close} = await open(browser, "dark", {now: {}})
+  const table = page.getByRole("table", {name: "Known trips"})
+  const given = ["North 1", "North 2", "South 1", "South 2"]
+  const press = async (name, sort, rows) => {
+    await sorter(table, name).click()
+    expect(await column(table, 1), `${name} ${sort}`).toEqual(rows)
+    expect(await table.locator("th[aria-sort]").evaluateAll(heads => heads.map(h => h.getAttribute("aria-sort")))).toEqual(sort ? [sort] : [])
+  }
+  // A trip without a figure stays last either way.
+  await press("Stops", "descending", ["North 2", "North 1", "South 1", "South 2"])
+  await press("Stops", "ascending", ["South 1", "North 1", "North 2", "South 2"])
+  await press("Stops", undefined, given)
+  await press("Begun", "descending", ["South 2", "North 2", "North 1", "South 1"])
+  await press("Van", "ascending", given)
+  await press("Van", "descending", [...given].reverse())
+  await press("Waited", "descending", ["North 2", "North 1", "South 1", "South 2"])
+  // A header is a button, so the keyboard sorts too.
+  await sorter(table, "Load").focus()
+  await page.keyboard.press("Enter")
+  expect(await column(table, 1)).toEqual(["South 1", "North 1", "North 2", "South 2"])
+  await expect(sorter(table, "Load")).toBeFocused()
+  expect(errors).toEqual([])
+  await close()
+})
+
+test("a total holds the rows that the filter shows", async ({browser}) => {
+  const {page, errors, close} = await open(browser, "dark", {now: {}})
+  const table = page.getByRole("table", {name: "Known trips"})
+  await page.getByRole("group", {name: "Result"}).getByText("Fine", {exact: true}).click()
+  expect(await column(table, 1)).toEqual(["North 1", "South 1"])
+  expect((await totals(table)).slice(2, 6)).toEqual([["4"], ["1 min 28 s", "1 unknown"], ["11\u202f800\u00a0kg"], ["1\u202f409.50\u00a0cents", "1 unknown"]])
+  await sorter(table, "Load").click()
+  expect(await column(table, 1)).toEqual(["South 1", "North 1"])
+  await page.getByRole("group", {name: "Result"}).getByText("All", {exact: true}).click()
+  expect(await column(table, 1)).toEqual(["South 1", "North 1", "North 2", "South 2"])
+  expect((await totals(table))[2]).toEqual(["16", "1 unknown"])
+  expect(errors).toEqual([])
+  await close()
+})
+
+test("rows that change keep the order the reader chose and the focus", async ({browser}) => {
+  const answer = {now: {trips: [trip("A", T0, {stops: 1}), trip("B", T0 + 1000, {stops: 5}), trip("C", T0 + 2000)]}}
+  const {page, errors, close} = await open(browser, "dark", answer)
+  const table = page.getByRole("table", {name: "Trips of today"})
+  await expect(table.locator("tbody > tr")).toHaveCount(3)
+  await sorter(table, "Stops").focus()
+  await page.keyboard.press("Enter")
+  expect(await column(table, 1)).toEqual(["B", "A", "C"])
+  const kept = await table.locator("tbody > tr").first().elementHandle()
+  answer.now = {trips: [trip("A", T0, {stops: 9, cost: "0.1"}), trip("B", T0 + 1000, {stops: 5, cost: "0.2"}), trip("C", T0 + 2000), trip("D", T0 + 3000, {stops: 7})]}
+  await page.clock.runFor(2000)
+  await expect(table.locator("tbody > tr")).toHaveCount(4)
+  expect(await column(table, 1)).toEqual(["A", "D", "B", "C"])
+  expect((await totals(table))[2]).toEqual(["21", "1 unknown"])
+  expect((await totals(table))[5]).toEqual(["0.30\u00a0cents", "2 unknown"])
+  expect(await kept.evaluate(e => e.isConnected)).toBe(true)
+  await expect(sorter(table, "Stops")).toBeFocused()
+  expect(errors).toEqual([])
+  await close()
+})
+
+for (const scheme of ["dark", "light"]) {
+  test(`no trip, one and 1,000 stand in a table that the page does not scroll for in the ${scheme} mode, on a phone too`, async ({browser}) => {
+    const answer = {now: {trips: []}}
+    const {page, errors, close} = await open(browser, scheme, answer, 360)
+    const table = page.locator("table").filter({has: page.getByText("Trips of today")})
+    const rows = table.locator("tbody > tr")
+    await expect(table).toBeAttached()
+    await expect(rows).toHaveCount(0)
+    await expect(table.locator("tfoot")).toBeHidden()
+    expect(await sideways(page)).toBe(0)
+    answer.now = {trips: [trip("A", T0, {stops: 3})]}
+    await page.clock.runFor(2000)
+    await expect(rows).toHaveCount(1)
+    expect((await totals(table)).slice(2, 4)).toEqual([["3"], ["unknown"]])
+    answer.now = {trips: Array.from({length: 1000}, (_, i) => trip(`T-${i}`, T0 + i, {stops: i, waited: 1000}))}
+    await page.clock.runFor(2000)
+    await expect(rows).toHaveCount(1000)
+    expect((await totals(table)).slice(2, 4)).toEqual([["499\u202f500"], ["16 min 40 s"]])
+    await sorter(table, "Stops").click()
+    expect((await column(table, 1)).slice(0, 2)).toEqual(["T-999", "T-998"])
+    // The totals stand at the end of the box while its rows scroll.
+    expect(await table.evaluate(t => t.tFoot.getBoundingClientRect().bottom <= t.getBoundingClientRect().bottom + 1)).toBe(true)
     expect(await sideways(page)).toBe(0)
     expect(errors).toEqual([])
     await close()

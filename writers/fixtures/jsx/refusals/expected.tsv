@@ -145,3 +145,9 @@ attribute-portable-time-role.jsx	attribute:portable	invalid	79	92	Time declares 
 element-portable-time.jsx	element:portable	invalid	56	70	a Time shows how long something took, `since` with `until` and `asOf`, or when it was, `at`: one of the two
 element-portable-time-both.jsx	element:portable	invalid	56	87	a Time shows how long something took, `since` with `until` and `asOf`, or when it was, `at`: one of the two
 element-form-time-children.jsx	element:form	unsupported	79	89	not in the slice: a Time holds no children: it shows its times
+element-portable-figure-two.jsx	element:portable	invalid	56	94	a Cell shows one figure: a `number`, a `duration` or the `total` of its column
+element-portable-figure-none.jsx	element:portable	invalid	56	80	a Cell shows one figure: a `number`, a `duration` or the `total` of its column
+element-form-figure-children.jsx	element:form	unsupported	80	90	not in the slice: a Cell that shows a figure holds no children
+attribute-portable-figure-number.jsx	attribute:portable	unsupported	69	79	not in the slice: number takes an expression: number={…}
+attribute-portable-figure-total.jsx	attribute:portable	invalid	69	81	total names sum or largest
+attribute-portable-headercell-sorts.jsx	attribute:portable	invalid	75	84	sorts says that the reader may sort the rows by this column: sorts={true}

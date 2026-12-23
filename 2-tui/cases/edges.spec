@@ -65,6 +65,54 @@ fn time(id: String, since: Int?, until: Int?, asOf: Int?, at: Int?) -> ui::Insta
     }
 }
 
+/// A cell with a figure, as its text.
+fn figure(at: List<String>, id: String, text: String) -> ui::Instance {
+    ui::Instance {
+        path: append(at, id),
+        id: id,
+        kind: ui::InstanceKind.Cell,
+        content: [ui::ResolvedRun {node: id, text: text}],
+        figure: true,
+    }
+}
+
+fn trip(id: String, name: String, stops: String, waited: String) -> ui::Instance {
+    box(
+        ["trips"],
+        id,
+        ui::InstanceKind.TableRow,
+        [
+            leaf(["trips", id], "name", ui::InstanceKind.Cell, name),
+            figure(["trips", id], "stops", stops),
+            figure(["trips", id], "waited", waited),
+        ],
+    )
+}
+
+/// The trips of a day with their figures and a row with what they come to.
+fn trips() -> ui::Instance {
+    box(
+        [],
+        "trips",
+        ui::InstanceKind.Table,
+        [
+            box(
+                ["trips"],
+                "head",
+                ui::InstanceKind.TableRow,
+                [
+                    leaf(["trips", "head"], "name", ui::InstanceKind.HeaderCell, "Van"),
+                    leaf(["trips", "head"], "stops", ui::InstanceKind.HeaderCell, "Stops"),
+                    leaf(["trips", "head"], "waited", ui::InstanceKind.HeaderCell, "Waited"),
+                ],
+            ),
+            trip("1", "North 1", "4", "1 min 28 s"),
+            trip("2", "North 2", "1\u{202f}200", "unknown"),
+            trip("total", "Total", "1\u{202f}204", "1 min 28 s"),
+        ],
+    )
+}
+
 /// The cells of the widest row.
 fn cellsUsed(rows: List<String>) -> Int {
     max(append(map(rows, |r| width(r)), 0))
@@ -84,6 +132,7 @@ system Edges {
     operation remember(values: List<String?>) { update { rows: rowsOf(past(values), 40) }; }
 
     operation order(width: Int) { update { rows: rowsOf(orderTable([]), width) }; }
+    operation drive(width: Int) { update { rows: rowsOf(trips(), width) }; }
 
     scenario a-table-without-room-for-its-columns {
         step order(width: 36);
@@ -143,6 +192,23 @@ system Edges {
         // Escape, the one-character CSI, bell, delete and the mark that turns the writing around.
         step say(text: "a\u{1b}[2Jb\u{9b}31mc\u{7}\u{7f} \u{202e}d", width: 40);
         step expect { state.rows == ["a\u{fffd}[2Jb\u{fffd}31mc\u{fffd}\u{fffd} \u{fffd}d"]; };
+    }
+
+    scenario figures-end-at-the-end-of-their-column {
+        step drive(width: 40);
+        step expect {
+            state.rows == [
+                "Van      Stops      Waited",
+                "North 1      4  1 min 28 s",
+                "North 2  1\u{202f}200     unknown",
+                "Total    1\u{202f}204  1 min 28 s",
+            ];
+        };
+        // Without room for the columns each figure stands behind its header.
+        step drive(width: 18);
+        step expect {
+            slice(state.rows, 0, 4) == ["Van: North 1", "Stops: 4", "Waited: 1 min 28 s", ""];
+        };
     }
 
     scenario the-past-of-a-figure {

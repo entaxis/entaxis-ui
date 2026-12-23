@@ -7,10 +7,10 @@ use crate::expr::{self, Place};
 use crate::header;
 use crate::markup::{Markup, RawAttr, RawAttrKind, RawBody, RawItem, RawNode, RawValue, syntax};
 use crate::{
-    Attribute, Call, CallBody, Class, Component, Each, Element, Else, Expr, GRAPH_BINDINGS,
-    GRAPH_MESSAGES, If, Insertion, Key, LINK_DESTINATIONS, Node, PortableKind, Program, Query,
-    RUN_MESSAGES, Refusal, Slot, Span, TIMES, Tag, TextBody, TextRun, Value, is_message,
-    message_code, placeholder_problem,
+    Attribute, Call, CallBody, Class, Component, Each, Element, Else, Expr, FIGURES,
+    GRAPH_BINDINGS, GRAPH_MESSAGES, If, Insertion, Key, LINK_DESTINATIONS, Node, PortableKind,
+    Program, Query, RUN_MESSAGES, Refusal, Slot, Span, TIMES, TOTALS, Tag, TextBody, TextRun,
+    Value, is_message, message_code, placeholder_problem,
 };
 
 const NOT_IN_SLICE: &str = "not in the slice";
@@ -758,6 +758,25 @@ fn element(
                 )
             }),
             other if image && other != "key" => Some(undeclared(other, a.span)),
+            // The figure of a Cell, and that the reader may sort the rows by
+            // the column of a HeaderCell (records/console-design.md D222).
+            "sorts" if kind == PortableKind::HeaderCell => (!is_true(&a.value)).then(|| {
+                portable(
+                    "sorts says that the reader may sort the rows by this column: sorts={true}",
+                    Class::Invalid,
+                    a.span,
+                )
+            }),
+            other if kind == PortableKind::Cell && FIGURES.contains(&other) => literal.then(|| {
+                portable(
+                    format!("{other} takes an expression: {other}={{…}}"),
+                    Class::Unsupported,
+                    a.span,
+                )
+            }),
+            "total" if kind == PortableKind::Cell => (!(literal && TOTALS.contains(&text)))
+                .then(|| portable("total names sum or largest", Class::Invalid, a.span)),
+            "unit" | "unknownMessage" | "missingMessage" if kind == PortableKind::Cell => None,
             "id" | "variant" if kind.is_document() => None,
             other if kind.is_document() && other != "key" => Some(undeclared(other, a.span)),
             // A chart takes its label, and its part its value and, in a ring,
@@ -1004,6 +1023,29 @@ fn element(
             ok = false;
         }
     }
+    // A Cell shows one figure, or what it holds (records/console-design.md D222).
+    let has = |wanted: &str| {
+        raw.attrs
+            .iter()
+            .any(|a| matches!(&a.kind, RawAttrKind::Named { name, .. } if name == wanted))
+    };
+    let figure = kind == PortableKind::Cell
+        && ["number", "duration", "total", "digits", "unit"]
+            .into_iter()
+            .chain(["unknownMessage", "missingMessage"])
+            .any(has);
+    if figure {
+        let shown = [has("number"), has("duration"), has("total")];
+        if shown.into_iter().filter(|given| *given).count() != 1 {
+            refusals.push(refusal(
+                "element:portable",
+                Class::Invalid,
+                "a Cell shows one figure: a `number`, a `duration` or the `total` of its column",
+                tag.span,
+            ));
+            ok = false;
+        }
+    }
     let content = match shape(src, raw.body, refusals) {
         None => None,
         Some(Shape::Empty) if tag.body.is_some() => {
@@ -1034,6 +1076,14 @@ fn element(
             refusals.push(unsupported(
                 "element:form",
                 "a Time holds no children: it shows its times",
+                tag.body.unwrap_or(tag.span),
+            ));
+            None
+        }
+        Some(s) if figure && !matches!(s, Shape::Empty) => {
+            refusals.push(unsupported(
+                "element:form",
+                "a Cell that shows a figure holds no children",
                 tag.body.unwrap_or(tag.span),
             ));
             None

@@ -25,7 +25,11 @@
 //!   "remove"?: {"of": var, "key": expr}, "messages"?: messages, "label"?:
 //!   parts, "bars"?: true, "ring"?: true, "line"?: {"points": expr,
 //!   "past": parts}, "time"?: {"since": expr, "until"?: expr, "asOf"?:
-//!   expr} or {"at": expr}, "marks"?: {"current"?: expr,
+//!   expr} or {"at": expr}, "figure"?: {"number": expr, "unit"?: parts,
+//!   "digits"?: n} or {"duration": expr}, each with "unknown": parts,
+//!   "total"?: {"duration"?: true, "unit"?: parts, "digits"?: n,
+//!   "unknown": parts, "missing": parts}, "table"?: true (records/
+//!   console-design.md D222), "marks"?: {"current"?: expr,
 //!   "enabled"?: expr, "taken"?: expr, "maybe"?: expr, "failing"?: expr},
 //!   "graph"?:
 //!   {"value": expr, "messages": messages,
@@ -274,8 +278,8 @@ impl Writer {
         }
         for key in [
             "scope", "submit", "press", "ext", "local", "present", "add", "remove", "messages",
-            "label", "tone", "bars", "ring", "line", "time", "filtered", "marks", "graph",
-            "editor", "initial",
+            "label", "tone", "bars", "ring", "line", "time", "figure", "total", "table",
+            "filtered", "marks", "graph", "editor", "initial",
         ] {
             if let Some(v) = node.get(key) {
                 live.insert(key.into(), v.clone());

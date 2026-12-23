@@ -478,6 +478,14 @@ pub const GRAPH_MESSAGES: [&str; 11] = [
 /// The attributes of a Time (records/console-design.md D221), each a binding.
 pub const TIMES: [&str; 4] = ["since", "until", "asOf", "at"];
 
+/// The attributes of a Cell that shows a figure (records/console-design.md
+/// D222) which are bindings: the figure, a number or a duration, and how many
+/// digits stand after the point of a number.
+pub const FIGURES: [&str; 3] = ["number", "duration", "digits"];
+
+/// What the total of a column says of its figures (D222).
+pub const TOTALS: [&str; 2] = ["sum", "largest"];
+
 impl PortableKind {
     /// Every portable kind of the slice.
     pub const ALL: [PortableKind; 25] = [
@@ -568,7 +576,9 @@ impl PortableKind {
     }
 
     /// Whether the kind is a block of a document, which takes `id`,
-    /// `variant` and `key` alone: its kind is its semantics.
+    /// `variant` and `key` alone: its kind is its semantics. A Cell takes a
+    /// figure beside them, and a HeaderCell that its reader may sort by it
+    /// (records/console-design.md D222).
     pub fn is_document(self) -> bool {
         !matches!(
             self,

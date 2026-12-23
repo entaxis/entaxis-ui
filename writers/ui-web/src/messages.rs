@@ -98,6 +98,13 @@ const FILTER_COUNT: &[Code] = &[("shown", &["shown", "total"])];
 /// A Line (D219): the text of what it shows, for a reader without it.
 pub(crate) const LINE: &[Code] = &[("past", &["first", "last", "lowest", "highest"])];
 
+/// A Cell that shows a figure (D222): the text of one the data does not have.
+pub(crate) const FIGURE: &[Code] = &[("unknown", &[])];
+
+/// A Cell that shows a total (D222): the text of a column without a figure, and
+/// beside a total how many figures of its column are missing.
+pub(crate) const TOTAL: &[Code] = &[("unknown", &[]), ("missing", &["missing"])];
+
 /// A Query: the failures of a read, the texts of its scope's `error`.
 pub(crate) const QUERY: &[Code] = &[
     ("http", &["status", "code", "error"]),

@@ -71,7 +71,7 @@ pub const READER: &str = "jsx";
 /// input of one of these names is that kit component, written as the
 /// instance `kit<Name>` (D18, IR-8), so `spec read jsx kit` writes the kit
 /// and every call of it resolves without the kit among the inputs.
-pub const KIT: [&str; 107] = [
+pub const KIT: [&str; 113] = [
     "AccessNotice",
     "ActionButton",
     "ActionRow",
@@ -94,9 +94,12 @@ pub const KIT: [&str; 107] = [
     "DataTable",
     "DecimalField",
     "Disclosure",
+    "DurationCell",
     "DurationField",
+    "EmptyCell",
     "ExternalLink",
     "FieldTable",
+    "FigureCell",
     "Filter",
     "FilterCount",
     "FilterOption",
@@ -121,6 +124,7 @@ pub const KIT: [&str; 107] = [
     "KpiUnit",
     "KpiValue",
     "Label",
+    "LargestCell",
     "ListField",
     "MachineGraph",
     "MapField",
@@ -160,6 +164,7 @@ pub const KIT: [&str; 107] = [
     "SectionHeading",
     "SegmentedTabs",
     "SiteShell",
+    "SortHeader",
     "Split",
     "Stack",
     "StatTile",
@@ -168,6 +173,7 @@ pub const KIT: [&str; 107] = [
     "StepTrack",
     "Subheading",
     "SubmitButton",
+    "SumCell",
     "Tab",
     "TableCaption",
     "TableCell",
@@ -187,9 +193,13 @@ pub const KIT: [&str; 107] = [
 const METER: [&str; 5] = ["min", "max", "low", "high", "optimum"];
 
 /// The attributes of a code editor and a code view, each a binding on its
-/// Text, a line's points (D219) and the times of a Time (D221), written as the
-/// Element's field of its name (D129, D131, D134 to D136).
-const BOUND_ATTRIBUTES: [&str; 10] = [
+/// Text, a line's points (D219), the times of a Time (D221) and the figure of a
+/// Cell (D222), written as the Element's field of its name (D129, D131, D134 to
+/// D136).
+const BOUND_ATTRIBUTES: [&str; 13] = [
+    "number",
+    "duration",
+    "digits",
     "points",
     "since",
     "until",
@@ -731,6 +741,7 @@ impl Instance {
             ("Run", "inline") => "InlineForm",
             ("Element", "kind") => "ElementKind",
             ("Semantics", "role") => "Role",
+            ("Element", "total") => "Total",
             ("Semantics", "control") => "Control",
             ("Argument", "form") => "ArgumentForm",
             ("EventBinding", "event") => "UiEvent",
@@ -1383,6 +1394,17 @@ impl<'a> Lower<'a> {
         if get("facet").is_some() {
             fields.push(("facet", format!("{n}_facet")));
         }
+        // The unit of a Cell's figure, what the total of a column says, and
+        // whether its reader may sort by it (D222).
+        if get("unit").is_some() {
+            fields.push(("unit", format!("{n}_unit")));
+        }
+        if let Some(total) = literal("total") {
+            fields.push(("total", upper_first(&total)));
+        }
+        if get("sorts").is_some() {
+            fields.push(("sorts", "true".to_string()));
+        }
         // A meter's numbers (records/console-design.md D105).
         for number in METER {
             if get(number).is_some() {
@@ -1467,6 +1489,9 @@ impl<'a> Lower<'a> {
         }
         if let Some(a) = get("facet") {
             self.attribute_runs(format!("{n}_facet"), a);
+        }
+        if let Some(a) = get("unit") {
+            self.attribute_runs(format!("{n}_unit"), a);
         }
         for number in METER {
             if let Some(a) = get(number) {

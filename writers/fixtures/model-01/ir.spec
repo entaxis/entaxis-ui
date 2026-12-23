@@ -198,6 +198,16 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # service; without one the clock of the page counts. `at` binds a time instead,
 # which the Time shows by the clock of its reader. A Time has no children, no
 # role and no label: its text is what it shows.
+# `number` binds the figure a Cell shows, a number or a text that holds one,
+# with its `unit` and, when `digits` is given, that many digits after its
+# point; `duration` binds a duration instead, in milliseconds, which has its
+# own units; `total` says what the figures of the Cell's column in the rows
+# that show come to, in one of the last rows of its Table. A figure the data
+# does not have shows the message `unknown`, a total of a column without one
+# beside it the message `missing`, filled with how many are missing. A Cell
+# shows one figure, or its runs or children. `sorts` lets the reader of a
+# Table sort its rows by the column of a HeaderCell
+# (records/console-design.md D222).
 # `diagram` is what a Graph draws and marks: a state machine's graph and
 # its current node, enabled and taken transitions (graph.spec Diagram,
 # records/console-design.md D121). `markers` binds the live list of
@@ -243,6 +253,12 @@ type Element {
     until : Option<Binding>
     asOf : Option<Binding>
     at : Option<Binding>
+    number : Option<Binding>
+    duration : Option<Binding>
+    total : Option<Total>
+    unit : Option<TextRuns>
+    digits : Option<Binding>
+    sorts : Bool = false
     markers : Option<Binding>
     tabIndents : Option<Binding>
     lines : Option<Binding>
@@ -275,6 +291,13 @@ type Element {
     check (present(since) or present(at)) == (kind == Time)
     check present(at) implies absent(since)
     check present(until) or present(asOf) implies present(since)
+    # Open: a Cell shows one figure, or its runs or children (D222). Needs
+    # `present` evaluated at check time.
+    check present(number) or present(duration) or present(total) implies kind == Cell and empty(children) and absent(text)
+    check present(duration) implies absent(number)
+    check present(total) implies absent(number) and absent(duration)
+    check present(unit) or present(digits) implies present(number) or present(total)
+    check sorts implies kind == HeaderCell
     # Open: the rules below read through the optional semantics. Needs paths
     # through `Option` in checks. Each predicate stands for the expression
     # in its comment.
@@ -784,6 +807,10 @@ type Point {
     value : Option<Value>
 }
 
+# What a total says of the figures of its column in the rows that show: their
+# sum, or the largest of them (Element.total).
+type Total = Sum | Largest
+
 # A point of a resolved line, its time and its value as they are written; the
 # points of an instance are in the order of their time.
 type ResolvedPoint {
@@ -813,7 +840,8 @@ type RouteIntent {
 # resolved language of a code block (Element.language); `min`, `max`,
 # `low`, `high` and `optimum` the resolved numbers of a meter; `points` the
 # resolved points of a line; `since`, `until`, `asOf` and `at` the resolved
-# times of a Time.
+# times of a Time; `figure` is true for a Cell whose content is a figure or a
+# total.
 type Instance {
     path : List<Text>
     id : Text
@@ -849,6 +877,7 @@ type Instance {
     until : Option<Natural>
     asOf : Option<Natural>
     at : Option<Natural>
+    figure : Bool = false
 
     check id != ""
     check nonempty(path)

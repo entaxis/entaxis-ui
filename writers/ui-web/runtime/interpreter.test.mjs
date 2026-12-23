@@ -11,7 +11,7 @@ import {
   evaluate, failureOf, fill, formStep, graphMarks, graphPositions, graphRequest, holdChecks, idempotencyKey, inputText, itemKeys, keyOf, keySkew,
   liveAttribute, loadedStep, mappedTone, message, mount, outcomeUnknown, parseJson, partsText, queryString, readSince, runErrorOf, same, segment, sender,
   stateGraph, tagged, taggedRecord, textOf, barWidths, linePath, ringArcs, ringTotal, leaveMenus, shownRows,
-  ages, clockText, spanText,
+  ages, clockText, spanText, columnTotal, figureNumeral, figureText, figureUnits, rowOrder,
 } from "./app.js"
 
 const env = (values) => Object.assign(Object.create(null), values)
@@ -337,6 +337,40 @@ test("the ages of a page share one timer, which stops with the last of them", ()
   now = 4000
   assert.equal(all.moment(5), 1010)
   assert.equal(all.moment(6), 4000)
+})
+
+// The one rule of a figure and of a total (records/console-design.md D222), on the cases the
+// writer's unit tests hold (src/figure.rs).
+const FIGURES = JSON.parse(readFileSync(new URL("../tests/figure-cases.json", import.meta.url), "utf8"))
+
+test("a figure groups its thousands and rounds to its digits", () => {
+  for (const {value, digits, text} of FIGURES.texts) assert.equal(figureText(figureUnits(value), digits ?? undefined), text, value)
+  for (const text of FIGURES.none) assert.equal(figureUnits(text), undefined, text)
+  assert.equal(figureUnits(undefined), undefined)
+})
+
+test("a total is exact, and none without a figure", () => {
+  const said = units => figureNumeral(units)
+  for (const {values, sum, largest} of FIGURES.sums) {
+    assert.equal(said(columnTotal("sum", values.map(figureUnits))), sum)
+    assert.equal(said(columnTotal("largest", values.map(figureUnits))), largest)
+  }
+  assert.equal(columnTotal("sum", []), undefined)
+})
+
+test("rows go by their figures or texts, one without a value last either way", () => {
+  assert.deepEqual(rowOrder([3n, undefined, 12n, 3n], true), [2, 0, 3, 1])
+  assert.deepEqual(rowOrder([3n, undefined, 12n, 3n], false), [0, 3, 2, 1])
+  assert.deepEqual(rowOrder(["b 10", "a", "b 9"], false), [1, 2, 0])
+  assert.deepEqual(rowOrder(["b", 4n, undefined], false), [1, 0, 2])
+})
+
+test("a decimal of an answer is a text, which keeps its digits", () => {
+  const types = {Bill: {fields: [{name: "cost", type: {kind: "named", name: "Decimal"}, required: true}]}}
+  const read = json => decodeAnswer(types, "Bill", parseJson(json))
+  assert.equal(textOf(read(`{"cost": "0.42"}`).cost), "0.42")
+  assert.throws(() => read(`{"cost": 0.42}`), /gives a Decimal as a text/)
+  assert.throws(() => read(`{"cost": "much"}`), ValueError)
 })
 
 // A menu (records/console-design.md D183) closes when the click leaves it or chooses a link in it, and
@@ -727,7 +761,7 @@ test("a missing or mistyped declared field fails by its name", () => {
   fails(json => decodeAnswer(SHOP, "shop::Carrier", json), [["Post", /^the program declares no record type shop::Carrier$/]])
   fails(json => decodeAnswer(SHOP, "ui::Offer", json), [[{}, /^the program declares no record type ui::Offer$/]])
   fails(json => decodeJson(json, named("Map", NATURAL, NATURAL), SHOP, "m"), [[{a: 1}, /^m: a map keyed by Natural/]])
-  fails(json => decodeJson(json, named("Decimal"), SHOP, "d"), [["1.0", /^d: the program declares no type Decimal$/]])
+  fails(json => decodeJson(json, named("Decimal"), SHOP, "d"), [[1.5, /^d: .*gives a Decimal as a text/]])
 })
 
 test("a draft takes each named control by its kind", () => {

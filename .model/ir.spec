@@ -230,6 +230,16 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // service; without one the clock of the page counts. `at` binds a time instead,
 // which the Time shows by the clock of its reader. A Time has no children, no
 // role and no label: its text is what it shows.
+// `number` binds the figure a Cell shows, a number or a text that holds one,
+// with its `unit` and, when `digits` is given, that many digits after its
+// point; `duration` binds a duration instead, in milliseconds, which has its
+// own units; `total` says what the figures of the Cell's column in the rows
+// that show come to, in one of the last rows of its Table. A figure the data
+// does not have shows the message `unknown`, a total of a column without one
+// beside it the message `missing`, filled with how many are missing. A Cell
+// shows one figure, or its runs or children. `sorts` lets the reader of a
+// Table sort its rows by the column of a HeaderCell
+// (records/console-design.md D222).
 // `diagram` is what a Graph draws and marks: a state machine's graph and
 // its current node, enabled and taken transitions (graph.spec Diagram,
 // records/console-design.md D121). `markers` binds the live list of
@@ -258,6 +268,8 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // evaluated at check time.
 // Open: a Time, and only a Time, has times, `since` or `at` and not both
 // (D221). Needs `present` evaluated at check time.
+// Open: a Cell shows one figure, or its runs or children (D222). Needs
+// `present` evaluated at check time.
 // Open: a graph, and only a graph, draws a diagram. Needs `present`
 // evaluated at check time.
 // Open: the rules below read through the optional semantics. Needs paths
@@ -443,6 +455,11 @@ spec01::present(self.points) == (self.kind == ElementKind.Line),
 (spec01::present(self.since) || spec01::present(self.at)) == (self.kind == ElementKind.Time),
 !spec01::present(self.at) || spec01::absent(self.since),
 !(spec01::present(self.until) || spec01::present(self.asOf)) || spec01::present(self.since),
+!(spec01::present(self.number) || spec01::present(self.duration) || spec01::present(self.total)) || self.kind == ElementKind.Cell && spec01::empty(self.children) && spec01::absent(self.text),
+!spec01::present(self.duration) || spec01::absent(self.number),
+!spec01::present(self.total) || spec01::absent(self.number) && spec01::absent(self.duration),
+!(spec01::present(self.unit) || spec01::present(self.digits)) || (spec01::present(self.number) || spec01::present(self.total)),
+!self.sorts || self.kind == ElementKind.HeaderCell,
 linkHasLinkRole(self.kind, self.semantics),
 buttonHasButtonRole(self.kind, self.semantics),
 decorativeIsImage(self.kind, self.semantics),
@@ -507,6 +524,13 @@ struct Element {
     until: Binding?;
     asOf: Binding?;
     at: Binding?;
+    number: Binding?;
+    duration: Binding?;
+    total: Total?;
+    unit: TextRuns?;
+    digits: Binding?;
+    #[default(false)]
+    sorts: Bool;
     markers: Binding?;
     tabIndents: Binding?;
     lines: Binding?;
@@ -961,6 +985,11 @@ struct ResolvedPoint {
     value: String?;
 }
 
+// What a total says of the figures of its column in the rows that show: their
+// sum, or the largest of them (Element.total).
+#[seq(150)]
+enum Total { Sum, Largest }
+
 // Route intent, independent of the web address.
 #[seq(87)]
 #[rules([
@@ -1000,7 +1029,8 @@ struct ResolvedAction {
 // resolved language of a code block (Element.language); `min`, `max`,
 // `low`, `high` and `optimum` the resolved numbers of a meter; `points` the
 // resolved points of a line; `since`, `until`, `asOf` and `at` the resolved
-// times of a Time.
+// times of a Time; `figure` is true for a Cell whose content is a figure or a
+// total.
 // `actions` are what its events take, `tone` the resolved tone of Appearance,
 // `initial` the first text of a field's draft and `rows` how many rows a
 // text field with several lines shows at most: a field without `rows` has
@@ -1126,4 +1156,6 @@ struct Instance {
     until: Natural?;
     asOf: Natural?;
     at: Natural?;
+    #[default(false)]
+    figure: Bool;
 }

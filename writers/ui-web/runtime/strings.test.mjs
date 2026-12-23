@@ -56,7 +56,7 @@ const MACHINE = new Set([
   // the kinds a comparison compares, decimal and duration, listed above (D148).
   "count", "lt", "le", "gt", "ge", "dec", "dur",
   "absent", "unique", "identity", "named", "enum", "null", "false",
-  "Option", "List", "Map", "Text", "Natural", "Bool", "Value",
+  "Option", "List", "Map", "Text", "Natural", "Decimal", "Bool", "Value",
   // The values of spec-model/2 (contracts §1, spec-model/2; D144): the models a use names, the kinds
   // and keys of its tagged values.
   "spec", "model", "kind", "int", "natural", "seconds", "time", "payload", "fields", "field", "entries",
@@ -77,6 +77,8 @@ const MACHINE = new Set([
   "times", "values", "at",
   // The times a Time says (D221).
   "since", "until", "asOf",
+  // A figure of a cell, a total under its column and the order a column sorts its rows by (D222).
+  "figure", "total", "span", "table", "thead", "th", "sort", "sorts", "ascending", "descending",
   // A state graph's marks (D121): the bindings, the attributes that name a node and an edge, the
   // classes and the value of aria-current of the current node.
   "current", "enabled", "taken", "node", "transitions",

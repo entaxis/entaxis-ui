@@ -125,6 +125,7 @@ mod compile;
 mod diagram;
 mod evaluated;
 mod expr;
+mod figure;
 mod fonts;
 mod html;
 mod images;

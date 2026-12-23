@@ -737,8 +737,9 @@ fn longestWord(n: ui::Instance) -> Int {
     max(append(map(split(oneLine(plain(n)), " "), |w| width(w)), 0))
 }
 
-/// A table in columns two cells apart. Where a column would cut a word of up to 12 cells, each row
-/// stands as `Header: cell` below the other.
+/// A table in columns two cells apart. A figure ends at the end of its column, and so does the
+/// header above it. Where a column would cut a word of up to 12 cells, each row stands as
+/// `Header: cell` below the other.
 fn tableRows(n: ui::Instance, room: Int) -> List<Line> {
     let captions = filter(n.children, |c| c.kind == ui::InstanceKind.Caption);
     let table = filter(n.children, |c| c.kind == ui::InstanceKind.TableRow);
@@ -754,17 +755,18 @@ fn tableRows(n: ui::Instance, room: Int) -> List<Line> {
     let cells = shares(needs, room - 2 * (columns - 1));
     let words = map(inColumn, |all| max(append(map(all, |c| longestWord(c)), 1)));
     let narrow = any(range(columns), |i| cells[i] < min([12, words[i]]));
+    let atEnd = map(inColumn, |all| any(all, |c| c.figure));
     let above = flatten(
         map(captions, |c| map(fill(content(c, Look.Strong), room), |r| line(r))),
     );
     flatten([
         above,
         if narrow { stacked(table, room) }
-        else { flatten(map(table, |r| tableRow(r.children, cells))) },
+        else { flatten(map(table, |r| tableRow(r.children, cells, atEnd))) },
     ])
 }
 
-fn tableRow(cells: List<ui::Instance>, sizes: List<Int>) -> List<Line> {
+fn tableRow(cells: List<ui::Instance>, sizes: List<Int>, atEnd: List<Bool>) -> List<Line> {
     let none: List<Line> = [];
     fold(
         range(len(cells)),
@@ -772,7 +774,16 @@ fn tableRow(cells: List<ui::Instance>, sizes: List<Int>) -> List<Line> {
         |left, i| beside(
             left,
             sum(slice(sizes, 0, i)) + 2 * i,
-            map(fill(content(cells[i], lookOf(cells[i])), sizes[i]), |r| line(r)),
+            map(
+                fill(content(cells[i], lookOf(cells[i])), sizes[i]),
+                |r| line(
+                    if atEnd[i] && (cells[i].figure || cells[i].kind == ui::InstanceKind.HeaderCell) {
+                        pushAll(upTo([], sizes[i] - cellsOf(r)), r)
+                    } else {
+                        r
+                    },
+                ),
+            ),
         ),
     )
 }

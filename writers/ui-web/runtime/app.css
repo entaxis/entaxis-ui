@@ -168,6 +168,37 @@ th {
   font-weight: var(--ui-weight-strong);
 }
 
+/* A table with figures (D222): a figure ends at the end of its cell, under the head of its column, its
+   digits are of one width, and its unit stays beside it. The totals stay at the end of the box while
+   the rows scroll; how many figures a total lacks stands small below it. A head by which the reader
+   sorts is a button that looks as a head does, and its mark says which way the rows go. */
+td[data-figure], td[data-total], th[data-figures] { text-align: end; }
+td[data-figure], td[data-total] { white-space: nowrap; font-variant-numeric: tabular-nums; }
+tfoot { position: sticky; inset-block-end: 0; z-index: 2; }
+tfoot > tr > th, tfoot > tr > td { background: var(--ui-control); font-weight: var(--ui-weight-strong); border-block-end: 0; }
+tfoot > tr:first-child > th, tfoot > tr:first-child > td { border-block-start: var(--ui-border) solid var(--ui-line); }
+.ui-figure-missing { display: block; color: var(--ui-muted); font-size: var(--ui-text-small); font-weight: normal; }
+
+.ui-sort {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--ui-space-2xs);
+  min-block-size: 0;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  font: inherit;
+  text-align: inherit;
+  white-space: nowrap;
+}
+
+.ui-sort:hover { color: var(--ui-ink); background: none; }
+.ui-sort::after { content: "↕" / ""; }
+th[aria-sort] > .ui-sort { color: var(--ui-ink); }
+th[aria-sort="descending"] > .ui-sort::after { content: "▼" / ""; }
+th[aria-sort="ascending"] > .ui-sort::after { content: "▲" / ""; }
+
 /* On paper nothing scrolls: a table is as tall as its rows (D193). */
 @media print {
   table { max-block-size: none; overflow: visible; }

@@ -1,9 +1,11 @@
 spec 0.1
 
 # The records the synthetic screen Depot.jsx reads (records/console-design.md
-# D220, D221): parcels on their way through a depot, each with its steps; the
+# D220 to D222): parcels on their way through a depot, each with its steps; the
 # scans of a day, each with the time it began and, once it ended, the time it
-# did; and the answer of a service with those of today and its own time.
+# did; the trips of its vans, whose figures are absent where nothing was
+# measured (D222); and the answer of a service with those of today and its own
+# time.
 
 package yard
 
@@ -34,12 +36,59 @@ type Scan {
     check identity(number)
 }
 
+type Trip {
+    name : Text
+    begun : Natural
+    stops : Option<Natural> = absent
+    waited : Option<Natural> = absent
+    load : Option<Natural> = absent
+    cost : Option<Decimal> = absent
+    result : Result = Going
+
+    check identity(name)
+}
+
 type Parcels {
     at : Natural
     parcels : List<Parcel> = []
     scans : List<Scan> = []
+    trips : List<Trip> = []
 
     check unique(scans)
+    check unique(trips)
+}
+
+trip1 : Trip {
+    name = "North 1"
+    begun = 1798000000000
+    stops = 4
+    waited = 88000
+    load = 2600
+    cost = 1409.5
+    result = Fine
+}
+
+trip2 : Trip {
+    name = "North 2"
+    begun = 1798000060000
+    stops = 12
+    waited = 5400000
+    load = 940
+    cost = 86.25
+    result = Damaged
+}
+
+trip3 : Trip {
+    name = "South 1"
+    begun = 1797999000000
+    stops = 0
+    load = 11800
+    result = Fine
+}
+
+trip4 : Trip {
+    name = "South 2"
+    begun = 1798000120000
 }
 
 scan1 : Scan {

@@ -93,6 +93,7 @@ use crate::Refusal;
 use crate::answer::Answers;
 use crate::diagram;
 use crate::expr::{self, Ast, NO_ABSENT, PVal, from_truth};
+use crate::figure;
 use crate::images::Picture;
 use crate::messages;
 use crate::model::{Ir, Obj};
@@ -469,16 +470,37 @@ enum Past {
     Live(Json),
 }
 
-/// What a Time shows (records/console-design.md D221): its text, or the times
-/// the runtime says.
+/// Refuses a figure anywhere but in a Cell, two in one, one beside what the
+/// Cell holds (`filled`), and what belongs to a figure without one
+/// (records/console-design.md D222).
+fn figure_place(el: &Obj, kind: &str, filled: bool) -> Result<(), Refusal> {
+    let given = ["number", "duration", "total"].map(|name| el.has(name));
+    let figures = given.into_iter().filter(|g| *g).count();
+    Err(el.invalid(if figures > 0 && kind != "Cell" {
+        "a figure (`number`, `duration`, `total`) belongs to a Cell"
+    } else if figures > 1 {
+        "a Cell shows one figure: a `number`, a `duration` or the `total` of its column"
+    } else if figures > 0 && filled {
+        "a Cell that shows a figure holds no text and no children"
+    } else if (el.has("unit") || el.has("digits")) && !(given[0] || given[2]) {
+        "`unit` and `digits` belong to a `number` or a `total`"
+    } else if el.bool("sorts")?.unwrap_or(false) && kind != "HeaderCell" {
+        "`sorts` belongs to a HeaderCell"
+    } else {
+        return Ok(());
+    }))
+}
+
+/// What a Time shows (records/console-design.md D221): its text and how long
+/// that is in milliseconds, or the times the runtime says.
 enum Spoken {
-    Text(String),
+    Text(String, Option<u64>),
     Live(Json),
 }
 
 /// The text of a message of a live program, its placeholders `names` filled
 /// with `values`.
-fn filled(parts: &Json, names: &[&str], values: &[String]) -> String {
+pub(crate) fn filled(parts: &Json, names: &[&str], values: &[String]) -> String {
     let value = |p: &Json| {
         let at = names.iter().position(|n| p["ph"] == *n);
         values[at.expect("a placeholder the message may hold")].as_str()
@@ -1657,7 +1679,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         };
         let live = |name: &str| given.contains_key(name) && known(name).is_none();
         if !given.contains_key("since") && !given.contains_key("at") {
-            return Ok(Spoken::Text(String::new()));
+            return Ok(Spoken::Text(String::new(), None));
         }
         if let Some(since) = known("since")
             && !live("until")
@@ -1665,10 +1687,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
             && let Some(end) = known("until").or(known("asOf"))
         {
             let runs = known("until").is_none();
-            return Ok(Spoken::Text(crate::time::span(
-                end.saturating_sub(since),
-                runs,
-            )));
+            let ms = end.saturating_sub(since);
+            return Ok(Spoken::Text(crate::time::span(ms, runs), Some(ms)));
         }
         let times: Map<String, Json> = given
             .into_iter()
@@ -1681,6 +1701,109 @@ impl<'m, 'i> Compiler<'m, 'i> {
             })
             .collect();
         Ok(Spoken::Live(Json::Object(times)))
+    }
+
+    /// What the Cell `el` shows of a figure (records/console-design.md D222):
+    /// its children, what `node` carries of it written there; none of a Cell
+    /// without one. A total is written by its Table, which knows the rows.
+    #[inline(never)]
+    fn figure(
+        &mut self,
+        el: &Obj<'m, 'i>,
+        texts: &Map<String, Json>,
+        scope: &Scope,
+        node: &mut El,
+    ) -> Result<Option<Vec<Json>>, Refusal> {
+        let mut say = Map::new();
+        if let Some(unit) = el.reference("unit")? {
+            let unit = self.runs(unit, scope)?;
+            if unit != json!("") {
+                say.insert("unit".into(), unit);
+            }
+        }
+        if let Some(b) = el.reference("digits")? {
+            match self.stage(b, scope)? {
+                Staged::Const(PVal::Absent | PVal::StoredAbsent) => {}
+                Staged::Const(PVal::Nat(n)) if n <= 9 => {
+                    say.insert("digits".into(), json!(n));
+                }
+                Staged::Const(v) => {
+                    return Err(el.invalid(format!(
+                        "the `digits` of a figure are {}: how many stand after its point, a \
+                         Natural of at most 9",
+                        described(&v)
+                    )));
+                }
+                Staged::Live(_) => {
+                    return Err(el.unsupported(
+                        "the `digits` of a figure known only at run time: the author gives them \
+                         when the page is built",
+                    ));
+                }
+            }
+        }
+        for code in ["unknown", "missing"] {
+            if let Some(text) = texts.get(code) {
+                say.insert(code.into(), text.clone());
+            }
+        }
+        if let Some(of) = el.member("total")? {
+            node.attr("data-total", json!(of.to_lowercase()));
+            node.extra.insert("total".into(), Json::Object(say));
+            return Ok(Some(Vec::new()));
+        }
+        let (name, takes, b) = match (el.reference("number")?, el.reference("duration")?) {
+            (Some(b), _) => ("number", &["Natural", "Decimal", "Text", "Value"][..], b),
+            (None, Some(b)) => ("duration", &["Natural", "Duration"][..], b),
+            (None, None) => return Ok(None),
+        };
+        let text = self.ir.obj(b, "ui::Binding")?.req_text("expression")?;
+        let refuse = |why: String| {
+            el.invalid(format!(
+                "the {name} `{text}` of a Cell is {why}: a figure is a {}{}",
+                takes.join(", a "),
+                if name == "duration" {
+                    ", in milliseconds"
+                } else {
+                    ""
+                }
+            ))
+        };
+        let ty = self
+            .binding_type(b, scope)?
+            .ok_or_else(|| refuse("a field path of no type the model declares".into()))?;
+        if !takes.contains(&types::text(types::unwrap_option(&ty)).as_str()) {
+            return Err(refuse(format!("a {}", types::text(&ty))));
+        }
+        let duration = name == "duration";
+        if duration {
+            node.attr("data-duration", json!(""));
+        }
+        let units = match self.stage(b, scope)? {
+            Staged::Live(e) => {
+                say.insert(name.into(), e);
+                node.attr("data-figure", json!(""));
+                node.extra.insert("figure".into(), Json::Object(say));
+                return Ok(Some(Vec::new()));
+            }
+            Staged::Const(PVal::Absent | PVal::StoredAbsent) => None,
+            Staged::Const(v) => {
+                let numeral = match &v {
+                    PVal::Duration(ms) => Some(ms.to_string()),
+                    v => v.shown(),
+                };
+                let units = numeral.as_deref().and_then(figure::units);
+                Some(units.ok_or_else(|| refuse(described(&v)))?)
+            }
+        };
+        node.attr(
+            "data-figure",
+            json!(units.map(figure::numeral).unwrap_or_default()),
+        );
+        Ok(Some(match units {
+            Some(units) => figure::said(units, &figure::Form::of(&say, duration)),
+            None => vec![json!({ "t": filled(&say["unknown"], &[], &[]) })],
+        }))
     }
 
     /// The first text a TextField's or a CodeEditor's draft takes from the data
@@ -3919,6 +4042,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 if role.is_some() { "a role" } else { "a label" }
             )));
         }
+        figure_place(el, kind, text.is_some() || !children.is_empty())?;
         if kind == "Graph" && !children.is_empty() {
             return Err(el.invalid("a Graph holds no children: it draws its diagram"));
         }
@@ -4084,23 +4208,21 @@ impl<'m, 'i> Compiler<'m, 'i> {
         // which the runtime fills with machine values; the writer has none of
         // its own. A field and an entry control name every case; a form the
         // cases of its scope's `error`, when the page shows it.
-        let line = kind == "Line";
-        let what = if line {
-            "a Line".into()
+        let (what, codes) = if kind == "Line" {
+            ("a Line".into(), Some(messages::LINE))
+        } else if el.has("total") {
+            ("a Cell with a total".into(), Some(messages::TOTAL))
+        } else if el.has("number") || el.has("duration") {
+            ("a Cell with a figure".into(), Some(messages::FIGURE))
         } else {
-            format!("a {control}")
-        };
-        let codes = if line {
-            Some(messages::LINE)
-        } else {
-            messages::codes(control)
+            (format!("a {control}"), messages::codes(control))
         };
         let texts = match codes {
             None if !message_refs.is_empty() => {
                 return Err(el.invalid(
                     "messages belong to a TextField, a NaturalField, an IntegerField, a \
                      DecimalField, a DurationField, a ListField, a MapField, an OptionalField, a \
-                     CodeEditor, a CodeView, a FilterCount, a Form or a Line",
+                     CodeEditor, a CodeView, a FilterCount, a Form, a Line or a Cell with a figure",
                 ));
             }
             None => Map::new(),
@@ -5074,12 +5196,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 if variant.is_some() {
                     node.attr("class", variant_class(&[]));
                 }
-                node.kids = table_parts(kids).ok_or_else(|| {
-                    el.invalid(
-                        "a Caption of a Table is its first child, once and outside any \
-                         repetition or choice",
-                    )
-                })?;
+                let (parts, counts) = figure::table(kids).map_err(|why| el.invalid(why))?;
+                node.kids = parts;
+                if counts {
+                    node.extra.insert("table".into(), json!(true));
+                }
             }
             ("BarList", "") => {
                 // A bar list (D107): an ordered list of its bars in the
@@ -5212,7 +5333,13 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 node.tag = "span";
                 node.attr("class", class(&[json!("ui-time")], &variant));
                 match self.time(el, scope)? {
-                    Spoken::Text(text) => node.kids = vec![json!({ "t": text })],
+                    Spoken::Text(text, ms) => {
+                        // By which a table is sorted (D222).
+                        if let Some(ms) = ms {
+                            node.attr("data-ms", json!(ms.to_string()));
+                        }
+                        node.kids = vec![json!({ "t": text })];
+                    }
                     Spoken::Live(times) => {
                         node.extra.insert("time".into(), times);
                     }
@@ -5290,9 +5417,15 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 if variant.is_some() {
                     node.attr("class", variant_class(&[]));
                 }
+                if el.bool("sorts")?.unwrap_or(false) {
+                    node.attr("data-sorts", json!(""));
+                }
                 // What a cell, a list item or a term's details hold, such as
-                // a badge or a list, lies in it as its runs would (D143, D215).
-                node.kids = if text.is_none() && !children.is_empty() {
+                // a badge or a list, lies in it as its runs would (D143, D215);
+                // a figure says itself (D222).
+                node.kids = if let Some(shown) = self.figure(el, &texts, scope, &mut node)? {
+                    shown
+                } else if text.is_none() && !children.is_empty() {
                     unwrapped(kids)
                 } else {
                     text_nodes()
@@ -5905,12 +6038,12 @@ fn from_root(root: &str, href: &str) -> String {
 }
 
 /// The tag of a staged element node.
-fn tag_of(node: &Json) -> Option<&str> {
+pub(crate) fn tag_of(node: &Json) -> Option<&str> {
     node.get("el").and_then(Json::as_str)
 }
 
 /// The staged children of a node.
-fn kids_of(node: &Json) -> &[Json] {
+pub(crate) fn kids_of(node: &Json) -> &[Json] {
     node.get("c")
         .and_then(Json::as_array)
         .map_or(&[], Vec::as_slice)
@@ -5933,7 +6066,7 @@ fn cell_tags(nodes: &[Json]) -> Option<Vec<&str>> {
 
 /// Whether a row's staged cells are header cells, every one, known when the
 /// page is built.
-fn header_row(cells: &[Json]) -> bool {
+pub(crate) fn header_row(cells: &[Json]) -> bool {
     cell_tags(cells).is_some_and(|tags| !tags.is_empty() && tags.iter().all(|t| *t == "th"))
 }
 
@@ -5960,35 +6093,11 @@ fn scope_headers(nodes: &mut [Json], scope: &str) {
 }
 
 /// Whether a staged element `tag` stands in `nodes` or in their groups.
-fn holds_tag(nodes: &[Json], tag: &str) -> bool {
+pub(crate) fn holds_tag(nodes: &[Json], tag: &str) -> bool {
     nodes.iter().any(|n| match tag_of(n) {
         Some(t) => t == tag,
         None => holds_tag(kids_of(n), tag),
     })
-}
-
-/// A table's staged children as its parts: the caption, when its first
-/// child is one, the leading rows of header cells known when the page is
-/// built as `thead`, and every other row, template or item as `tbody`; none
-/// when a caption stands anywhere else.
-fn table_parts(mut kids: Vec<Json>) -> Option<Vec<Json>> {
-    let caption = (kids.first().and_then(tag_of) == Some("caption")).then(|| kids.remove(0));
-    if holds_tag(&kids, "caption") {
-        return None;
-    }
-    let head = kids
-        .iter()
-        .take_while(|k| tag_of(k) == Some("tr") && header_row(kids_of(k)))
-        .count();
-    let body = kids.split_off(head);
-    let mut out: Vec<Json> = caption.into_iter().collect();
-    if !kids.is_empty() {
-        out.push(json!({ "el": "thead", "c": kids }));
-    }
-    if !body.is_empty() {
-        out.push(json!({ "el": "tbody", "c": body }));
-    }
-    Some(out)
 }
 
 /// An external address, an absolute http or https URL: `^https?://`, a host

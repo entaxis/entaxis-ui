@@ -285,6 +285,37 @@ th {
   font-weight: var(--ui-weight-strong);
 }
 
+/* A table with figures (D222): a figure ends at the end of its cell, under the head of its column, its
+   digits are of one width, and its unit stays beside it. The totals stay at the end of the box while
+   the rows scroll; how many figures a total lacks stands small below it. A head by which the reader
+   sorts is a button that looks as a head does, and its mark says which way the rows go. */
+td[data-figure], td[data-total], th[data-figures] { text-align: end; }
+td[data-figure], td[data-total] { white-space: nowrap; font-variant-numeric: tabular-nums; }
+tfoot { position: sticky; inset-block-end: 0; z-index: 2; }
+tfoot > tr > th, tfoot > tr > td { background: var(--ui-control); font-weight: var(--ui-weight-strong); border-block-end: 0; }
+tfoot > tr:first-child > th, tfoot > tr:first-child > td { border-block-start: var(--ui-border) solid var(--ui-line); }
+.ui-figure-missing { display: block; color: var(--ui-muted); font-size: var(--ui-text-small); font-weight: normal; }
+
+.ui-sort {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--ui-space-2xs);
+  min-block-size: 0;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  font: inherit;
+  text-align: inherit;
+  white-space: nowrap;
+}
+
+.ui-sort:hover { color: var(--ui-ink); background: none; }
+.ui-sort::after { content: "↕" / ""; }
+th[aria-sort] > .ui-sort { color: var(--ui-ink); }
+th[aria-sort="descending"] > .ui-sort::after { content: "▼" / ""; }
+th[aria-sort="ascending"] > .ui-sort::after { content: "▲" / ""; }
+
 /* On paper nothing scrolls: a table is as tall as its rows (D193). */
 @media print {
   table { max-block-size: none; overflow: visible; }
@@ -3028,6 +3059,11 @@ export function decodeJson(json, type, types, what = typeText(type), unread = []
     case "Natural":
       arity(type, 0, what)
       return wireNatural(json, what)
+    // A decimal is a text in JSON (docs/numbers.md of spec): a reader of a JSON number may not keep its digits.
+    case "Decimal":
+      arity(type, 0, what)
+      if (typeof json !== "string") throw new ValueError(`${what}: ${show(json)} is no decimal: an answer gives a Decimal as a text, such as "0.42"`)
+      return decimal(json, what)
     case "Bool":
       arity(type, 0, what)
       if (typeof json !== "boolean") throw new ValueError(`${what}: ${show(json)} is no Boolean`)
@@ -4039,6 +4075,183 @@ export function spanText(ms, runs) {
   return `${seconds / 86400n} d ${seconds / 3600n % 24n} h`
 }
 
+const FIGURE = /^(-?)([0-9]+)(?:\.([0-9]{1,9}))?$/
+
+/**
+ * The figure `text` in billionths (records/console-design.md D222): digits, optionally a sign before
+ * them and a point with at most 9 digits after them; undefined for another text and for a figure
+ * beyond a Natural.
+ */
+export function figureUnits(text) {
+  const match = typeof text === "string" ? FIGURE.exec(text) : null
+  if (!match || BigInt(match[2]) > MAX_NATURAL) return undefined
+  const units = BigInt(match[2]) * DECIMAL_ONE + BigInt((match[3] ?? "").padEnd(9, "0"))
+  return match[1] ? -units : units
+}
+
+const size = units => units < 0n ? -units : units
+
+/** A figure in billionths as a numeral: no zeros at the end of its fraction, and no point without one. */
+export function figureNumeral(units) {
+  const fraction = String(size(units) % DECIMAL_ONE).padStart(9, "0").replace(/0+$/, "")
+  return `${units < 0n ? "-" : ""}${size(units) / DECIMAL_ONE}${fraction && `.${fraction}`}`
+}
+
+/**
+ * The text of a figure in billionths: its thousands apart by a narrow no-break space, and with
+ * `digits` that many after its point, a half rounded away from 0. This is the one rule, which the
+ * writer says for figures it knows (figure::text) and the runtime for those it reads.
+ */
+export function figureText(units, digits) {
+  const step = digits === undefined ? 1n : 10n ** BigInt(9 - digits)
+  const rounded = (size(units) + step / 2n) / step * step
+  const whole = String(rounded / DECIMAL_ONE).replace(/\B(?=(?:[0-9]{3})+$)/g, "\u202f")
+  const all = String(rounded % DECIMAL_ONE).padStart(9, "0")
+  const fraction = digits === undefined ? all.replace(/0+$/, "") : all.slice(0, digits)
+  return `${units < 0n && rounded > 0n ? "-" : ""}${whole}${fraction && `.${fraction}`}`
+}
+
+/** What the figures `values` come to, `of` their `sum` or the `largest`; undefined without one. */
+export function columnTotal(of, values) {
+  if (values.length === 0) return undefined
+  return values.reduce((held, v) => of === "sum" ? held + v : v > held ? v : held)
+}
+
+/**
+ * The order of rows by what they hold in a column: the indices of `keys`, the largest first when
+ * `down`. A figure comes before a text, a row without a key last in either direction, and rows of
+ * equal keys keep the order they are given in.
+ */
+export function rowOrder(keys, down) {
+  const texts = new Intl.Collator(undefined, {numeric: true})
+  const compare = (a, b) => {
+    if (typeof a !== typeof b) return typeof a === "bigint" ? -1 : 1
+    const by = typeof a === "bigint" ? (a < b ? -1 : a > b ? 1 : 0) : texts.compare(a, b)
+    return down ? -by : by
+  }
+  return keys.map((_, i) => i).sort((a, b) => {
+    if (keys[a] === undefined || keys[b] === undefined) return (keys[a] === undefined) - (keys[b] === undefined) || a - b
+    return compare(keys[a], keys[b]) || a - b
+  })
+}
+
+// What a time shows in milliseconds, by its element: a column of times is sorted by it.
+const TIMES = new WeakMap()
+// Of a Cell with a total, what says it of the cells of its column; of a table, what counts its rows
+// again; and of a table's body, what orders rows as its reader chose.
+const TOTALS = new WeakMap()
+const COUNTS = new WeakMap()
+const SORTED = new WeakMap()
+
+/** The text of a figure of `units` as `say` forms it, a duration in its own units. */
+function sayUnits(units, say, duration, env) {
+  if (duration) return spanText(units / DECIMAL_ONE, false)
+  const unit = say.unit === undefined ? "" : partsText(say.unit, env)
+  return `${figureText(units, say.digits)}${unit && `\u00a0${unit}`}`
+}
+
+/** Says the figure of the cell `el`, and the text for an unknown one when the data does not have it. */
+function sayFigure(el, say, env) {
+  const duration = say.duration !== undefined
+  const value = evaluate(duration ? say.duration : say.number, env)
+  const text = measuredText(value)
+  const units = text === undefined ? undefined : figureUnits(text)
+  if (text !== undefined && (units === undefined || duration && (units < 0n || units % DECIMAL_ONE !== 0n))) {
+    throw new ValueError(`the ${duration ? "duration" : "number"} ${show(value)} of a cell is no ${duration ? "natural, its milliseconds" : "number"}`)
+  }
+  const numeral = units === undefined ? "" : figureNumeral(units)
+  if (el.getAttribute("data-figure") !== numeral) el.setAttribute("data-figure", numeral)
+  const said = units === undefined ? fill(say.unknown, {}) : sayUnits(units, say, duration, env)
+  if (el.textContent !== said) el.textContent = said
+}
+
+/**
+ * Says the total of the cell `el` of the figures in `cells`, the cells of its column in the rows
+ * that show, and beside it how many of them are unknown.
+ */
+function sayTotal(el, say, cells, env) {
+  const figures = cells.map(cell => cell?.getAttribute("data-figure") ?? null).filter(figure => figure !== null)
+  const values = figures.filter(figure => figure !== "").map(figureUnits)
+  const total = columnTotal(el.getAttribute("data-total"), values)
+  const missing = total === undefined ? 0 : figures.length - values.length
+  const said = [total === undefined ? fill(say.unknown, {}) : sayUnits(total, say, say.duration === true, env)]
+  if (missing > 0) said.push(fill(say.missing, {missing}))
+  if ([...el.childNodes].map(n => n.textContent).join("\n") === said.join("\n")) return
+  el.replaceChildren(...said.map((text, i) => {
+    if (i === 0) return text
+    const note = el.ownerDocument.createElement("span")
+    note.className = "ui-figure-missing"
+    note.textContent = text
+    return note
+  }))
+}
+
+/** By what a cell orders its row: its figure, its time, or its text; undefined for an empty one. */
+function sortKey(cell) {
+  const figure = cell?.getAttribute("data-figure") ?? null
+  if (figure !== null) return figureUnits(figure)
+  const time = cell?.querySelector(".ui-time")
+  if (time) {
+    const ms = TIMES.get(time) ?? time.getAttribute("data-ms")
+    return ms === null ? undefined : BigInt(ms)
+  }
+  return cell?.textContent.trim() || undefined
+}
+
+/**
+ * The totals of the table `el` and the columns its reader sorts by (records/console-design.md D222).
+ * A press on the head of a column orders the rows by it, figures and times the largest first and
+ * texts from A to Z, a second one the other way round, and a third one as the data gives them.
+ * `refresh` puts the rows of a repetition in that order (repeatView); rows known when the page is
+ * built are put in it here.
+ */
+function tableView(el, refresh) {
+  const body = el.tBodies[0]
+  const heads = [...el.querySelectorAll(":scope > thead > tr > th[data-sorts]")]
+  const known = body && ![...body.children].some(n => n.localName === "template") ? [...body.rows] : undefined
+  let chosen
+  const keys = rows => rows.map(row => sortKey(row?.cells[chosen.head.cellIndex]))
+  if (body) SORTED.set(body, (items, rowOf) => chosen ? rowOrder(keys(items.map(rowOf)), chosen.down).map(i => items[i]) : items)
+  function press(head) {
+    if (chosen?.head === head) chosen = chosen.second ? undefined : {head, down: !chosen.down, second: true}
+    else {
+      chosen = {head}
+      chosen.down = body !== undefined && typeof keys([...body.rows]).find(key => key !== undefined) === "bigint"
+    }
+    for (const h of heads) {
+      if (chosen?.head === h) h.setAttribute("aria-sort", chosen.down ? "descending" : "ascending")
+      else h.removeAttribute("aria-sort")
+    }
+    refresh()
+  }
+  for (const head of heads) {
+    const button = el.ownerDocument.createElement("button")
+    button.type = "button"
+    button.className = "ui-sort"
+    button.append(...head.childNodes)
+    head.append(button)
+    button.addEventListener("click", () => press(head))
+  }
+  function count() {
+    const foot = el.tFoot
+    if (!foot) return
+    const rows = body ? [...body.rows].filter(row => !row.hidden) : []
+    if (foot.hidden !== (rows.length === 0)) foot.hidden = rows.length === 0
+    for (const cell of foot.querySelectorAll("[data-total]")) TOTALS.get(cell)?.(rows.map(row => row.cells[cell.cellIndex]))
+  }
+  COUNTS.set(el, count)
+  return {
+    update() {
+      if (known) {
+        const rows = SORTED.get(body)(known, row => row)
+        const now = [...body.rows]
+        if (rows.some((row, i) => row !== now[i])) body.append(...rows)
+      }
+      count()
+    },
+  }
+}
+
 /** The time `ms` by the clock of its reader, with its date unless that is the day of `now`. */
 export function clockText(ms, now) {
   const two = n => String(n).padStart(2, "0")
@@ -4115,21 +4328,25 @@ function timeView(el, time, env, rt) {
   }
   function spoken() {
     const at = read("at")
-    if (at !== undefined) return {text: clockText(at, rt.wall())}
+    if (at !== undefined) return {ms: at, text: clockText(at, rt.wall())}
     const since = read("since")
     if (since === undefined) return {text: ""}
     const until = read("until")
-    if (until !== undefined) return {text: spanText(until > since ? BigInt(until) - BigInt(since) : 0, false)}
+    if (until !== undefined) {
+      const took = until > since ? BigInt(until) - BigInt(since) : 0
+      return {ms: took, text: spanText(took, false)}
+    }
     const asOf = read("asOf")
     if (asOf !== undefined && answer?.at !== asOf) answer = {at: asOf, held: rt.ages.moment(asOf)}
     const now = asOf === undefined ? rt.wall() : Number(asOf) + rt.ages.now() - answer.held
     let ms = Math.max(0, Math.floor(now - Number(since)))
     if (last?.since === since && ms < last.ms && last.ms - ms < JITTER_MS) ms = last.ms
     last = {since, ms}
-    return {text: spanText(ms, true), runs: true}
+    return {ms, text: spanText(ms, true), runs: true}
   }
   function say() {
-    const {text: said, runs} = spoken()
+    const {ms, text: said, runs} = spoken()
+    TIMES.set(el, ms ?? null)
     if (text.data !== said) text.data = said
     return runs === true
   }
@@ -4196,6 +4413,7 @@ function filterRows(el) {
     const text = message(MESSAGES.get(count)?.messages, "shown", {shown: shown.filter(Boolean).length, total: rows.length})
     if (count.textContent !== text) count.textContent = text
   }
+  for (const table of el.querySelectorAll("table")) COUNTS.get(table)?.()
 }
 
 function extend(env, name, value) {
@@ -5251,6 +5469,10 @@ function elementView(el, b, env, rt) {
   if (b.bars) measureBars(el)
   if (b.ring) drawRing(el)
   if (b.line) drawLine(el, b.line, inner)
+  if (b.figure) sayFigure(el, b.figure, inner)
+  if (b.total) TOTALS.set(el, cells => sayTotal(el, b.total, cells, inner))
+  const table = b.table ? tableView(el, () => refresh()) : null
+  if (table) table.update()
   if (b.filtered) {
     filterRows(el)
     el.addEventListener("change", event => {
@@ -5269,6 +5491,8 @@ function elementView(el, b, env, rt) {
       if (b.bars) measureBars(el)
       if (b.ring) drawRing(el)
       if (b.line) drawLine(el, b.line, inner)
+      if (b.figure) sayFigure(el, b.figure, inner)
+      if (table) table.update()
       if (time) time.update()
       if (b.filtered) filterRows(el)
       if (editor) editor.update()
@@ -5711,7 +5935,10 @@ function repeatView(anchor, b, env, rt) {
     for (const [key, entry] of items) if (!next.has(key)) entry.view.dispose()
     items = next
     let ref = anchor
-    const entries = [...items.values()]
+    const given = [...items.values()]
+    // The reader of a table orders its rows (D222).
+    const order = SORTED.get(anchor.parentNode)
+    const entries = order ? order(given, entry => entry.view.nodes().find(n => n.localName === "tr")) : given
     for (let i = entries.length - 1; i >= 0; i--) {
       const nodes = entries[i].view.nodes()
       if (!nodes.length) continue
