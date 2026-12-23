@@ -94,7 +94,7 @@ The draft 4 carries text files only and neither resources nor a route table for 
 `ui-web-unsupported`. The four pages on the routes of a service (`machine`, `marks`, `messages`,
 `workbench`) stop with `ui-web-invalid`: without the table the writer cannot tell that the build
 of the service needs no page. Over protocol 3 every page equals its golden page, with Spec at
-`81573681`, the pin of the writers. The two service consoles build over the draft on the default
+`81573681`, the pin of the writers then. The two service consoles build over the draft on the default
 routes, and stop with `ui-web-invalid` on moved ones.
 
 ## Integration on 21 December 2026

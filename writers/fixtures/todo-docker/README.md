@@ -2,8 +2,8 @@
 
 `todo.spec` and `routes.spec` are copies of `examples/e2e/todo-docker/todo.spec` and
 `examples/e2e/todo-docker/routes.spec` of the spec repository (github.com/entaxis/spec) at commit
-`d458bb2807b9978eddd04ad6225e12c20006d7e0`, and the same at `81573681137232595213fb6fbd8e4297cb9d2d26`,
-the pin of `writers/Cargo.toml` on 2026-12-22. They are unchanged: `todo.spec` is the service model whose `todoApi : Api {}` serves the type `TodoTask`, the
+`d458bb2807b9978eddd04ad6225e12c20006d7e0`, and the same at `adc75e801d542b245bafe802dda5fe7fb8404dc9`,
+the pin of `writers/Cargo.toml` on 2026-12-23. They are unchanged: `todo.spec` is the service model whose `todoApi : Api {}` serves the type `TodoTask`, the
 same as at the earlier pins `b09f2d9`, `5618d6e`, `d0572a4` and `0078078`, and `routes.spec`, the same as at `b09f2d9`, is the default route table of
 its build `todo`, the five routes of `TodoTask` under `/api/todotasks`.
 
