@@ -1,13 +1,14 @@
 # A screen in a terminal
 
 Design for the gap `entaxis-ui-no-terminal-output`: resolved elements become rows of styled cells, and the bytes of
-the keyboard become the actions of the screen, with focus, scrolling and resize. Nothing of it is built. Line numbers
-refer to this repository at 2cfca1b.
+the keyboard become the actions of the screen, with focus, scrolling and resize. Step 1 of §7 is built: `2-tui/`
+holds the rows, the keys and `system Screen` over a tree written by hand. Line numbers refer to this repository at
+2cfca1b.
 
 The organization decided the two points of architecture on 2026-12-22: who resolves the elements (adr-0314) and who
 computes the layout in cells (adr-0315). The owner decided on 2026-12-23 what a record of a run keeps (adr-0326, §5).
 On the same day the organization decided what follows the older outputs beside the web (adr-0351, §1) and how a wrong
-path in a binding fails the check (adr-0359, §1). No point is open. Step 1 of §7 is ordered.
+path in a binding fails the check (adr-0359, §1). One point is open: the word of the model for a secret field (§2).
 
 ## 1. Form
 
@@ -19,25 +20,41 @@ of both lines, so the model and the kit stay as they are.
 | Part | Takes | Gives |
 |---|---|---|
 | resolve | the components of a screen, the program's values, the screen's own state | a tree of resolved elements |
-| rows | the tree, the width | lines of styled spans, and the place of each control |
-| bytes | the lines, the height, the first line shown | the bytes the terminal is sent |
+| rows (`rows.spec`, `text.spec`) | the tree, the width, a `View` | lines of styled spans, each naming its control |
+| keys (`keys.spec`) | bytes of the keyboard, what an earlier read left | keys, and the bytes of one that goes on |
+| bytes (`screen.spec`) | the last frame, the new one | the bytes the terminal is sent |
 | `system Screen` | size, bytes of the keyboard, a deadline | an event for each action, and the bytes to write |
 
-`Screen` keeps the width and the height, the first line shown, the focused control by its instance path, the drafts of
-the fields, the open disclosures and selected tabs, the bytes of a key that is not complete, and the last frame. Its
-operations are `resize`, `receive(data)`, `idle` (a lone Escape has no second byte, so a deadline ends it) and `paint`,
-which fires by itself when the frame differs from the one written. No host calls them by name (§5, The seam).
+`View` is what the person has done to the screen: the focus, the cursor, the drafts, the open disclosures and the
+chosen tabs. The functions take it as an argument, so a test draws a tree without a system.
 
-An application extends the system and links the event to its own part:
+`Screen` keeps the width and the height, the first line shown and whether the end stays in view, the parts of the
+`View`, the keys that wait, the bytes of a key that is not complete, and the last frame. The focus is the path of the
+instance, its parts joined with `/`. Its operations are `resize`, `receive(data)`, `write(field, text)`, with which the
+program sets a draft, `press`, which fires by itself for each key that waits, `idle` (a lone Escape has no second byte,
+so a deadline of 50 ms ends it) and `paint`, which fires by itself when no key waits and the frame differs from the
+last one. Each key is a step of its own, so the answer of the program to one is there before the next is taken. No host
+calls the operations by name (§5, The seam).
+
+Its events are `Acted` with the action and its arguments, `Painted` with the bytes, and `Ended` after a Ctrl-C that no
+action takes.
+
+An application extends the system, gives the tree and links the event to its own part:
 
 ```
 #[extends(Screen)]
 system Desk {
     part day: Day {};
-    let arguments: Map<String, Any> = {day: {note: parts.day.note}};
+    let tree: ui::Instance = desk(parts.day.phase, state.drafts);
     deliver { Acted: [day.act]; }
 }
 ```
+
+A part that sets a draft emits an event of its own, and the application declares `write` again with `#[on(…)]` that
+event: a reaction names the system that emits, and `Screen` cannot know it (`2-tui/cases/chat.spec`).
+
+The tree is a `let` and cannot be the input of an operation: the rules of `ui::ResolvedRun` call functions of the model
+without a body, so Spec cannot judge an input that holds a run and refuses it (`rule`).
 
 ### What was tried
 
@@ -136,8 +153,13 @@ of a component of the kit.
 - **Lines.** A column stacks its children, a row puts them beside each other and wraps when they do not fit. A cell is
   8 logical units wide, so 80 columns are 640 units and 40 columns are 320, and a variant by width means the same in a
   terminal and in a page.
-- **Controls.** Button `[ Save  s ]`, checkbox `[x]`, field `Name: text`, secret field `*`, disclosure `>` and `v`,
-  badge `[late]`, a bar and a meter in block characters with their text.
+- **Controls.** Button `[ Save  s ]`, checkbox `[x]`, option `(x)`, field `Name: text` and `Name*: text` when its form
+  needs a value, disclosure `>` and `v`, the chosen tab and a text with a tone between brackets, a bar and a meter in
+  block characters with their text. Code stands between backquotes, the help of a field below it.
+- **A secret field is not built.** The model has no word that says a field is secret, so a terminal would show what is
+  typed. Until it has one, a screen must not ask for a password.
+- **Narrow.** Where a column of a table would cut a word of up to 12 cells, each row of the table becomes a block of
+  `Header: cell`. Rows behind a mark have at least 8 cells, else they stand below it over the whole width.
 - **No meaning by colour alone.** Focus is reverse video. A tone always has its text or mark beside its colour. The
   colours are the terminal's own 16, so the reader's theme holds.
 - **Width of a character.** One cell, two for the wide East Asian ranges and emoji, none for a combining mark, from a
@@ -149,11 +171,22 @@ of a component of the kit.
 - **One region scrolls.** Without a Scroll the whole screen does. With one, it takes the rows that the elements above and
   below leave, and those stay in place. While its last row is shown, new rows keep the end in view. After the reader
   scrolled up, the same rows stay in view while the content grows.
-- **Too small.** Below 16 columns or 8 rows the screen shows one line that asks for more room.
+- **Keys.** Tab and Shift-Tab move the focus in a circle, Enter and Space take a control, Enter in a field sends its
+  form. Page Up, Page Down, Home and End move the rows unless the field uses them, Up and Down when no action takes
+  them. A form that misses a value it needs sends nothing, and the focus goes to the field.
+- **The focus stays in view** when it moves and after another size, with what belongs to the control: the help of a
+  field and the text of an open disclosure.
+- **Too small.** Below 16 columns or 8 rows the screen shows one line that asks for more room, `Enlarge window` unless
+  the application gives another text. No key but Ctrl-C does anything there.
 
 ## 3. What a terminal cannot show
 
-A rule of the screen's type names each such element at check time, before a build:
+**Built with step 1**, for a tree that the program computes: `unshown(tree)` lists each such element with the class of
+the refusal and its address, as `ui-inexpressible: Image at desk/photo`. The screen shows this list in place of the
+tree, and an invariant of `Screen` breaks, so `spec test` of the program fails. A type rule would not do: it judges an
+input and a written state, and the tree is neither.
+
+**With the resolver (step 2)**, a rule of the screen's type names each such element at check time, before a build:
 
 ```
 error[check-failed]: `probe::desk` breaks the type rule `probe::unshown(self.root) == []` of
@@ -174,6 +207,10 @@ The other 24 kinds and 18 controls are shown. A link to another site is its text
 branch that is not taken is refused as well, because the rule reads the component and not one state of it.
 
 ## 4. The four finds
+
+The resolved element, `ui::Instance`, has the words since step 1: `actions` (a list of `ui::ResolvedAction`: the event,
+the name, the arguments and the `stroke`), `tone`, `initial`, the first text of a field, and `rows`. `ui::Element` has
+`rows`, the most rows a TextField with several lines shows. The page writer refuses `rows` by name.
 
 1. **An action without a service.** An `ui::Action` with neither `transport` nor `run` is the program's own: the screen
    emits its name with its arguments, and the application takes the event. The model allows it today. The page writer
@@ -198,7 +235,7 @@ on 2026-12-23 for what this page lacked:
 |---|---|
 | The transcript scrolls, the editor and its status stay | One region that scrolls (§2) |
 | An answer that grows while the reader reads above it | The same rule |
-| A draft of up to 7 rows, a line break with Ctrl-J, a pasted text as one insertion | A TextField with several lines, in the first step. It needs a word in the model: today only CodeEditor has lines |
+| A draft of up to 7 rows, a line break with Ctrl-J, a pasted text as one insertion | A TextField with `rows` |
 | Up and Down recall earlier prompts, while the field has the focus | A key the field does not use goes to the program as an action |
 | A list of commands above the draft as soon as it begins with `/` | A Repeat of buttons that the program shows. The keys Up, Down and Enter reach it as actions while the field keeps the focus |
 | Ctrl-C cancels a turn, else clears the draft, else ends | Ctrl-C is a key (§5) |
@@ -206,7 +243,10 @@ on 2026-12-23 for what this page lacked:
 | Markdown of an answer as styled text | Runs with tones, made by the program |
 
 A **key that the field does not use** is an extension of find 2: `stroke` may name Up, Down, Escape or a key with Ctrl,
-and the action is taken while a field has the focus. A printable key stays text there.
+and the action is taken while a field has the focus. A printable key stays text there. The names are a printable
+character itself, `up`, `down`, `left`, `right`, `delete`, `backspace`, `escape`, `ctrl-` with a letter, and `alt-` with
+a character. The arrows, `home`, `end`, `pageup`, `pagedown` and `delete` take `shift-`, `alt-` or `ctrl-` before their
+name.
 
 ## 5. What it needs from the host and from Spec
 
@@ -303,7 +343,8 @@ a lone Escape, a sequence cut in two), changes the size to 40x12 and feeds the r
 - One case for each refusal of §3 holds the name in its message.
 - A value with an escape sequence, a wide character at the edge of a row, and a screen of sixteen levels are cases of
   their own.
-- The gate runs both commands as steps of `task check`.
+- The gate runs both commands as steps of `task check` (`task terminal`). `spec test 2-tui/cases` compares whole frames
+  as a person reads them, and the two scenario files run in the simulator and in built Rust.
 
 The trial of §1 has this form already. Its 11 trace lines are the same in the simulator, in the interpreter and in
 built Rust, each without and with optimization.
@@ -313,8 +354,8 @@ compares its bytes with the scenario's.
 
 ## 7. Order of the build
 
-1. `rows`, `bytes`, `Screen` with the region that scrolls and the field with several lines, and the closing test over a
-   tree written by hand. Both questions that stood here are answered in §1.
+1. Done: `rows`, `bytes`, `Screen` with the region that scrolls and the field with several lines, and the closing test
+   over a tree written by hand (`2-tui/cases/desk.spec`).
 2. The resolver over the components of the kit, and the refusals of §3. It waits for `declares` (§1). Its limit
    for a frame is written down and measured before step 3.
 3. `stroke` in the model, the reader and the page writer.
