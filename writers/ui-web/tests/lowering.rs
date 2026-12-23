@@ -40,6 +40,8 @@ fn spec_checkout() -> &'static Path {
         let cargo = std::env::var("CARGO").unwrap_or_else(|_| env!("CARGO").into());
         let out = Command::new(cargo)
             .args(["metadata", "--format-version", "1", "--locked", "--offline"])
+            // The crates of other platforms are on no machine that only built here.
+            .args(["--filter-platform", "host-tuple"])
             .arg("--manifest-path")
             .arg(root().join("writers/Cargo.toml"))
             .output()
