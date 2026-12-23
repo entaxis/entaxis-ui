@@ -25,7 +25,7 @@ of both lines, so the model and the kit stay as they are.
 `Screen` keeps the width and the height, the first line shown, the focused control by its instance path, the drafts of
 the fields, the open disclosures and selected tabs, the bytes of a key that is not complete, and the last frame. Its
 operations are `resize`, `receive(data)`, `idle` (a lone Escape has no second byte, so a deadline ends it) and `paint`,
-which fires by itself when the frame differs from the one written.
+which fires by itself when the frame differs from the one written. No host calls them by name (§5, The seam).
 
 An application extends the system and links the event to its own part:
 
@@ -202,10 +202,42 @@ the native library.
    neither.
 2. The calls in the served module and in the native library, where `V2_Poll` answers their sources.
 3. Scripted answers of the contract in the simulator, as the other host contracts have them.
-4. A program for Rust that serves such a system. Today `spec build --entry service --target rust` refuses: "a service of
-   a model that reads the clock or fires by itself takes its clock from the runner (docs/run.md §1.5), on Cir/WasiWasm32
-   only: on Rust/LinuxX64 no runner serves it". This is the part adr-0237 describes, with the terminal of the host
-   linked in. Both ways are tested, WebAssembly and native.
+4. A fourth kind of native program. Since 78a1edbf of https://github.com/entaxis/spec, `spec build --entry service
+   --target rust/linux-x64` writes one static program for a model that a host polls, with entries for UDP, media and
+   protected SIP (its `docs/build.md` §4.9, Native program). The terminal is one more entry of the same form. This is
+   the part adr-0237 describes, with the terminal of the host linked in. Both ways are tested, WebAssembly and native.
+5. An end that the program chooses. The native program ends today by a signal, or after one when its poll has nothing
+   left. A terminal program ends with status 0 without a signal once its terminal is closed and its poll has nothing
+   left.
+
+### The seam: the calls, and no name of this repository
+
+The host's entry polls the model (`V2_Poll`) and hands each answer back (`V2_Apply`), as it does for a socket. What it
+serves are the operations a model binds with `via boundary::terminal_*`. It knows neither `Screen` nor the name of one
+of its operations, so another terminal program needs nothing of this package, and this package can rename its own.
+
+`Console`, a small system in `2-tui/`, holds the terminal and the application's screen as a part. It is written in
+step 6 of §7:
+
+| In `Console` | Bound to | Becomes in `Screen` |
+|---|---|---|
+| `open`, fires by itself at the start | `terminal_open` | `resize` with the first size, before the first frame |
+| `read`, a source of the poll | `terminal_try_read` | `receive(data)` |
+| `sized`, a source of the poll | `terminal_try_size` | `resize` |
+| `write`, fires by itself when the frame differs from the one written | `terminal_write` | (nothing) |
+| `leave`, fires by itself when the application has ended | `terminal_close` | (nothing) |
+| `stop` | `service_stopping`, which exists | the application's own end |
+
+- **`data` is octets, not a text.** A read can end in the middle of a character or of a key. `Screen` keeps the rest.
+- **`idle` is no call of the host.** It is an operation with `#[at(…)]` in `Screen`. The poll gives its instant as
+  `due`, as for every deadline, so the entry has no timer for a key of its own.
+- **`paint` is no call of the host.** The model fires it, and what reaches the host is the bytes of `terminal_write`.
+  The host settles the model after each source it takes, so one read gives at most one frame.
+- **The input ended** (`closed`) is answered like a stop: `Console` closes the terminal.
+
+Tried with `spec check` of 78a1edbf, with `udp_bind`, `udp_try_recv` and `udp_send` in the place of the terminal's
+calls: a part that receives, a deadline in the part, a write that fires by itself and the stop, 0 errors. It was not
+built.
 
 Everything before the real terminal needs none of these: §1 to §4 and the closing test run on what Spec has today.
 
@@ -237,4 +269,4 @@ compares its bytes with the scenario's.
 3. `stroke` in the model, the reader and the page writer.
 4. The rules of width in Spec, then the Rust modules of §1 go.
 5. `frames` in the reader.
-6. The binding to the host, when §5 is there.
+6. `Console`, the binding to the host, when §5 is there.
