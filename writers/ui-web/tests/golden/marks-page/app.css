@@ -1075,6 +1075,9 @@ form[aria-busy="true"] { cursor: progress; }
 .kit-run-line[data-tone="error"] { color: var(--ui-error); }
 .kit-run-line[data-tone="warn"] { color: var(--ui-warn); }
 
+/* The place that an address names by an ID as an earlier page wrote it: out of the flow. */
+.ui-fragment { position: absolute; }
+
 /* Tabs: a native radio group per tab set; each tab's panel shows while its radio is checked, the
    first one while none is. The legend and the radios are hidden from sight, not from assistive
    technology: clipped to nothing, out of the flow. */

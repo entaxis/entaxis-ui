@@ -49,6 +49,10 @@
 //!   (`initial`, D136).
 //! - the comment `ui:<n>`: `{"t": parts}`, a live text after it.
 //!
+//! An element with `fragments`, texts, starts with an empty `span` for each,
+//! which has it as its ID, unless the text is the element's own ID
+//! (records/console-design.md D218).
+//!
 //! A staged node `{"raw": text}` is markup written as it is: the SVG of an
 //! image, which the writer held to its rules (records/console-design.md
 //! D161).
@@ -227,6 +231,10 @@ impl Writer {
                 attributes.push((name.clone(), resolve(parts, &ctx.paths)));
             }
         }
+        let own = attributes
+            .iter()
+            .find(|(name, _)| name == "id")
+            .map(|(_, id)| id.clone());
         for (_, parts) in attributes.iter().filter(|(name, _)| name == "id") {
             self.id(parts, &ctx.tests);
         }
@@ -276,6 +284,19 @@ impl Writer {
         // A void element has no end tag: an input, and the logo of a brand (D118).
         if matches!(tag, "input" | "img") {
             return;
+        }
+        for id in node
+            .get("fragments")
+            .and_then(Json::as_array)
+            .into_iter()
+            .flatten()
+        {
+            if own.as_ref() != Some(id) {
+                self.id(id, &ctx.tests);
+                let id = escape(id.as_str().expect("a fragment is a text"));
+                self.out
+                    .push_str(&format!("<span id=\"{id}\" class=\"ui-fragment\"></span>"));
+            }
         }
         self.kids(node, &ctx);
         self.out.push_str(&format!("</{tag}>"));

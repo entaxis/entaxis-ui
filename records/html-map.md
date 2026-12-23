@@ -52,7 +52,7 @@ An element that becomes a run or a text joins the texts beside it. Whitespace be
 |---|---|---|---|
 | `class` | 209 | 688 | No part of this map. See [Classes](#classes). |
 | `href` | 37 | 68 | The destination: a document of the site, an anchor, a file beside the page or an absolute address. The model names a document from the site's root, so the reader resolves `../` against the file of the page. |
-| `id` | 24 | 92 | The ID. Every element of the model needs one, so an element without it gets one from its place. |
+| `id` | 24 | 92 | The ID, and as it is written the fragment by which a link from outside finds the element (D218). Every element of the model needs an ID, so an element without one gets it from its place. |
 | `aria-label` | 15 | 44 | The label where the kind takes one, refused by name elsewhere. |
 | `role` | 15 | 27 | `status` is the role Status, `region` and `group` are Group, `img` on a drawing is refused with it. |
 | `scope` | 8 | 20 | Left out: the writer writes it from the place of the header cell. |

@@ -206,6 +206,7 @@ type Element {
     id : Text
     kind : ElementKind
     anchor : Option<Binding>
+    fragment : Option<TextRuns>
     text : Option<TextRuns>
     destination : Option<Destination>
     capability : Option<Text>

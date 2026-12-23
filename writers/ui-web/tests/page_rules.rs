@@ -186,6 +186,68 @@ fn an_id_is_unique_in_its_page() {
     );
 }
 
+/// A fragment is a second ID, written as it is, at the start of what its
+/// element holds (records/console-design.md D218): a list and a row hand it to
+/// their first, and an element whose own ID it is needs none.
+#[test]
+fn a_fragment_is_an_id_as_it_was_written() {
+    let list = |id: &str, fragments: [&str; 2]| {
+        [
+            ROOT.to_string(),
+            element(
+                "root",
+                id,
+                "UnorderedList",
+                "    children = [a_body, b_body]\n    fragment = top_runs\n",
+            ),
+            runs("top", fragments[0]),
+            bodies(&["a", "b"]),
+            element("a", "one", "ListItem", "    text = a_runs\n"),
+            runs("a", "A"),
+            element(
+                "b",
+                "two",
+                "ListItem",
+                "    text = b_runs\n    fragment = place_runs\n",
+            ),
+            runs("b", "B"),
+            runs("place", fragments[1]),
+        ]
+        .concat()
+    };
+    assert_eq!(
+        shown(&list("start", ["all", "g_two.x"])),
+        "<ul id=\"start\"><li id=\"start.one\"><span id=\"all\" class=\"ui-fragment\"></span>A</li>\
+         <li id=\"start.two\"><span id=\"g_two.x\" class=\"ui-fragment\"></span>B</li></ul>"
+    );
+    for (ids, id) in [(["all", "all"], "all"), (["all", "start.one"], "start.one")] {
+        let (code, message) = refused(&list("start", ids));
+        assert_eq!(code, "ui-web-invalid", "{message}");
+        assert!(
+            message.contains(&format!("two elements with the ID `{id}`")),
+            "{message}"
+        );
+    }
+    let (_, message) = refused(&list("start", ["all", "a place"]));
+    assert!(
+        message.contains("an ID is a text without white space"),
+        "{message}"
+    );
+
+    let own = |id: &str| {
+        let fields = "    text = root_runs\n    fragment = place_runs\n";
+        [
+            ROOT.to_string(),
+            element("root", id, "Text", fields),
+            runs("root", "A"),
+            runs("place", "start"),
+        ]
+        .concat()
+    };
+    assert_eq!(shown(&own("start")), "<p id=\"start\">A</p>");
+    assert!(shown(&own("other")).contains("<span id=\"start\" class=\"ui-fragment\"></span>A</p>"));
+}
+
 /// `valid_page` 1, a link with a text and children, and 2, a link in a
 /// link; a link of children alone shows them.
 #[test]

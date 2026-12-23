@@ -934,11 +934,13 @@ impl<'a> Screen<'a, '_> {
                     let of = self.found.anchors.entry(self.part.name.clone());
                     of.or_default().insert(id.clone(), path.join("."));
                 }
+                attributes.push(word("fragment", &id, e.span));
                 word("id", &id, e.span)
             }
             Some(value) => {
                 let written = self.printer.text(&value);
                 let expr = self.hole("anchor", "String", written, "\"\"", e.span);
+                attributes.push(bound("fragment", expr.clone(), e.span));
                 bound("id", expr, e.span)
             }
             None => self.own_id(&e.tag, e.span),

@@ -40,4 +40,5 @@ at `6948357`. No repository of a user was read, so the list cannot say which par
    ([an example](../writers/fixtures/old-catalog)).
 
 `task writers:old` does steps 2 to 4 for a page of the old catalog and compares it with the page that the old line
-wrote: the same title, texts, links and landmarks. An app with a session is not covered.
+wrote: the same title, texts, links and landmarks, and the same place behind each address with a `#`. An app with a
+session is not covered.

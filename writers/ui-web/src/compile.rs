@@ -23,8 +23,9 @@
 //!   "add"?: var, "remove"?: {"of": var, "key": expr}, "messages"?:
 //!   messages, "label"?: parts, "marks"?: {"current"?: expr, "enabled"?:
 //!   expr, "taken"?: expr, "maybe"?: expr, "failing"?: expr}, "editor"?:
-//!   editor}` (`marks`: the live marks of a Graph's SVG,
-//!   records/console-design.md D121, D123, D168),
+//!   editor, "fragments"?: [text]}` (`marks`: the live marks of a Graph's SVG,
+//!   records/console-design.md D121, D123, D168; `fragments`: IDs of places at
+//!   the start of the element, D218),
 //!   `{"t": parts}`,
 //!   `{"if": expr, "c": [node]}`,
 //!   `{"each": expr, "as": var, "key": expr, "pos"?: var, "c": [node]}`
@@ -5116,8 +5117,57 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if let Some(action) = press {
             node.extra.insert("press".into(), action);
         }
-        Ok(vec![node.json()])
+        let mut node = node.json();
+        if let Some(id) = el.reference("fragment")? {
+            let Json::String(id) = self.runs(id, scope)? else {
+                return Err(el.unsupported(LIVE_FRAGMENT));
+            };
+            if place.live {
+                return Err(el.unsupported(LIVE_FRAGMENT));
+            }
+            if id.is_empty() || id.contains(char::is_whitespace) {
+                return Err(el.invalid(format!(
+                    "the fragment `{id}`: an ID is a text without white space"
+                )));
+            }
+            if !stand(&mut node, &id) {
+                return Err(el.unsupported(format!(
+                    "the fragment `{id}` on {what}: a fragment stands at the start of what an \
+                     element holds, and nothing known when the page is built stands there"
+                )));
+            }
+        }
+        Ok(vec![node])
     }
+}
+
+const LIVE_FRAGMENT: &str = "a fragment known only at run time: a browser looks for the place an \
+                             address names before the page is filled";
+
+/// Puts the ID `id` at the start of the staged `node`: in it, or in the first
+/// that a list, a table, a row or a disclosure holds, which take no text of
+/// their own. Whether there is such a place (records/console-design.md D218).
+fn stand(node: &mut Json, id: &str) -> bool {
+    let tag = tag_of(node);
+    let first = node.get("seg").is_some()
+        || matches!(
+            tag,
+            Some("details" | "dl" | "ol" | "table" | "tbody" | "thead" | "tr" | "ul")
+        );
+    if first {
+        let kids = node.get_mut("c").and_then(Json::as_array_mut);
+        return kids
+            .and_then(|k| k.first_mut())
+            .is_some_and(|k| stand(k, id));
+    }
+    if matches!(tag, None | Some("img" | "input" | "select" | "textarea")) {
+        return false;
+    }
+    match node.get_mut("fragments").and_then(Json::as_array_mut) {
+        Some(ids) => ids.push(json!(id)),
+        None => node["fragments"] = json!([id]),
+    }
+    true
 }
 
 /// What the node of an element needs of its checks, its semantics, its

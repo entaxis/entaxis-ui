@@ -1325,6 +1325,10 @@ impl<'a> Lower<'a> {
         if anchor.is_some() {
             fields.push(("anchor", format!("{n}_id")));
         }
+        // The ID of a page of UI 0.6.x as it was written (D218).
+        if get("fragment").is_some() {
+            fields.push(("fragment", format!("{n}_fragment")));
+        }
         if e.text.is_some() {
             fields.push(("text", format!("{n}_runs")));
         }
@@ -1408,6 +1412,9 @@ impl<'a> Lower<'a> {
 
         if let Some(expr) = anchor {
             self.binding(format!("{n}_id"), expr, None);
+        }
+        if let Some(a) = get("fragment") {
+            self.attribute_runs(format!("{n}_fragment"), a);
         }
         if let Some(body) = &e.text {
             self.text_runs(&n, body);

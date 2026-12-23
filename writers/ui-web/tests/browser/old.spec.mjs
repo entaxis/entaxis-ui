@@ -36,3 +36,36 @@ test("the page of gaps of the old catalog says the same on this line", async ({p
   expect(old.landmarks.map(([role]) => role)).toEqual(["banner", "navigation", "main", "contentinfo", "navigation"])
   expect(await said(page, NEW)).toEqual(old)
 })
+
+/** Where the page stands when an address with the fragment `id` opens it: the text from the target of
+    the browser on, and whether that target is in view. */
+const opened = async (page, url, id) => {
+  await page.goto(`${url.href}#${id}`)
+  return page.evaluate(() => {
+    const target = document.querySelector(":target")
+    if (!target) return null
+    const rest = document.createRange()
+    rest.setStart(target, 0)
+    rest.setEndAfter(document.body.lastChild)
+    // A window scrolls by whole pixels, and an element stands at a part of one.
+    const top = Math.round(target.getBoundingClientRect().top)
+    return {
+      text: rest.toString().replace(/\s+/g, "").slice(0, 80),
+      inView: target.getClientRects().length > 0 && top >= 0 && top < innerHeight,
+    }
+  })
+}
+
+test("a link from outside to a place of the old page finds it on this line", async ({page}) => {
+  await page.goto(OLD.href)
+  const ids = await page.evaluate(() => [...document.querySelectorAll("[id]")].map(e => e.id))
+  expect(ids).toContain("g-share-expiry")
+  const places = async url => {
+    const all = {}
+    for (const id of ids) all[id] = await opened(page, url, id)
+    return all
+  }
+  const old = await places(OLD)
+  for (const place of Object.values(old)) expect(place).toMatchObject({inView: true})
+  expect(await places(NEW)).toEqual(old)
+})

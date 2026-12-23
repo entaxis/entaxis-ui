@@ -167,7 +167,11 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // An element: its local ID, kind, content, destination, layout request,
 // appearance, semantics, event bindings and ordered children. `anchor` binds
 // the page-unique ID a caller supplies (a kit component's `id` parameter);
-// the resolved Instance takes it, else the local ID. `text` holds the runs
+// the resolved Instance takes it, else the local ID. `fragment` is a second
+// ID, written as it is: a link from outside the site finds the element by
+// it, such as one that an earlier page of the same address gave. It is
+// known when the page is built and unique in the page like every ID
+// (records/console-design.md D218). `text` holds the runs
 // of a Text, Heading, Link, Host, ListItem, Quote, HeaderCell, Cell,
 // Caption, DescriptionTerm or DescriptionDetails; a Cell, a ListItem and a
 // DescriptionDetails hold runs or children, such as a badge, a form or a
@@ -458,6 +462,7 @@ struct Element {
     id: String;
     kind: ElementKind;
     anchor: Binding?;
+    fragment: TextRuns?;
     text: TextRuns?;
     destination: Destination?;
     capability: String?;

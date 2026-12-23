@@ -41,6 +41,8 @@ page got from its call: a system whose local value is the view, and a screen tha
   test around it, and so does an element that holds nothing. A table cell stays, because it holds a column.
 - An element without an ID gets `<tag>-<n>`, a call `<name>-<n>`. A call at the root of a component adds nothing
   to the path. A link to an ID of the same file gets the whole path of that ID.
+- An ID that the old file wrote stays on the page as it was, as the fragment of its element (D218). A link that
+  people kept, `gaps.html#g-share-expiry`, opens the page at the same place.
 - `body`, `html`, `thead` and `tbody` are frames: what they hold stays. `head` and what it holds goes, because the
   `Page` declares it.
 
@@ -66,7 +68,8 @@ It cannot do these yet:
 `task writers:old` takes the page of gaps of the example `consumer-views` of the catalog, at the revision that
 `Served.yml` pins: `GrvGapsPage` and the ten components that it calls. It reads them, builds the page over the
 record of the example and the functions of the catalog, and opens it beside the page that the old line wrote.
-Title, texts, links and landmarks are the same, in the same order. The project gives the values of the site
+Title, texts, links and landmarks are the same, in the same order, and each ID of the old page opens the new one at
+the same text. The project gives the values of the site
 ([desk.spec](../writers/fixtures/old-catalog/desk.spec)). The catalog is private, so no file of it is kept here.
 
 The reader ran over all 125 component files of the view packages of the catalog on 2026-12-23, each package beside the

@@ -1956,3 +1956,19 @@ A screen of this line reads paths. `spec read jsx` on old files writes the scree
 - **A component without a form is replaced by a file of its name.** The reader takes files and knows no package of its own.
 - **The class map waits.** A class changes no text, link or landmark. Each goes with an entry, and a kind of a kit in its
   place is for the project that asks for it.
+
+**D218 An element has a second ID, written as it is, for the links that people keep (2026-12-23, org; test: the browser
+comparison of `task writers:old`, `a_fragment_is_an_id_as_it_was_written`).** *Cause.* The ID of an element is its
+instance path (D34), so `gaps.html#g-share-expiry`, an address of the old line, opened the new page at its top.
+
+- **`Element.fragment`.** Its text is an ID beside the instance path. The page has an empty `span` with it at the start of
+  what the element holds, out of the flow, so the browser finds the place without a script. A list, a table, a row and a
+  disclosure hand it to the first element in them, because they hold no text of their own.
+- **The path stays the ID.** The labels, the inputs and the runtime name an element by its path, and two components may
+  use one local ID.
+- **Unique in the page.** It is held to the rule of every ID, so a fragment that is another element's path is refused too.
+  A fragment that is the path of its own element is not written again.
+- **Known when the page is built.** The browser looks for the place before a page is filled, so a fragment from the data
+  of a service is refused by name.
+- **The reader of the old pages binds it for each `id` it reads.** Authored JSX has no attribute for it: a new page has no
+  earlier address to keep.
