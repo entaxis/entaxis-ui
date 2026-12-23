@@ -223,6 +223,9 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // a CodeEditor, where it moves the focus without it; `initial` the live
 // text a TextField's or a CodeEditor's draft takes from the data until the
 // person edits it (records/console-design.md D129, D131, D134 to D136).
+// `rows` is how many rows a TextField with several lines shows at most, a
+// Natural of at least 1; without it a TextField has one line and takes no
+// line break (records/terminal-design.md §4).
 // `source` is the picture of an Image: a `std::core::Resource` of placement
 // Product that the build ships (spec docs/resources.md), whose bytes a
 // writer's request carries; ui-web writes an SVG into the page and any other
@@ -316,6 +319,8 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 //   or semantics.control == TextField;
 // a CodeView has lines.
 // Also needs `present` evaluated at check time.
+// Several lines belong to a text field: present(rows) implies
+// semantics.control == TextField. Needs `present` evaluated at check time.
 // Open: text, a destination, a capability, `enabled`, `available` and a
 // form scope appear only on the kinds that take them. Needs `present`
 // evaluated at check time. The writer holds `available` to a
@@ -387,6 +392,9 @@ fn raisedEvents(kind: ElementKind, semantics: Semantics?, events: List<EventBind
 fn editorAttributes(semantics: Semantics?, markers: Binding?, tabIndents: Binding?, lines: Binding?, file: Binding?, initial: Binding?) -> Bool;
 
 #[undeclared]
+fn severalRows(semantics: Semantics?, rows: Binding?) -> Bool;
+
+#[undeclared]
 fn noNestedControl(kind: ElementKind, children: List<Body>) -> Bool;
 
 #[undeclared]
@@ -423,6 +431,7 @@ codeLanguage(self.semantics, self.language),
 formScope(self.semantics, self.as, self.events),
 raisedEvents(self.kind, self.semantics, self.events),
 editorAttributes(self.semantics, self.markers, self.tabIndents, self.lines, self.file, self.initial),
+severalRows(self.semantics, self.rows),
 !spec01::present(self.text) || (self.kind == ElementKind.Text || self.kind == ElementKind.Heading || self.kind == ElementKind.Link || self.kind == ElementKind.Host || self.kind == ElementKind.ListItem || self.kind == ElementKind.Quote || self.kind == ElementKind.HeaderCell || self.kind == ElementKind.Cell || self.kind == ElementKind.Caption || self.kind == ElementKind.Bar || self.kind == ElementKind.RingPart || self.kind == ElementKind.DescriptionTerm || self.kind == ElementKind.DescriptionDetails),
 !spec01::present(self.destination) || (self.kind == ElementKind.Link || self.kind == ElementKind.Host),
 !spec01::present(self.capability) || self.kind == ElementKind.Host,
@@ -433,6 +442,7 @@ editorAttributes(self.semantics, self.markers, self.tabIndents, self.lines, self
 !spec01::present(self.lines) || self.kind == ElementKind.Text,
 !spec01::present(self.file) || self.kind == ElementKind.Text,
 !spec01::present(self.initial) || self.kind == ElementKind.Text,
+!spec01::present(self.rows) || self.kind == ElementKind.Text,
 !spec01::present(self.enabled) || self.kind == ElementKind.Button,
 !spec01::present(self.available) || self.kind == ElementKind.Column,
 !spec01::present(self.as) || self.kind == ElementKind.Column,
@@ -470,6 +480,7 @@ struct Element {
     lines: Binding?;
     file: Binding?;
     initial: Binding?;
+    rows: Binding?;
     source: std::core::Resource?;
     layout: Layout?;
     appearance: Appearance?;
@@ -903,6 +914,24 @@ struct RouteIntent {
     id: String;
 }
 
+// An action of a resolved instance: the event that takes it, its name and the
+// values of its arguments, by parameter. `stroke` names the one key that
+// takes it on a target with keys: a printable character, or `up`, `escape`
+// or `ctrl-r` (records/terminal-design.md §4).
+#[seq(147)]
+#[rules([
+self.action != "",
+self.stroke != ""
+])]
+struct ResolvedAction {
+    #[default(UiEvent.Press)]
+    event: UiEvent;
+    action: String;
+    #[default({})]
+    arguments: Map<String, Any>;
+    stroke: String?;
+}
+
 // A resolved instance (§5 Instance): the result of one projection for one
 // input and state revision. `path` is the instance path, `id` the local ID
 // unique in its page, `name` the accessible name, `content` the resolved runs
@@ -913,6 +942,10 @@ struct RouteIntent {
 // the resolved level of a heading (Semantics.level); `language` the
 // resolved language of a code block (Element.language); `min`, `max`,
 // `low`, `high` and `optimum` the resolved numbers of a meter.
+// `actions` are what its events take, `tone` the resolved tone of Appearance,
+// `initial` the first text of a field's draft and `rows` how many rows a
+// text field with several lines shows at most: a field without `rows` has
+// one line and takes no line break.
 // A control's role, name and content (controls.spec control_shape).
 // A form key, a requirement and an option value on the controls that
 // take them (0.6.x form_controls).
@@ -978,7 +1011,12 @@ self.href == "" || spec01::matches(self.href, "#[a-zA-Z0-9_.-]*") || (spec01::ma
 spec01::matches(self.external, "https?://[A-Za-z0-9.-]+") || spec01::matches(self.external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}") || spec01::matches(self.external, "https?://[A-Za-z0-9.-]+[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") || spec01::matches(self.external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") || spec01::matches(self.external, "https?://\\[::1\\]") || spec01::matches(self.external, "https?://\\[::1\\]:[0-9]{1,5}") || spec01::matches(self.external, "https?://\\[::1\\][/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") || spec01::matches(self.external, "https?://\\[::1\\]:[0-9]{1,5}[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*"),
 all(spec01::split(spec01::replace(spec01::afterFirst(self.external, "://"), "[:/?#].*", ""), "."), |l| spec01::matches(l, "[A-Za-z0-9-]+") || spec01::startsWith(spec01::afterFirst(self.external, "://"), "[::1]")),
 spec01::matches(self.language, "[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}"),
-validChapter(self.kind, self.path, self.content, self.name, self.destination)
+validChapter(self.kind, self.path, self.content, self.name, self.destination),
+spec01::unique(self.actions),
+self.tone == "neutral" || self.tone == "ok" || self.tone == "info" || self.tone == "warn" || self.tone == "error",
+!spec01::present(self.initial) || self.role == Role.Field,
+!spec01::present(self.rows) || self.control == Control.TextField,
+self.rows >= spec01::natural(1)
 ])]
 struct Instance {
     path: List<String>;
@@ -1018,4 +1056,9 @@ struct Instance {
     low: String?;
     high: String?;
     optimum: String?;
+    #[default([])]
+    actions: List<ResolvedAction>;
+    tone: String?;
+    initial: String?;
+    rows: Natural?;
 }

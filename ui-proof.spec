@@ -111,8 +111,8 @@ fn ui_import_problems(source: String, imports: List<String>) -> List<String> {
 
 /// Detect a new package or part left out of the measured world. The template for creation reads a
 /// per-consumer profile and is checked by the isolated runner. The Entaxis Spec units under
-/// .model/, the writers' fixtures under writers/ and the console's unit under console/ are no
-/// packages of this world.
+/// .model/ and 2-tui/, the writers' fixtures under writers/ and the console's unit under console/
+/// are no packages of this world.
 fn ui_bound_source(path: String) -> Bool {
     let owners = ui_owners(path);
     endswith(path, ".spec") && path != "runner/collections/entaxis-ui-creation.spec"
@@ -128,6 +128,7 @@ fn ui_bound_source(path: String) -> Bool {
                     "ui-proof/console",
                     "ui-proof/jsx_kit",
                     "ui-proof/served",
+                    "ui-proof/terminal",
                 ],
                 owner,
             ),
@@ -268,12 +269,13 @@ system Boundary {
 
     /// entaxis:systems/1 is deprecated and frozen here (records/migration.md). A fix changes an
     /// existing file; no new source file joins the old format. The Entaxis Spec units under
-    /// .model/, writers/, console/, kit/ and served/ also end in .spec and are not counted.
+    /// .model/, 2-tui/, writers/, console/, kit/ and served/ also end in .spec and are not counted.
     #[better(lower)]
     measure spec_files = len(
             filter(
                 let.files,
                 |f| f.ext == "spec" && !startswith(f.path, ".model/")
+                    && !startswith(f.path, "2-tui/")
                     && !startswith(f.path, "writers/")
                     && !startswith(f.path, "console/")
                     && !startswith(f.path, "kit/")
@@ -569,10 +571,10 @@ file-set swift {
     paths: ["2-swift/**.spec", "targets/swiftui/**.spec", "targets/swiftui/README.md"];
 }
 
-/// The terminal target can grow independently.
+/// The rows, the keys and the screen of a terminal, in the active Spec, and their cases.
 file-set terminal {
     kind: "ui-owner";
-    paths: ["2-tui/**.spec"];
+    paths: ["2-tui/**"];
 }
 
 /// Web composition and packaging, including the current command entry points.

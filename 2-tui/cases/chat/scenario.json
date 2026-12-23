@@ -1,0 +1,27 @@
+{
+  "name": "chat",
+  "description": "A conversation on 40 columns and 10 rows: a text of several lines (Ctrl-J and a paste cut in two), the caret moved and a character deleted, Enter, what the kitchen says until the rows scroll, Page Up and a new row that moves nothing, Page Down and one that is followed, Up for the last text, Escape alone.",
+  "until": 3,
+  "instances": [{ "name": "screen", "type": "entaxis-ui-terminal-cases::Chat" }],
+  "steps": [
+    {"instance": "screen", "event": "resize", "args": {"width": 40, "height": 10}},
+    {"instance": "screen", "event": "receive", "args": {"data": "VGFibGUgMQo"}},
+    {"instance": "screen", "event": "receive", "args": {"data": "G1syMDB-b25lIHRlYQ0KdHc"}},
+    {"instance": "screen", "event": "receive", "args": {"data": "bwlzb3VwcxtbMjAxfg"}},
+    {"instance": "screen", "event": "receive", "args": {"data": "G1tEG1tEfw"}},
+    {"instance": "screen", "event": "receive", "args": {"data": "G1tIG1szfg"}},
+    {"instance": "screen", "event": "receive", "args": {"data": "DQ"}},
+    {"instance": "screen.kitchen", "event": "hear", "args": {"text": "In two minutes."}},
+    {"instance": "screen.kitchen", "event": "hear", "args": {"text": "The roll is in the oven, and the soup waits for it."}},
+    {"instance": "screen.kitchen", "event": "hear", "args": {"text": "It is on its way."}},
+    {"instance": "screen.kitchen", "event": "hear", "args": {"text": "\u001b[2J緑茶 as well?"}},
+    {"instance": "screen.kitchen", "event": "hear", "args": {"text": "Hello?"}},
+    {"instance": "screen", "event": "receive", "args": {"data": "G1s1fg"}},
+    {"instance": "screen.kitchen", "event": "hear", "args": {"text": "I ask the cook."}},
+    {"instance": "screen", "event": "receive", "args": {"data": "G1s2fg"}},
+    {"instance": "screen.kitchen", "event": "hear", "args": {"text": "Two more minutes."}},
+    {"instance": "screen", "event": "receive", "args": {"data": "G09B"}},
+    {"instance": "screen", "event": "receive", "args": {"data": "Gw"}},
+    {"at": 1}
+  ]
+}

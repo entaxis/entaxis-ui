@@ -3605,6 +3605,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
                  has not",
             ));
         }
+        if el.has("rows") {
+            return Err(el.unsupported(
+                "`rows`: a page writes a TextField of one line, not one with several",
+            ));
+        }
         if decorative && kind != "Image" {
             return Err(el.invalid("only an image is decorative"));
         }

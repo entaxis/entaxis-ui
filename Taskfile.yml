@@ -95,6 +95,30 @@ tasks:
       - '{{.SPEC | shellQuote}} fmt --check .model console'
       - '{{.SPEC | shellQuote}} check .model'
 
+  terminal:
+    desc: Check the terminal screen of 2-tui, run its cases and compare the interpreter with the built Rust program on the scenarios of the desk and the conversation
+    deps: [spec-cli]
+    cmds:
+      - '{{.SPEC | shellQuote}} fmt --check 2-tui 2-tui/cases'
+      - '{{.SPEC | shellQuote}} check .model 2-tui'
+      - '{{.SPEC | shellQuote}} test 2-tui/cases'
+      - task: terminal:case
+        vars: { CASE: desk }
+      - task: terminal:case
+        vars: { CASE: chat }
+      - '{{.SPEC | shellQuote}} conformance --executor sim --executor rust --opt O1 --dir build/terminal/cases --out build/terminal/run'
+
+  terminal:case:
+    desc: Write the model and the trace of the interpreter for the scenario 2-tui/cases/<CASE>/scenario.json into build/terminal/cases
+    internal: true
+    vars:
+      DIR: build/terminal/cases/{{.CASE}}
+    cmds:
+      - mkdir -p {{.DIR}}
+      - cp 2-tui/cases/{{.CASE}}/scenario.json {{.DIR}}/scenario.json
+      - '{{.SPEC | shellQuote}} model --v2 .model 2-tui 2-tui/cases > {{.DIR}}/model.v2.json'
+      - '{{.SPEC | shellQuote}} sim --v2 --scenario {{.DIR}}/scenario.json {{.DIR}}/model.v2.json > {{.DIR}}/expected.v2.jsonl'
+
   plan:
     desc: Check the product roadmap and the refusals of its rules
     deps: [spec-cli]
@@ -166,6 +190,7 @@ tasks:
       - task: writers:serve
       - task: writers:browser
       - task: model
+      - task: terminal
       - task: plan
       - task: writers:service
       - task: writers:values
