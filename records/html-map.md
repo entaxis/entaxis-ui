@@ -2,8 +2,8 @@
 
 The old page packages draw their pages with HTML elements in JSX. The writer ui-web draws screens of the
 kinds in [the UI model](../.model/ir.spec). This record says which kind each HTML element becomes, what of
-its attributes goes along, and what a reader refuses by name. It is the plan of a reader. Nothing of it is
-built yet: the reader refuses every HTML kind today
+its attributes goes along, and what a reader refuses by name. The reader of the old component files follows it
+([old-page-reader.md](old-page-reader.md)). The JSX of this line has no HTML kind
 ([04](../writers/fixtures/jsx/refusals/04-html-kind.jsx)).
 
 ## What was counted
@@ -92,7 +92,7 @@ or the reader refuses them by name.
 | `script` | 3 | 5 | Refused by name. A model that runs in the page is a gap of its own. |
 | `input`, `select`, `button`, `label` and the like, and a paragraph around them | 4 | 21 | Refused by name. A control of the model sends a declared action, which the old page has in a script. |
 | `picture`, `img`, `source` | 3 | 7 | An Image takes a declared resource. It has no picture for the light and one for the dark look, and no path that is computed. |
-| `br`, a cell with one, and `colspan` | 0 | 15 | Two texts or two cells by hand. |
+| `br`, a cell with one, and `colspan` | 0 | 15 | A `br` between two texts parts them, and each is a text of its own. Inside one it is refused by name. `colspan` is refused by name. |
 | `aside`, a `summary` that holds a block | 0 | 2 | No role for the first. A Summary holds texts and pictures. |
 
 ## Drawings
@@ -111,6 +111,9 @@ other packages have 11 more, 90 elements: lines and bars over time, graphs of a 
 ladder of messages, and icons. The kit has bars and no line over time.
 
 ## What the reader needs beside the map
+
+The reader of D217 has the runs, the component forms and the values below for the old files. The JSX of this line
+stays as it is.
 
 - **Runs.** JSX has no way to write a run with a form: the reader refuses a text beside elements
   ([34](../writers/fixtures/jsx/refusals/34-text-beside-elements.jsx)) although the model has the runs. A
@@ -139,7 +142,7 @@ converter `systems1-convert` of spec-formats 6a187c8 and Spec fa6c1363:
 ## Order of the work
 
 1. ListItem and DescriptionDetails hold elements as a Cell does (D215): done, 16 of the 77 elements that had no kind.
-2. The reader takes HTML elements by this map, behind an option that names the project's class map.
-3. The component forms above.
-4. The writer reads evaluated values, and the page's functions stand in the project's model.
-5. A page of an example is read, built and compared with the old one: the same text, links and landmarks.
+2. The reader takes HTML elements by this map, with the component forms above (D217): done.
+3. The writer reads evaluated values, and the functions of the page stand in the unit of the project (D214): done.
+4. A page of an example is read, built and compared with the old one: `task writers:old`.
+5. A class map, with which a class becomes a component of the project's kit: open.

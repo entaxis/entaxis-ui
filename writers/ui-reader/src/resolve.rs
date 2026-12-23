@@ -87,7 +87,7 @@ type Ty = Option<TypeRef>;
 
 /// Names are resolved once, before choosing a source grammar. The same
 /// spelling can denote a local action and a root query in one component.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct References {
     pub calls: BTreeMap<String, String>,
     pub root_actions: BTreeSet<String>,

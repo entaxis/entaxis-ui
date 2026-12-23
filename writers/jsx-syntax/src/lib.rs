@@ -31,6 +31,7 @@ pub mod document;
 mod expr;
 mod header;
 mod markup;
+pub mod old;
 mod slice;
 
 pub use expr::{ActionCall, CompareOp, Expr, NamedArgument};
@@ -612,6 +613,10 @@ impl Element {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Call {
     pub tag: Tag,
+    /// What tells the elements of this call from those of another call beside
+    /// it. A new component takes an `id` instead; an old one has none
+    /// (records/old-page-reader.md).
+    pub segment: Option<String>,
     pub attributes: Vec<Attribute>,
     pub key: Option<Key>,
     pub body: CallBody,
@@ -645,6 +650,23 @@ pub enum TextRun {
     /// `{children}`, the one run of a Text (row 31); `span` with the
     /// braces.
     Children { span: Span },
+    /// A run that an old component file writes as an element, such as
+    /// `<code>` (records/old-page-reader.md); a new one has none.
+    Inline {
+        form: Inline,
+        run: Box<TextRun>,
+        span: Span,
+    },
+}
+
+/// The form of an inline run (`ui::InlineForm`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Inline {
+    Emphasis,
+    Strong,
+    Code,
+    /// A link and its one destination, the attribute `href` or `external`.
+    Link(Attribute),
 }
 
 /// `<If test={...}>` then `<Else>`.

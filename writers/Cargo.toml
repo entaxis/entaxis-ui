@@ -17,6 +17,7 @@ ui-layout = { path = "layout" }
 spec-model = { git = "https://github.com/entaxis/spec", rev = "6df4da8675afae93a6568dd04fc34dd431a66c76" }
 spec-protocol = { git = "https://github.com/entaxis/spec", rev = "6df4da8675afae93a6568dd04fc34dd431a66c76" }
 spec-check = { git = "https://github.com/entaxis/spec", rev = "6df4da8675afae93a6568dd04fc34dd431a66c76" }
+spec-syntax = { git = "https://github.com/entaxis/spec", rev = "6df4da8675afae93a6568dd04fc34dd431a66c76" }
 spec-document = { git = "https://github.com/entaxis/spec", rev = "6df4da8675afae93a6568dd04fc34dd431a66c76" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

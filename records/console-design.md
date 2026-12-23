@@ -1916,3 +1916,26 @@ form `Record` names such an instance, and a path of the page reads its values as
 Taken for the pages of the old packages on 2026-12-23 (D215). Order of org for `entaxis-ui-old-page-packages-have-no-route`: list item and description first, then the reader.
 
 - **D215 A list item and the details of a term hold kit elements; a term keeps its text.** *Cause.* Of the 554 HTML elements of the old packages' components that call them for whole pages, 8 are a `li` that holds a block, 5 a `ul` or `ol` of such items and 3 a `dd` that holds a block ([html-map.md](html-map.md), What has no kind). ListItem and DescriptionDetails held runs alone, as a data cell did before D143. *The model.* ListItem and DescriptionDetails leave the kinds whose children are empty, in `ui::Element` and in the resolved `ui::Instance`. They hold runs or children, not both, as a Cell does. The rule of `ui::Instance` still refused the children of a Cell, which D143 had missed; it takes them now. *The reader.* The portable kinds ListItem and DescriptionDetails hold nodes, so the slot `children` of the kit's Item, PropertyValue, PropertyNote and PropertyChip is a Block. A call of them reads as before, so no unit of a screen changes. A DescriptionTerm keeps its runs. *ui-web.* The children lie in the `li` or the `dd`. A list in an item is a list of its own: the structure of the outer one ends at the item. Bare text runs that are all such an element holds stand in it without the `span` that keeps them one node beside others, so an item of an emphasis or a link is written as it was. A ListItem or a DescriptionDetails of both is refused by name. *The terminal* lays out the children of both kinds already (`2-tui/rows.spec`, and `nested` in `2-tui/cases/edges.spec`).
+
+**D217 The reader takes the component files of UI 0.6.x and parts what they compute from what they draw (2026-12-23,
+`entaxis-ui-old-page-packages-have-no-route`).** An old component calls functions and builds texts in the markup itself.
+A screen of this line reads paths. `spec read jsx` on old files writes the screens in Spec 0.3 and one unit of
+`systems 2`, `view.spec`, with a struct and a function for the values of each component
+([old-page-reader.md](old-page-reader.md)).
+
+- **The values are computed in the unit, not in the page.** D214 lets a page read a value that the unit computes. So the
+  expressions of the old file go into functions as they are, and the binding of a page stays a path. A binding that takes
+  any expression would have needed a second evaluator in every target.
+- **A missing member is null, as the definition says of a component (01 §10.20.6).** A function of `systems 2` reads it
+  as unknown, and a page refuses an unknown value. The reader writes `default(b.k, null)` where a function or an operator
+  reads the member.
+- **One command, not a converter to JSX of this line.** The markup of this line has no place for an expression, so a
+  converted file would be a third form of each component that somebody has to keep.
+- **The writer of units is the one of every other component.** The old file becomes the syntax tree of a component, and
+  the reader lowers that tree. The tree got a run with a form (`TextRun::Inline`) and the ID of a call (`Call.segment`),
+  which the JSX of this line cannot write.
+- **What has no form is refused by name, and the project says what may go.** The option `leave` lists it, each entry is in
+  the coverage, and a name without a use is an error.
+- **A component without a form is replaced by a file of its name.** The reader takes files and knows no package of its own.
+- **The class map waits.** A class changes no text, link or landmark. Each goes with an entry, and a kind of a kit in its
+  place is for the project that asks for it.

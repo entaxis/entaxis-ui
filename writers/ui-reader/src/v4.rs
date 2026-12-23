@@ -57,13 +57,13 @@ impl ReaderRequest {
 
 /// The answer to `request`, its protocol [`PROTOCOL`].
 pub fn read(request: &ReaderRequest) -> ReaderAnswer {
-    let types = request.model.as_ref().map(crate::types::Types::of_v2);
-    let mut answer = crate::read_with(
-        &request.options,
-        &request.inputs,
-        types.as_ref(),
-        crate::SourceSyntax::Spec03,
-    );
+    let (options, inputs) = (&request.options, &request.inputs);
+    let mut answer = if crate::old::is_old(inputs) {
+        crate::old::read(options, inputs, request.model.as_ref())
+    } else {
+        let types = request.model.as_ref().map(crate::types::Types::of_v2);
+        crate::read_with(options, inputs, types.as_ref(), crate::SourceSyntax::Spec03)
+    };
     answer.protocol = PROTOCOL.to_string();
     answer
 }

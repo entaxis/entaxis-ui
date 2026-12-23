@@ -46,6 +46,7 @@
 //! of an element or a Query) with `_text`, its TextRuns, and `_message`
 //! (the Message an argument of a call gives, D83).
 
+pub mod old;
 mod resolve;
 mod types;
 pub mod v4;
@@ -54,8 +55,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use jsx_syntax::{
     Attribute, Call, CallBody, Class, CompareOp, Component, Each, Element, Expr, GRAPH_BINDINGS,
-    If, Key, LINK_DESTINATIONS, Node, PortableKind, Program, Query, Refusal, Span, TextBody,
-    TextRun, Value, is_message, message_code,
+    If, Inline, Key, LINK_DESTINATIONS, Node, PortableKind, Program, Query, Refusal, Span,
+    TextBody, TextRun, Value, is_message, message_code,
 };
 use spec_model::{BinOp, Expr as SpecExpr, Value as SpecValue};
 use spec_protocol::{
@@ -227,43 +228,7 @@ fn read_with(
     syntax: SourceSyntax,
 ) -> ReaderAnswer {
     let mut answer = ReaderAnswer::new(Vec::new());
-    for name in options.keys().filter(|n| *n != PACKAGE) {
-        answer.diagnostics.push(Diagnostic::error(
-            "jsx-invalid",
-            format!(
-                "option: the reader jsx reads the option `{PACKAGE}` alone; `{name}` is refused"
-            ),
-            None,
-        ));
-    }
-    // Without a package no name resolves as spec would resolve it in the
-    // units, so the reader resolves none and writes nothing.
-    let package = match options.get(PACKAGE) {
-        Some(name) => match package_problem(name) {
-            None => name.as_str(),
-            Some(why) => {
-                answer.diagnostics.push(Diagnostic::error(
-                    "jsx-invalid",
-                    format!("option: the package `{name}` {why}"),
-                    None,
-                ));
-                ""
-            }
-        },
-        None => {
-            answer.diagnostics.push(Diagnostic::error(
-                "jsx-invalid",
-                format!(
-                    "option: the reader jsx needs the option `{PACKAGE}`, the package every unit \
-                     declares (`--option {PACKAGE}=<name>`): spec install refuses a unit without \
-                     one (root-package, spec docs/manifest.md §11)"
-                ),
-                None,
-            ));
-            ""
-        }
-    };
-
+    let package = package_of(options, &[], &mut answer);
     struct Input<'r> {
         file: &'r str,
         stem: &'r str,
@@ -398,39 +363,91 @@ fn read_with(
         }
         let unit =
             Lower::new(input.file, input.stem, package, resolved, syntax).component(component);
-        answer.coverage.entries.extend(unit.coverage);
-        if !failed {
-            answer.units.push(File {
-                path: unit.path.clone(),
-                text: unit.text,
-            });
-            // A declaration's node is its qualified name, as the model's
-            // spans name it (`instance:ui::kit::kitStack`).
-            let node = |name: &str| format!("instance:{package}::{name}");
-            answer
-                .provenance
-                .extend(unit.instances.into_iter().map(|(name, span)| Provenance {
-                    unit: unit.path.clone(),
-                    node: node(&name),
-                    source: Location::range(input.file, span.start, span.end),
-                }));
-            // A literal attribute in a plain field has the provenance of its
-            // value (S-3, spec-plugin/2), so a diagnostic of that value maps
-            // to the attribute.
-            answer
-                .provenance
-                .extend(
-                    unit.values
-                        .into_iter()
-                        .map(|(name, field, span)| Provenance {
-                            unit: unit.path.clone(),
-                            node: format!("{}/value:{field}", node(&name)),
-                            source: Location::range(input.file, span.start, span.end),
-                        }),
-                );
-        }
+        give(&mut answer, package, input.file, unit, failed);
     }
     answer
+}
+
+/// The package the units declare, the option [`PACKAGE`], or none with what is
+/// wrong with it. Beside it the reader takes the options `others`.
+fn package_of<'o>(
+    options: &'o BTreeMap<String, String>,
+    others: &[&str],
+    answer: &mut ReaderAnswer,
+) -> &'o str {
+    let others: String = others.iter().map(|o| format!(" and `{o}`")).collect();
+    for name in options.keys() {
+        if name != PACKAGE && !others.contains(&format!("`{name}`")) {
+            let alone = if others.is_empty() { " alone" } else { "" };
+            answer.diagnostics.push(Diagnostic::error(
+                "jsx-invalid",
+                format!(
+                    "option: the reader jsx reads the option `{PACKAGE}`{others}{alone}; `{name}` \
+                     is refused"
+                ),
+                None,
+            ));
+        }
+    }
+    // Without a package no name resolves as spec would resolve it in the
+    // units, so the reader resolves none and writes nothing.
+    match options.get(PACKAGE) {
+        Some(name) => match package_problem(name) {
+            None => name.as_str(),
+            Some(why) => {
+                answer.diagnostics.push(Diagnostic::error(
+                    "jsx-invalid",
+                    format!("option: the package `{name}` {why}"),
+                    None,
+                ));
+                ""
+            }
+        },
+        None => {
+            answer.diagnostics.push(Diagnostic::error(
+                "jsx-invalid",
+                format!(
+                    "option: the reader jsx needs the option `{PACKAGE}`, the package every unit \
+                     declares (`--option {PACKAGE}=<name>`): spec install refuses a unit without \
+                     one (root-package, spec docs/manifest.md §11)"
+                ),
+                None,
+            ));
+            ""
+        }
+    }
+}
+
+/// Adds the unit that `file` gives to the answer, its coverage alone when the
+/// request `failed`.
+fn give(answer: &mut ReaderAnswer, package: &str, file: &str, unit: Unit, failed: bool) {
+    answer.coverage.entries.extend(unit.coverage);
+    if failed {
+        return;
+    }
+    // A declaration's node is its qualified name, as the model's spans name it
+    // (`instance:ui::kit::kitStack`).
+    let node = |name: &str| format!("instance:{package}::{name}");
+    let provenance = |node: String, span: Span| Provenance {
+        unit: unit.path.clone(),
+        node,
+        source: Location::range(file, span.start, span.end),
+    };
+    let instances = unit.instances.iter();
+    let instances = instances.map(|(name, span)| provenance(node(name), *span));
+    answer.provenance.extend(instances);
+    // A literal attribute in a plain field has the provenance of its value
+    // (S-3, spec-plugin/2), so a diagnostic of that value maps to the
+    // attribute.
+    let values = unit
+        .values
+        .iter()
+        .map(|(name, field, span)| provenance(format!("{}/value:{field}", node(name)), *span));
+    answer.provenance.extend(values);
+    answer.units.push(File {
+        path: unit.path,
+        text: unit.text,
+    });
 }
 
 /// Whether `file` is in a directory named `kit`, as the kit's own files
@@ -665,10 +682,16 @@ fn count(n: &Node) -> usize {
 
 /// Whether a Text of the template shows the slot as a run.
 fn inline_slot(root: &Node) -> bool {
-    root.preorder().into_iter().any(|n| {
-        matches!(n, Node::Element(Element { text: Some(t), .. })
-            if t.runs.iter().any(|r| matches!(r, TextRun::Children { .. })))
-    })
+    fn shows(run: &TextRun) -> bool {
+        match run {
+            TextRun::Children { .. } => true,
+            TextRun::Inline { run, .. } => shows(run),
+            TextRun::Literal { .. } | TextRun::Expr { .. } => false,
+        }
+    }
+    root.preorder().into_iter().any(
+        |n| matches!(n, Node::Element(Element { text: Some(t), .. }) if t.runs.iter().any(shows)),
+    )
 }
 
 struct Instance {
@@ -1389,17 +1412,8 @@ impl<'a> Lower<'a> {
         if let Some(body) = &e.text {
             self.text_runs(&n, body);
         }
-        // The address is text runs, a literal or a binding; the writer
-        // holds it to the rule of its kind where it is known (D172).
         if let Some((field, a)) = destination {
-            let address = format!("{n}_{field}");
-            self.inst(
-                format!("{n}_destination"),
-                "Destination",
-                vec![(field, address.clone())],
-                a.span,
-            );
-            self.attribute_runs(address, a);
+            self.destination(&n, field, a);
         }
         if let Some(a) = get("name") {
             self.attribute_runs(format!("{n}_name"), a);
@@ -1647,6 +1661,9 @@ impl<'a> Lower<'a> {
             None => component_ref(&call.tag.name),
         };
         let mut fields = vec![("component", component)];
+        if let Some(segment) = &call.segment {
+            fields.push(("id", text(segment)));
+        }
         if !args.is_empty() {
             fields.push(("arguments", list(&args)));
         }
@@ -1719,41 +1736,71 @@ impl<'a> Lower<'a> {
             body.span,
         );
         for (run, name) in body.runs.iter().zip(names) {
-            match run {
-                TextRun::Literal { text: t, span } => {
-                    self.cover(*span, "text:literal");
-                    self.inst(
-                        name,
-                        "Run",
-                        vec![("form", "Literal".into()), ("literal", text(t))],
-                        *span,
-                    );
+            self.run(name, run, Vec::new());
+        }
+    }
+
+    /// The Run `name`; `form` holds the fields of its inline form.
+    fn run(&mut self, name: String, run: &TextRun, form: Vec<(&'static str, String)>) {
+        let fields = |of: Vec<(&'static str, String)>| of.into_iter().chain(form).collect();
+        match run {
+            TextRun::Literal { text: t, span } => {
+                self.cover(*span, "text:literal");
+                let of = vec![("form", "Literal".into()), ("literal", text(t))];
+                self.inst(name, "Run", fields(of), *span);
+            }
+            TextRun::Expr { expr, braces } => {
+                self.cover(*braces, "text:expression");
+                self.cover(expr.span(), &format!("expression:{}", expr.form()));
+                let v = format!("{name}_v");
+                let of = vec![("form", "Binding".into()), ("binding", v.clone())];
+                self.inst(name, "Run", fields(of), *braces);
+                self.binding(v, expr, None);
+            }
+            TextRun::Children { span } => {
+                self.cover(*span, "text:insertion");
+                let slot = format!("{name}_slot");
+                let of = vec![("form", "SlotRef".into()), ("slot", slot.clone())];
+                self.inst(name, "Run", fields(of), *span);
+                self.slot_ref(slot, *span);
+            }
+            TextRun::Inline { form, run, span } => {
+                self.cover(*span, "element:inline");
+                let (member, to) = match form {
+                    Inline::Emphasis => ("Emphasis", None),
+                    Inline::Strong => ("Strong", None),
+                    Inline::Code => ("Code", None),
+                    Inline::Link(to) => ("Link", Some(to)),
+                };
+                let mut fields = vec![("inline", member.to_string())];
+                if to.is_some() {
+                    fields.push(("destination", format!("{name}_destination")));
                 }
-                TextRun::Expr { expr, braces } => {
-                    self.cover(*braces, "text:expression");
-                    self.cover(expr.span(), &format!("expression:{}", expr.form()));
-                    let v = format!("{name}_v");
-                    self.inst(
-                        name,
-                        "Run",
-                        vec![("form", "Binding".into()), ("binding", v.clone())],
-                        *braces,
-                    );
-                    self.binding(v, expr, None);
-                }
-                TextRun::Children { span } => {
-                    self.cover(*span, "text:insertion");
-                    let slot = format!("{name}_slot");
-                    self.inst(
-                        name,
-                        "Run",
-                        vec![("form", "SlotRef".into()), ("slot", slot.clone())],
-                        *span,
-                    );
-                    self.slot_ref(slot, *span);
+                self.run(name.clone(), run, fields);
+                if let Some(to) = to {
+                    let field = if to.name == "external" {
+                        "external"
+                    } else {
+                        "href"
+                    };
+                    self.destination(&name, field, to);
                 }
             }
         }
+    }
+
+    /// The Destination `<n>_destination`, one address of text runs, a literal
+    /// or a binding; the writer holds it to the rule of its kind where it is
+    /// known (D172).
+    fn destination(&mut self, n: &str, field: &'static str, a: &Attribute) {
+        let address = format!("{n}_{field}");
+        self.inst(
+            format!("{n}_destination"),
+            "Destination",
+            vec![(field, address.clone())],
+            a.span,
+        );
+        self.attribute_runs(address, a);
     }
 
     fn choose(&mut self, i: &If, k: usize) {

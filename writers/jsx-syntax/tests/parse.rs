@@ -316,6 +316,9 @@ fn spans_hold_their_constructs() {
                         }
                         TextRun::Expr { braces, .. } => joined.push_str(braces.text(&src)),
                         TextRun::Children { span } => joined.push_str(span.text(&src)),
+                        TextRun::Inline { .. } => {
+                            panic!("the JSX of this line writes no form: {screen}")
+                        }
                     }
                 }
                 assert_eq!(body.span.text(&src), joined, "{screen}");

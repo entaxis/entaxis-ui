@@ -1102,6 +1102,7 @@ fn call(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
     let body = body?;
     ok.then_some(Node::Call(Call {
         tag,
+        segment: None,
         attributes: attrs,
         key: the_key,
         body,

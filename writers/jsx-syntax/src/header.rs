@@ -76,7 +76,7 @@ fn is_key(s: &str) -> bool {
 
 /// Whether `v` is a YAML plain scalar of one line that holds no other YAML
 /// syntax: no quote, flow or block indicator, anchor, tag or comment.
-fn plain(v: &str) -> bool {
+pub(crate) fn plain(v: &str) -> bool {
     !v.is_empty()
         && !v.starts_with([
             '\'', '"', '[', ']', '{', '}', '>', '|', '*', '&', '!', '%', '@', '#', '`',
