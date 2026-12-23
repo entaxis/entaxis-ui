@@ -776,7 +776,11 @@ fn element(
             }),
             "total" if kind == PortableKind::Cell => (!(literal && TOTALS.contains(&text)))
                 .then(|| portable("total names sum or largest", Class::Invalid, a.span)),
-            "unit" | "unknownMessage" | "missingMessage" if kind == PortableKind::Cell => None,
+            "unit" | "unknownMessage" | "missingMessage" | "largestMessage"
+                if kind == PortableKind::Cell =>
+            {
+                None
+            }
             "id" | "variant" if kind.is_document() => None,
             other if kind.is_document() && other != "key" => Some(undeclared(other, a.span)),
             // A chart takes its label, and its part its value and, in a ring,
@@ -1032,7 +1036,7 @@ fn element(
     let figure = kind == PortableKind::Cell
         && ["number", "duration", "total", "digits", "unit"]
             .into_iter()
-            .chain(["unknownMessage", "missingMessage"])
+            .chain(["unknownMessage", "missingMessage", "largestMessage"])
             .any(has);
     if figure {
         let shown = [has("number"), has("duration"), has("total")];

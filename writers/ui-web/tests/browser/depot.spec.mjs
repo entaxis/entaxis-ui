@@ -228,7 +228,7 @@ for (const scheme of ["dark", "light"]) {
     expect(await column(table, 5)).toEqual(["2\u202f600\u00a0kg", "940\u00a0kg", "11\u202f800\u00a0kg", "unknown"])
     expect(await column(table, 6)).toEqual(["1\u202f409.50\u00a0cents", "86.25\u00a0cents", "unknown", "unknown"])
     expect(await totals(table)).toEqual([["Total"], [""], ["16", "1 unknown"], ["1 h 31 min", "2 unknown"],
-      ["11\u202f800\u00a0kg", "1 unknown"], ["1\u202f495.75\u00a0cents", "2 unknown"], [""]])
+      ["11\u202f800\u00a0kg", "largest", "1 unknown"], ["1\u202f495.75\u00a0cents", "2 unknown"], [""]])
     for (const i of [3, 4, 5, 6]) {
       const ends = await table.locator(`tr > *:nth-child(${i})`).evaluateAll(cells => cells.map(cell => {
         const range = document.createRange()
@@ -237,7 +237,7 @@ for (const scheme of ["dark", "light"]) {
       }))
       expect(new Set(ends)).toEqual(new Set(["end true"]))
     }
-    for (const part of [sorter(table, "Cost"), table.locator(".ui-figure-missing").first(), table.locator("tfoot th")]) {
+    for (const part of [sorter(table, "Cost"), table.locator(".ui-figure-note").first(), table.locator("tfoot th")]) {
       const colors = await part.evaluate(e => {
         let ground = e
         while (/, 0\)$|transparent/.test(getComputedStyle(ground).backgroundColor)) ground = ground.parentElement
@@ -285,7 +285,7 @@ test("a total holds the rows that the filter shows", async ({browser}) => {
   const table = page.getByRole("table", {name: "Known trips"})
   await page.getByRole("group", {name: "Result"}).getByText("Fine", {exact: true}).click()
   expect(await column(table, 1)).toEqual(["North 1", "South 1"])
-  expect((await totals(table)).slice(2, 6)).toEqual([["4"], ["1 min 28 s", "1 unknown"], ["11\u202f800\u00a0kg"], ["1\u202f409.50\u00a0cents", "1 unknown"]])
+  expect((await totals(table)).slice(2, 6)).toEqual([["4"], ["1 min 28 s", "1 unknown"], ["11\u202f800\u00a0kg", "largest"], ["1\u202f409.50\u00a0cents", "1 unknown"]])
   await sorter(table, "Load").click()
   expect(await column(table, 1)).toEqual(["South 1", "North 1"])
   await page.getByRole("group", {name: "Result"}).getByText("All", {exact: true}).click()

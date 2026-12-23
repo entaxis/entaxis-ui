@@ -2317,7 +2317,7 @@ function sayFigure(el, say, env) {
 
 /**
  * Says the total of the cell `el` of the figures in `cells`, the cells of its column in the rows
- * that show, and beside it how many of them are unknown.
+ * that show, and below it that it is the largest one and how many of them are unknown.
  */
 function sayTotal(el, say, cells, env) {
   const figures = cells.map(cell => cell?.getAttribute("data-figure") ?? null).filter(figure => figure !== null)
@@ -2325,12 +2325,13 @@ function sayTotal(el, say, cells, env) {
   const total = columnTotal(el.getAttribute("data-total"), values)
   const missing = total === undefined ? 0 : figures.length - values.length
   const said = [total === undefined ? fill(say.unknown, {}) : sayUnits(total, say, say.duration === true, env)]
+  if (total !== undefined && say.largest) said.push(fill(say.largest, {}))
   if (missing > 0) said.push(fill(say.missing, {missing}))
   if ([...el.childNodes].map(n => n.textContent).join("\n") === said.join("\n")) return
   el.replaceChildren(...said.map((text, i) => {
     if (i === 0) return text
     const note = el.ownerDocument.createElement("span")
-    note.className = "ui-figure-missing"
+    note.className = "ui-figure-note"
     note.textContent = text
     return note
   }))

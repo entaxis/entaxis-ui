@@ -28,8 +28,8 @@
 //!   expr} or {"at": expr}, "figure"?: {"number": expr, "unit"?: parts,
 //!   "digits"?: n} or {"duration": expr}, each with "unknown": parts,
 //!   "total"?: {"duration"?: true, "unit"?: parts, "digits"?: n,
-//!   "unknown": parts, "missing": parts}, "table"?: true (records/
-//!   console-design.md D222), "marks"?: {"current"?: expr,
+//!   "unknown": parts, "missing": parts, "largest"?: parts}, "table"?:
+//!   true (records/console-design.md D222), "marks"?: {"current"?: expr,
 //!   "enabled"?: expr, "taken"?: expr, "maybe"?: expr, "failing"?: expr},
 //!   "graph"?:
 //!   {"value": expr, "messages": messages,

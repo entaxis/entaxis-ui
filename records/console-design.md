@@ -2048,7 +2048,7 @@ total, and its rows stood in the order of the data alone.
 - **A figure the data does not have is said so**, `unknown`, and never shown as 0.
 - **A total is a Cell of the last rows**: `SumCell` or `LargestCell`, for what does not add up, such as a level. It has
   the kind of the figures of its column. It holds the rows that show, so it follows a filter. How many of them are
-  unknown stands below it. Without a row the totals are hidden. A column without a total has an `EmptyCell` there.
+  unknown stands below it. Below a largest one stands `largest` too: under `Total` it read as a sum. Without a row the totals are hidden. A column without a total has an `EmptyCell` there.
 - **A total is exact.** Figures are counted in billionths, by the writer and by the runtime, which are held to the same
   cases.
 - **The reader sorts by a column** whose header is a `SortHeader`, a button. The first press puts the largest figure or

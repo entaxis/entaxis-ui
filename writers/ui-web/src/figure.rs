@@ -355,11 +355,22 @@ fn count(cell: &mut Json, rows: &[&Json], i: usize) {
         Some(units) => said(units, &form),
         None => vec![json!({ "t": filled(&say["unknown"], &[], &[]) })],
     };
-    if missing > 0 && !values.is_empty() {
-        let text = filled(&say["missing"], &["missing"], &[missing.to_string()]);
+    let mut note = |text: Json| {
         kids.push(json!({
-            "el": "span", "a": { "class": "ui-figure-missing" }, "c": [{ "t": text }],
+            "el": "span", "a": { "class": "ui-figure-note" }, "c": [{ "t": text }],
         }));
+    };
+    if !values.is_empty() {
+        if let Some(largest) = say.get("largest") {
+            note(filled(largest, &[], &[]));
+        }
+        if missing > 0 {
+            note(filled(
+                &say["missing"],
+                &["missing"],
+                &[missing.to_string()],
+            ));
+        }
     }
     cell["c"] = Json::Array(kids);
 }

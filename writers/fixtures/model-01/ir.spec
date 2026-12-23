@@ -203,9 +203,10 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # point; `duration` binds a duration instead, in milliseconds, which has its
 # own units; `total` says what the figures of the Cell's column in the rows
 # that show come to, in one of the last rows of its Table. A figure the data
-# does not have shows the message `unknown`, a total of a column without one
-# beside it the message `missing`, filled with how many are missing. A Cell
-# shows one figure, or its runs or children. `sorts` lets the reader of a
+# does not have shows the message `unknown`, and so does a total of a column
+# without one. Below a total stands the message `missing`, filled with how many
+# figures are missing, and below the largest one `largest`, as it is no sum. A
+# Cell shows one figure, or its runs or children. `sorts` lets the reader of a
 # Table sort its rows by the column of a HeaderCell
 # (records/console-design.md D222).
 # `diagram` is what a Graph draws and marks: a state machine's graph and

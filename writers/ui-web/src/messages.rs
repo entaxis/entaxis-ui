@@ -105,6 +105,14 @@ pub(crate) const FIGURE: &[Code] = &[("unknown", &[])];
 /// beside a total how many figures of its column are missing.
 pub(crate) const TOTAL: &[Code] = &[("unknown", &[]), ("missing", &["missing"])];
 
+/// A Cell that shows the largest figure of its column (D222): a total's texts,
+/// and the one that says beside the figure that it is no sum.
+pub(crate) const LARGEST: &[Code] = &[
+    ("unknown", &[]),
+    ("missing", &["missing"]),
+    ("largest", &[]),
+];
+
 /// A Query: the failures of a read, the texts of its scope's `error`.
 pub(crate) const QUERY: &[Code] = &[
     ("http", &["status", "code", "error"]),

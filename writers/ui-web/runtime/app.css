@@ -175,9 +175,9 @@ th {
 td[data-figure], td[data-total], th[data-figures] { text-align: end; }
 td[data-figure], td[data-total] { white-space: nowrap; font-variant-numeric: tabular-nums; }
 tfoot { position: sticky; inset-block-end: 0; z-index: 2; }
-tfoot > tr > th, tfoot > tr > td { background: var(--ui-control); font-weight: var(--ui-weight-strong); border-block-end: 0; }
+tfoot > tr > th, tfoot > tr > td, tfoot > tr > th:first-child, tfoot > tr > td:first-child { background: var(--ui-control); font-weight: var(--ui-weight-strong); border-block-end: 0; }
 tfoot > tr:first-child > th, tfoot > tr:first-child > td { border-block-start: var(--ui-border) solid var(--ui-line); }
-.ui-figure-missing { display: block; color: var(--ui-muted); font-size: var(--ui-text-small); font-weight: normal; }
+.ui-figure-note { display: block; color: var(--ui-muted); font-size: var(--ui-text-small); font-weight: normal; }
 
 .ui-sort {
   display: inline-flex;
@@ -485,6 +485,7 @@ th[aria-sort="ascending"] > .ui-sort::after { content: "▲" / ""; }
 .kit-rows:has(> li > .kit-inline > .kit-age) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: var(--ui-space-sm); }
 .kit-rows > li:has(> .kit-inline > .kit-age), .kit-rows > li > .kit-inline:has(> .kit-age) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
 .kit-rows > li > .kit-inline > .kit-age { text-align: end; }
+.kit-rows > li > .kit-inline:has(> .kit-age) > :last-child { justify-self: start; }
 
 .kit-actions { align-items: flex-start; gap: var(--ui-space-sm); }
 

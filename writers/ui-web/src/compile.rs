@@ -1750,7 +1750,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 }
             }
         }
-        for code in ["unknown", "missing"] {
+        for code in ["unknown", "missing", "largest"] {
             if let Some(text) = texts.get(code) {
                 say.insert(code.into(), text.clone());
             }
@@ -4218,8 +4218,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
         // cases of its scope's `error`, when the page shows it.
         let (what, codes) = if kind == "Line" {
             ("a Line".into(), Some(messages::LINE))
-        } else if el.has("total") {
-            ("a Cell with a total".into(), Some(messages::TOTAL))
+        } else if let Some(total) = el.member("total")? {
+            let codes = match total {
+                "Largest" => messages::LARGEST,
+                _ => messages::TOTAL,
+            };
+            ("a Cell with a total".into(), Some(codes))
         } else if el.has("number") || el.has("duration") {
             ("a Cell with a figure".into(), Some(messages::FIGURE))
         } else {
