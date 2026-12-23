@@ -1,0 +1,128 @@
+systems 2
+
+/// Rows at the edges: deep trees, wide characters, values that hold a terminal's own bytes, and
+/// what a frame sends.
+package entaxis-ui-terminal-cases;
+use ui, entaxis-ui-terminal;
+
+fn fresh() -> View {
+    View {focus: "", cursor: null, drafts: {}, open: {}, tabs: {}}
+}
+
+/// An element as a person reads it on a screen of that width.
+fn rowsOf(n: ui::Instance, width: Int) -> List<String> {
+    readable(map(rows(n, width, fresh(), null), |l| drawn(l, "")))
+}
+
+/// Lists in lists, `levels` deep.
+fn nested(at: List<String>, level: Int, levels: Int) -> ui::Instance {
+    let here = append(append(at, "list"), "item");
+    box(
+        at,
+        "list",
+        ui::InstanceKind.UnorderedList,
+        [
+            box(
+                append(at, "list"),
+                "item",
+                ui::InstanceKind.ListItem,
+                if level == levels {
+                    [leaf(here, "text", ui::InstanceKind.Text, "level " + str(level))]
+                } else {
+                    [
+                        leaf(here, "text", ui::InstanceKind.Text, "level " + str(level)),
+                        nested(here, level + 1, levels),
+                    ]
+                },
+            ),
+        ],
+    )
+}
+
+/// The cells of the widest row.
+fn cellsUsed(rows: List<String>) -> Int {
+    max(append(map(rows, |r| width(r)), 0))
+}
+
+system Edges {
+    state { rows: List<String> = []; }
+
+    operation nest(levels: Int, width: Int) {
+        update { rows: rowsOf(nested([], 1, levels), width) };
+    }
+
+    operation say(text: String, width: Int) {
+        update { rows: rowsOf(leaf([], "x", ui::InstanceKind.Text, text), width) };
+    }
+
+    operation order(width: Int) { update { rows: rowsOf(orderTable([]), width) }; }
+
+    scenario a-table-without-room-for-its-columns {
+        step order(width: 36);
+        step expect {
+            slice(state.rows, 0, 7) == [
+                "Open orders",
+                "Order        For      Price  State",
+                "Bread and    Table 1  3.20   on time",
+                "butter",
+                "Soup of the  Table 1  6.50   late",
+                "day with a",
+                "roll",
+            ];
+        };
+        // The columns would cut words now.
+        step order(width: 30);
+        step expect {
+            slice(state.rows, 0, 9) == [
+                "Open orders",
+                "Order: Bread and butter",
+                "For: Table 1",
+                "Price: 3.20",
+                "State: on time",
+                "",
+                "Order: Soup of the day with a",
+                "       roll",
+                "For: Table 1",
+            ];
+        };
+    }
+
+    scenario sixteen-levels {
+        step nest(levels: 16, width: 80);
+        step expect {
+            len(state.rows) == 16;
+            state.rows[1] == "  - level 2";
+            state.rows[15] == "                              - level 16";
+        };
+        // Below 8 cells a level stands under its mark, so no row passes the edge.
+        step nest(levels: 16, width: 24);
+        step expect {
+            state.rows[7] == "              - level 8";
+            slice(state.rows, 8, 12) == ["                - ", "                level 9", "                - ", "                level 10"];
+            cellsUsed(state.rows) <= 24;
+        };
+    }
+
+    scenario a-wide-character-at-the-edge {
+        step say(text: "abcdefghijklmn緑茶", width: 16);
+        step expect { state.rows == ["abcdefghijklmn緑", "茶"]; };
+        // One cell is left and the character takes two: it goes to the next row whole.
+        step say(text: "abcdefghijklmno緑茶", width: 16);
+        step expect { state.rows == ["abcdefghijklmno", "緑茶"]; };
+    }
+
+    scenario a-value-with-the-bytes-of-a-terminal {
+        // Escape, the one-character CSI, bell, delete and the mark that turns the writing around.
+        step say(text: "a\u{1b}[2Jb\u{9b}31mc\u{7}\u{7f} \u{202e}d", width: 40);
+        step expect { state.rows == ["a\u{fffd}[2Jb\u{fffd}31mc\u{fffd}\u{fffd} \u{fffd}d"]; };
+    }
+
+    scenario only-changed-rows-are-sent {
+        step expect {
+            bytes([], ["one", "", "three"])
+                == "\u{1b}[0m\u{1b}[2J\u{1b}[1;1Hone\u{1b}[3;1Hthree";
+            bytes(["one", "two"], ["one", "2"]) == "\u{1b}[2;1H\u{1b}[2K2";
+            bytes(["one", "two"], ["one", "two"]) == "";
+        };
+    }
+}
