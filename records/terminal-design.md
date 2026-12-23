@@ -345,6 +345,9 @@ a lone Escape, a sequence cut in two), changes the size to 40x12 and feeds the r
   their own.
 - The gate runs both commands as steps of `task check` (`task terminal`). `spec test 2-tui/cases` compares whole frames
   as a person reads them, and the two scenario files run in the simulator and in built Rust.
+- The step needs a Spec that holds its commit e20ca8426, which gives a field left out of a record its default. `SPEC_REV`
+  adc75e80 does not hold it and refuses the units (`missing-field`), so `task check` stops at `task terminal` until the
+  pin moves. With each such field written out in a copy, the scenarios pass at adc75e80 too.
 
 The trial of §1 has this form already. Its 11 trace lines are the same in the simulator, in the interpreter and in
 built Rust, each without and with optimization.
