@@ -26,12 +26,15 @@ tasks:
       - npx playwright test --config playwright.served.config.mjs --workers=1
 
   catalog:
-    desc: Check out the catalog revision CATALOG_REV into build/catalog, whose package browser-app the page is written over
+    desc: Check out the catalog revision CATALOG_REV into build/catalog, whose package browser-app the page is written over, unless it is there. The catalog is private, so a machine without access to it needs the directory from one that has it
     run: once
+    status:
+      - grep -qsx {{.CATALOG_REV}} build/catalog/.revision
     cmds:
       - git init --quiet build/catalog
       - git -C build/catalog fetch --quiet --depth 1 https://github.com/entaxis/systems.git {{.CATALOG_REV}}
       - git -C build/catalog checkout --quiet --detach {{.CATALOG_REV}}
+      - git -C build/catalog rev-parse HEAD > build/catalog/.revision
 
   runner:
     desc: Install the runner entaxis-host-run of the entaxis-host revision HOST_REV, the one Spec builds a served module for at SPEC_REV, into build/host/<revision>
