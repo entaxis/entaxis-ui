@@ -439,6 +439,28 @@ fn the_landmarks_of_a_page_are_held_to_their_rules() {
     );
 }
 
+/// A fragment is known when the page is built (D218): a browser looks for the
+/// place that an address names before the page is filled, so neither a text
+/// from the data nor a place that the data shows has one.
+#[test]
+fn a_fragment_known_only_at_run_time_is_refused() {
+    let place = el("place", "Column", "    fragment = place_f\n");
+    probe(&["place"], &(place.clone() + &runs("place_f", "jobs")))
+        .unwrap_or_else(|r| panic!("{}", r.message));
+    let jobs = "jobs : Body {\n    form = Query\n    query = jobs_q\n}\n\njobs_q : Query {\n    \
+                source = reportJobs\n    as = \"run\"\n    body = place\n}\n\n";
+    let from_data = "place_f : TextRuns {\n    runs = [place_r]\n}\n\nplace_r : Run {\n    form = \
+                     Binding\n    binding = place_v\n}\n\nplace_v : Binding {\n    expression = \
+                     \"count(run.data)\"\n    dependencies = [\"run.data\"]\n}\n\n";
+    for fragment in [runs("place_f", "jobs"), from_data.to_string()] {
+        refused(
+            probe(&["jobs"], &format!("{jobs}{place}{fragment}")),
+            "ui-web-unsupported",
+            "a fragment known only at run time",
+        );
+    }
+}
+
 /// A label is written or refused, never dropped (D200): a group, a link and
 /// a button are named by it, and a text, which its own words name, takes
 /// none. A link and a button have no other role than their own.
