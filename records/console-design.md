@@ -1972,3 +1972,27 @@ instance path (D34), so `gaps.html#g-share-expiry`, an address of the old line, 
   of a service is refused by name.
 - **The reader of the old pages binds it for each `id` it reads.** Authored JSX has no attribute for it: a new page has no
   earlier address to keep.
+
+**D219 A figure shows its past as a line behind its number (2026-12-23, org decision adr-0373,
+`entaxis-ui-figure-shows-no-past`; test: `the_past_of_a_figure_is_a_line_behind_it`).** *Cause.* A figure of the kit
+shows a value of now and at most a text about its change. The owner asked for the course behind the number, without a
+chart display.
+
+- **`Line`, a kind with `points`.** A point is a time and a value (`ui::Point`), and the unit gives both in its own types:
+  a Text, a Natural, a Decimal, a Duration or a Value. A field of another type is refused where the part is called. The
+  kit component is KpiLine, a child of Kpi.
+- **One rule for the path** (`src/line.rs`, `linePath` of the runtime), held to the cases of `tests/line-cases.json` by
+  the tests of both. The points lie by their time, not by their number in the list. The lowest value lies at the
+  bottom and the highest at the top, so 0 is no fixed place. Equal values lie in the middle.
+- **A point without a value is a gap.** The line ends before it and starts again after it. One point alone is a
+  short dash. No value at all leaves the number alone.
+- **The path stays short.** It has 200 columns, and of the points of one column it keeps the first, the lowest, the
+  highest and the last. 1,000 points are at most 804 places.
+- **The line is quiet, and every text of a figure stands on it at 4.5:1.** The color is the token `figure-line` of each
+  mode. The table of contrasts holds the ink, the muted text and the four tones to it, so a branding with a stronger line
+  is refused. The line itself has no contrast to hold: its text says what it shows.
+- **Its text has the first, the last, the lowest and the highest value**, by the message `pastMessage`. The drawing is
+  hidden from an assistive technology.
+- **A live figure draws again when its answer changes**, by the update that fills the number.
+- *The terminal* shows the first and the last value with the direction between them.
+- *Limit.* A page has no form for a whole number below 0 (D214). Such a point is a Text or a Value.

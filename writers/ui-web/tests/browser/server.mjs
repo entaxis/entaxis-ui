@@ -40,7 +40,8 @@
 // and its glue beside app.js, /graph.wasm and /graph.mjs, as spec-ui builds them in from
 // writers/spec-ui/layout/ (records/console-design.md D125, D190). The
 // synthetic marks page of writers/fixtures/jsx/marks (D168, tests/golden/marks-page) lies at
-// /marks/marks.html with its own app.css, which holds both modes, and calls no API.
+// /marks/marks.html with its own app.css, which holds both modes, and calls no API. Beside it lies
+// /marks/past.html, whose api/visits its test answers itself.
 // The lowered documents (records/console-design.md D70) lie below the root too: the contract's
 // scenario at /guides/getting-started.html (tests/golden/document-lowered) and the handbook of
 // writers/fixtures/documents at /handbook/index.html and /handbook/shop/returns.html, and its
@@ -157,6 +158,7 @@ const FILES = {
   "/links/app.css": ["text/css; charset=utf-8", new URL("../golden/marks-page/app.css", import.meta.url)],
   "/links/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],
   "/photo.png": ["image/png", new URL("../../../fixtures/images/photo.png", import.meta.url)],
+  "/marks/past.html": ["text/html; charset=utf-8", new URL("../golden/past-page/past.html", import.meta.url)],
   "/marks/marks.html": ["text/html; charset=utf-8", new URL("../golden/marks-page/marks.html", import.meta.url)],
   "/marks/app.css": ["text/css; charset=utf-8", new URL("../golden/marks-page/app.css", import.meta.url)],
   "/marks/app.js": ["text/javascript; charset=utf-8", new URL("../../runtime/app.js", import.meta.url)],

@@ -281,6 +281,7 @@ fn rows(n: ui::Instance, room: Int, v: View, outer: ui::ResolvedAction?) -> List
             ),
             ui::InstanceKind.Table => tableRows(n, room),
             ui::InstanceKind.BarList => barRows(n, room),
+            ui::InstanceKind.Line => pastRows(n, room),
             ui::InstanceKind.DescriptionGroup => {
                 let terms = filter(n.children, |c| c.kind == ui::InstanceKind.DescriptionTerm);
                 let label = join_with(map(terms, |c| plain(c)), ", ") + ": ";
@@ -536,6 +537,25 @@ fn blocks(share: Number, cells: Int) -> String {
 
 fn number(text: String?, other: Number) -> Number {
     default(parse_number(default(text, "")), other)
+}
+
+/// A number or a duration as a number, a duration in milliseconds.
+fn measure(text: String) -> Number {
+    let digits = regex_replace(text, "m?s$", "");
+    number(digits, 0) * (if digits + "s" == text { 1000 } else { 1 })
+}
+
+/// The past of a figure: its first value, the direction and its last value. Nothing when no point
+/// has a value.
+fn pastRows(n: ui::Instance, room: Int) -> List<Line> {
+    let known = map(filter(n.points, |p| present(p.value)), |p| default(p.value, ""));
+    if len(known) == 0 { [] }
+    else {
+        let last = known[len(known) - 1];
+        let more = measure(last) - measure(known[0]);
+        let way = if more > 0 { " ↗ " } else if more < 0 { " ↘ " } else { " → " };
+        map(fill([span(known[0] + way + last, Look.Plain)], room), |r| line(r))
+    }
 }
 
 /// `Name: blocks text`.

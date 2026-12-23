@@ -39,6 +39,19 @@ fn nested(at: List<String>, level: Int, levels: Int) -> ui::Instance {
     )
 }
 
+/// The line of a figure's past, one point after the other.
+fn past(values: List<String?>) -> ui::Instance {
+    ui::Instance {
+        path: ["line"],
+        id: "line",
+        kind: ui::InstanceKind.Line,
+        points: map(
+            range(len(values)),
+            |i| ui::ResolvedPoint {at: str(i), value: values[i]},
+        ),
+    }
+}
+
 /// The cells of the widest row.
 fn cellsUsed(rows: List<String>) -> Int {
     max(append(map(rows, |r| width(r)), 0))
@@ -54,6 +67,8 @@ system Edges {
     operation say(text: String, width: Int) {
         update { rows: rowsOf(leaf([], "x", ui::InstanceKind.Text, text), width) };
     }
+
+    operation remember(values: List<String?>) { update { rows: rowsOf(past(values), 40) }; }
 
     operation order(width: Int) { update { rows: rowsOf(orderTable([]), width) }; }
 
@@ -115,6 +130,22 @@ system Edges {
         // Escape, the one-character CSI, bell, delete and the mark that turns the writing around.
         step say(text: "a\u{1b}[2Jb\u{9b}31mc\u{7}\u{7f} \u{202e}d", width: 40);
         step expect { state.rows == ["a\u{fffd}[2Jb\u{fffd}31mc\u{fffd}\u{fffd} \u{fffd}d"]; };
+    }
+
+    scenario the-past-of-a-figure {
+        step remember(values: ["310", null, "9", "412"]);
+        step expect { state.rows == ["310 ↗ 412"]; };
+        step remember(values: ["2.5", "-3.5", null]);
+        step expect { state.rows == ["2.5 ↘ -3.5"]; };
+        // A duration in seconds and one in milliseconds are of one kind.
+        step remember(values: ["2s", "2500ms"]);
+        step expect { state.rows == ["2s ↗ 2500ms"]; };
+        step remember(values: ["7"]);
+        step expect { state.rows == ["7 → 7"]; };
+        step remember(values: [null, null]);
+        step expect { state.rows == []; };
+        step remember(values: []);
+        step expect { state.rows == []; };
     }
 
     scenario only-changed-rows-are-sent {

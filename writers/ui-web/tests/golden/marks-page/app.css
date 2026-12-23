@@ -30,6 +30,7 @@
   --ui-mark-warn: rgb(255 214 124);
   --ui-mark-error: rgb(255 145 122);
   --ui-mark-neutral: rgb(161 177 200);
+  --ui-figure-line: rgb(48 65 92);
   --ui-editor-warning: rgb(232 192 113);
   --ui-editor-note: rgb(157 184 242);
   --ui-editor-error-ground: rgb(59 29 34);
@@ -122,6 +123,7 @@
     --ui-mark-warn: rgb(122 82 0);
     --ui-mark-error: rgb(168 50 31);
     --ui-mark-neutral: rgb(75 91 112);
+    --ui-figure-line: rgb(207 216 228);
     --ui-editor-warning: rgb(138 90 0);
     --ui-editor-note: rgb(53 87 173);
     --ui-editor-error-ground: rgb(251 226 220);
@@ -1318,6 +1320,25 @@ form[aria-busy="true"] { cursor: progress; }
   font-weight: var(--ui-weight-strong);
   font-variant-numeric: tabular-nums;
 }
+
+/* The line of a figure's past (D219), quiet: a figure's texts stand on it, each at 4.5:1 on its color. It
+   fills the figure, whatever its size, and keeps its width. */
+.ui-line { display: flex; block-size: calc(var(--ui-space-xl) + var(--ui-space-xl)); }
+.ui-line > svg { flex-grow: 1; min-inline-size: 0; overflow: visible; }
+
+.ui-line path {
+  fill: none;
+  stroke: var(--ui-figure-line);
+  stroke-width: var(--ui-border-strong);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.ui-line[hidden] { display: none; }
+.kit-kpi { position: relative; }
+.kit-kpi > :not(.kit-kpi-line) { position: relative; z-index: 1; }
+.kit-kpi-line { position: absolute; inset: 0 var(--ui-space-md); block-size: auto; }
 
 /* The links of a site page stand out by their weight, not by a line under them (D184). */
 .kit-site .kit-text-link { font-weight: var(--ui-weight-strong); text-decoration: none; }

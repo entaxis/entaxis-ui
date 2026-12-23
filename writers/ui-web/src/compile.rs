@@ -462,6 +462,27 @@ fn holds(el: &Obj, kind: &str, text: bool, children: bool) -> Result<(), Refusal
     Ok(())
 }
 
+/// The past of a figure (records/console-design.md D219): its line, or the
+/// expression of the points the runtime draws it of.
+enum Past {
+    Known(crate::line::Line),
+    Live(Json),
+}
+
+/// The text of a message of a live program, its placeholders `names` filled
+/// with `values`.
+fn filled(parts: &Json, names: &[&str], values: &[String]) -> String {
+    let value = |p: &Json| {
+        let at = names.iter().position(|n| p["ph"] == *n);
+        values[at.expect("a placeholder the message may hold")].as_str()
+    };
+    let parts = parts.as_array().expect("the parts of a message");
+    parts
+        .iter()
+        .map(|p| p.as_str().unwrap_or_else(|| value(p)))
+        .collect()
+}
+
 /// Bare text runs that are all an element holds lie in it as its own runs
 /// would: without the `span` that keeps them one node beside others (D215).
 fn unwrapped(mut kids: Vec<Json>) -> Vec<Json> {
@@ -1544,6 +1565,52 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
     }
 
+    /// The past the binding `b` of the Line `el` gives (records/console-design.md
+    /// D219): the line of points known when the page is built, or the expression
+    /// of points the runtime draws.
+    fn past(&mut self, el: &Obj<'m, 'i>, b: &'m str, scope: &Scope) -> Result<Past, Refusal> {
+        let text = self.ir.obj(b, "ui::Binding")?.req_text("expression")?;
+        let refuse = |why: String| el.invalid(format!("the points `{text}` of a Line: {why}"));
+        let Some(given) = self.binding_type(b, scope)? else {
+            return Err(refuse("a field path of no type the model declares".into()));
+        };
+        types::points(self.ir, &given).map_err(refuse)?;
+        let items = match self.stage(b, scope)? {
+            Staged::Live(e) => return Ok(Past::Live(e)),
+            Staged::Const(PVal::Absent | PVal::StoredAbsent) => Rc::default(),
+            Staged::Const(PVal::List(items)) => items,
+            Staged::Const(v) => return Err(refuse(format!("{} is no list", described(&v)))),
+        };
+        let mut points = Vec::new();
+        for item in items.iter() {
+            let field =
+                |name: &str| match read_fields(item.clone(), &[name.to_string()], 0, self.ir) {
+                    Ok(PVal::Absent | PVal::StoredAbsent) => Ok(None),
+                    Ok(
+                        v @ (PVal::Text(_) | PVal::Nat(_) | PVal::Decimal(_) | PVal::Duration(_)),
+                    ) => Ok(v.shown()),
+                    Ok(v) => Err(refuse(format!(
+                        "the `{name}` of a point is {}",
+                        described(&v)
+                    ))),
+                    Err(
+                        Unresolved::Expression(why)
+                        | Unresolved::Unsupported(why)
+                        | Unresolved::Unknown(why)
+                        | Unresolved::Record(
+                            _,
+                            Unread::Invalid(why) | Unread::Unknown(why) | Unread::Unsupported(why),
+                        ),
+                    ) => Err(refuse(why)),
+                };
+            points.push(crate::line::Point {
+                at: field("at")?.ok_or_else(|| refuse("a point without its time (`at`)".into()))?,
+                value: field("value")?,
+            });
+        }
+        crate::line::line(&points).map(Past::Known).map_err(refuse)
+    }
+
     /// The first text a TextField's or a CodeEditor's draft takes from the data
     /// (`initial`, D136): an expression of the program, a text known when the
     /// page is built as a constant, or none for an absent one.
@@ -2067,8 +2134,13 @@ impl<'m, 'i> Compiler<'m, 'i> {
                          for a parameter of type {ty}"
                     )));
                 };
-                types::fits(ir, types::unwrap_option(&given), wanted)
-                    .map_err(|why| call.invalid(format!("argument `{name}` of {symbol}: {why}")))?;
+                let given = types::unwrap_option(&given);
+                // Points hold times and values in the types of their unit (D219).
+                match types::text(wanted).as_str() {
+                    types::POINTS => types::points(ir, given),
+                    _ => types::fits(ir, given, wanted),
+                }
+                .map_err(|why| call.invalid(format!("argument `{name}` of {symbol}: {why}")))?;
             }
             // An argument composed from a name bound to a value of the
             // model's records binds its parameter as one (D172).
@@ -3735,6 +3807,23 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 "a diagram belongs to a Graph"
             }));
         }
+        let points = el.reference("points")?;
+        if points.is_some() != (kind == "Line") {
+            return Err(el.invalid(if kind == "Line" {
+                "a Line needs its points (`points`)"
+            } else {
+                "points belong to a Line"
+            }));
+        }
+        if kind == "Line" && !children.is_empty() {
+            return Err(el.invalid("a Line holds no children: it draws its points"));
+        }
+        if kind == "Line" && (role.is_some() || label.is_some()) {
+            return Err(el.unsupported(format!(
+                "a Line with {}: its text is its message `past`",
+                if role.is_some() { "a role" } else { "a label" }
+            )));
+        }
         if kind == "Graph" && !children.is_empty() {
             return Err(el.invalid("a Graph holds no children: it draws its diagram"));
         }
@@ -3900,14 +3989,23 @@ impl<'m, 'i> Compiler<'m, 'i> {
         // which the runtime fills with machine values; the writer has none of
         // its own. A field and an entry control name every case; a form the
         // cases of its scope's `error`, when the page shows it.
-        let what = format!("a {control}");
-        let codes = messages::codes(control);
+        let line = kind == "Line";
+        let what = if line {
+            "a Line".into()
+        } else {
+            format!("a {control}")
+        };
+        let codes = if line {
+            Some(messages::LINE)
+        } else {
+            messages::codes(control)
+        };
         let texts = match codes {
             None if !message_refs.is_empty() => {
                 return Err(el.invalid(
                     "messages belong to a TextField, a NaturalField, an IntegerField, a \
                      DecimalField, a DurationField, a ListField, a MapField, an OptionalField, a \
-                     CodeEditor, a CodeView, a FilterCount or a Form",
+                     CodeEditor, a CodeView, a FilterCount, a Form or a Line",
                 ));
             }
             None => Map::new(),
@@ -4984,6 +5082,36 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 shown.kids = vec![json!({ "t": value.clone() })];
                 node.kids = vec![name.json(), json!({ "t": " " }), shown.json()];
                 node.extra.insert("part".into(), value);
+            }
+            ("Line", "") => {
+                // The line of a figure's past (D219), known here or drawn by
+                // the runtime when its points are.
+                let points = el.req_reference("points")?;
+                node.tag = "div";
+                node.attr("class", class(&[json!("ui-line")], &variant));
+                node.attr("role", json!("img"));
+                let drawn = self.past(el, points, scope)?;
+                match &drawn {
+                    Past::Known(crate::line::Line {
+                        path,
+                        past: Some(values),
+                    }) => {
+                        let names = ["first", "last", "lowest", "highest"];
+                        let says = filled(&texts["past"], &names, values);
+                        node.attr("aria-label", json!(says));
+                        node.kids = vec![crate::line::picture(path)];
+                    }
+                    // The number stands alone.
+                    Past::Known(_) => node.attr("hidden", json!("")),
+                    Past::Live(points) => {
+                        node.attr("hidden", json!(""));
+                        node.kids = vec![crate::line::picture("")];
+                        node.extra.insert(
+                            "line".into(),
+                            json!({ "points": points, "past": texts["past"] }),
+                        );
+                    }
+                }
             }
             ("Image", "") => {
                 // A picture of a resource (D161): an SVG written into the

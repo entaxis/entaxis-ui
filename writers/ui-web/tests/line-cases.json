@@ -1,0 +1,23 @@
+[
+  {"name": "no point", "points": [], "path": "", "past": null},
+  {"name": "no point with a number", "points": [["0", null], ["1", null]], "path": "", "past": null},
+  {"name": "one point", "points": [["1", "5"]], "path": "M194 500h6", "past": ["5", "5", "5", "5"]},
+  {"name": "all points equal", "points": [["1", "4"], ["2", "4"], ["3", "4"]], "path": "M0 500L100 500L200 500", "past": ["4", "4", "4", "4"]},
+  {"name": "a gap", "points": [["0", "0"], ["1", "10"], ["2", null], ["3", "5"], ["4", "10"]], "path": "M0 1000L50 0M150 500L200 0", "past": ["0", "10", "0", "10"]},
+  {"name": "points alone between gaps", "points": [["0", "1"], ["1", null], ["2", "2"], ["3", null], ["4", "3"]], "path": "M0 1000h6M97 500h6M194 0h6", "past": ["1", "3", "1", "3"]},
+  {"name": "a gap at the end", "points": [["0", "1"], ["5", "2"], ["10", null]], "path": "M0 1000L100 0", "past": ["1", "2", "1", "2"]},
+  {"name": "numbers below 0", "points": [["0", "-4"], ["1", "-1"], ["2", "-10"]], "path": "M0 333L100 0L200 1000", "past": ["-4", "-10", "-10", "-1"]},
+  {"name": "points out of their order", "points": [["2", "3"], ["0", "1"], ["1", "2"]], "path": "M0 1000L100 500L200 0", "past": ["1", "3", "1", "3"]},
+  {"name": "times with their zones", "points": [["2026-12-23T20:00:00Z", "1"], ["2026-12-23T22:00:00+01:00", "2"], ["2026-12-23T22:00:00.000Z", "3"]], "path": "M0 1000L100 500L200 0", "past": ["1", "3", "1", "3"]},
+  {"name": "days over the end of a month", "points": [["2026-02-27", "1"], ["2026-03-01", "2"], ["2026-03-03", "3"]], "path": "M0 1000L100 500L200 0", "past": ["1", "3", "1", "3"]},
+  {"name": "durations", "points": [["0ms", "900ms"], ["1s", "1s"], ["2000ms", "1100ms"]], "path": "M0 1000L100 500L200 0", "past": ["900ms", "1100ms", "900ms", "1100ms"]},
+  {"name": "the numbers stay as they are written", "points": [["0", "1.50"], ["1", "5e-1"], ["2", "2.5"]], "path": "M0 500L100 1000L200 0", "past": ["1.50", "2.5", "5e-1", "2.5"]},
+  {"name": "one column of the tile keeps its first, lowest, highest and last point", "points": [["0", "0"], ["1000", "4"], ["1001", "10"], ["1002", "5"], ["1003", "0"], ["1004", "6"], ["100000", "5"]], "path": "M0 1000L2 600L2 0L2 1000L2 400L200 500", "past": ["0", "5", "0", "10"]},
+  {"name": "a time that is none", "points": [["0", "1"], ["soon", "2"]], "error": "the point's time \"soon\" is no number, no duration, no date and no time with its zone"},
+  {"name": "a day no month has", "points": [["2026-02-30", "1"]], "error": "the point's time \"2026-02-30\" is no number, no duration, no date and no time with its zone"},
+  {"name": "times of two kinds", "points": [["0", "1"], ["2026-12-23", "2"]], "error": "the points' times \"0\" and \"2026-12-23\" are of two kinds"},
+  {"name": "a value that is no number", "points": [["0", "1."]], "error": "the point's value \"1.\" is no number and no duration"},
+  {"name": "a value that is a date", "points": [["0", "2026-12-23"]], "error": "the point's value \"2026-12-23\" is no number and no duration"},
+  {"name": "values of two kinds", "points": [["0", "1"], ["1", "2ms"]], "error": "the points' values \"1\" and \"2ms\" are of two kinds"},
+  {"name": "a value too large", "points": [["0", "1e301"]], "error": "the point's value \"1e301\" is no number and no duration"}
+]

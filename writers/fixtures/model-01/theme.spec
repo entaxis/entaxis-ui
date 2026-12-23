@@ -14,14 +14,15 @@ spec 0.1
 # description list (D112, D113). A code editor's tones and the grounds of
 # its marked code are colors of each mode, its least height a spacing both
 # share (D132); so are the colors of spec's highlight classes,
-# `syntax-<class>` (D135).
+# `syntax-<class>` (D135). The line of a figure's past is a color of each
+# mode too: the figure's texts stand on it at 4.5:1 (D219).
 
 package ui
 
 nightTheme : Theme {
     name = "night"
     scheme = Dark
-    tokens = [nightDarkBackground, nightDarkSurface, nightDarkLine, nightDarkInk, nightDarkMuted, nightDarkAccent, nightDarkOnAccent, nightDarkAccentHover, nightDarkControl, nightDarkControlLine, nightDarkControlHover, nightDarkLink, nightDarkFocus, nightDarkCodeSurface, nightDarkCodeInk, nightDarkError, nightDarkErrorSurface, nightDarkOk, nightDarkOkSurface, nightDarkWarn, nightDarkWarnSurface, nightDarkInfo, nightDarkInfoSurface, nightDarkMarkOk, nightDarkMarkInfo, nightDarkMarkWarn, nightDarkMarkError, nightDarkMarkNeutral, nightDarkEditorWarning, nightDarkEditorNote, nightDarkEditorErrorGround, nightDarkEditorWarningGround, nightDarkEditorNoteGround, nightDarkSyntaxKeyword, nightDarkSyntaxType, nightDarkSyntaxField, nightDarkSyntaxState, nightDarkSyntaxEvent, nightDarkSyntaxInstance, nightDarkSyntaxCall, nightDarkSyntaxText, nightDarkSyntaxNumber, nightDarkSyntaxComment, nightDarkSyntaxOperator, nightDarkSyntaxPunctuation, nightDarkSyntaxName, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextFigure, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightWeightFigure, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightSizeLogo, nightSizeIcon, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast, nightMeasureCard, nightMeasureKey, nightMeasurePage, nightMeasureNarrow, nightEditorHeight, nightTouchTarget]
+    tokens = [nightDarkBackground, nightDarkSurface, nightDarkLine, nightDarkInk, nightDarkMuted, nightDarkAccent, nightDarkOnAccent, nightDarkAccentHover, nightDarkControl, nightDarkControlLine, nightDarkControlHover, nightDarkLink, nightDarkFocus, nightDarkCodeSurface, nightDarkCodeInk, nightDarkError, nightDarkErrorSurface, nightDarkOk, nightDarkOkSurface, nightDarkWarn, nightDarkWarnSurface, nightDarkInfo, nightDarkInfoSurface, nightDarkMarkOk, nightDarkMarkInfo, nightDarkMarkWarn, nightDarkMarkError, nightDarkMarkNeutral, nightDarkFigureLine, nightDarkEditorWarning, nightDarkEditorNote, nightDarkEditorErrorGround, nightDarkEditorWarningGround, nightDarkEditorNoteGround, nightDarkSyntaxKeyword, nightDarkSyntaxType, nightDarkSyntaxField, nightDarkSyntaxState, nightDarkSyntaxEvent, nightDarkSyntaxInstance, nightDarkSyntaxCall, nightDarkSyntaxText, nightDarkSyntaxNumber, nightDarkSyntaxComment, nightDarkSyntaxOperator, nightDarkSyntaxPunctuation, nightDarkSyntaxName, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextFigure, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightWeightFigure, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightSizeLogo, nightSizeIcon, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast, nightMeasureCard, nightMeasureKey, nightMeasurePage, nightMeasureNarrow, nightEditorHeight, nightTouchTarget]
 }
 
 nightDarkBackground : Token {
@@ -330,6 +331,18 @@ nightDarkMarkNeutral : Token {
     color = nightDarkMutedRgb
 }
 
+nightDarkFigureLine : Token {
+    name = "figure-line"
+    kind = Color
+    color = nightDarkFigureLineRgb
+}
+
+nightDarkFigureLineRgb : Color {
+    red = 48
+    green = 65
+    blue = 92
+}
+
 nightDarkEditorWarning : Token {
     name = "editor-warning"
     kind = Color
@@ -549,7 +562,7 @@ nightDarkSyntaxNameRgb : Color {
 nightLightTheme : Theme {
     name = "night"
     scheme = Light
-    tokens = [nightLightBackground, nightLightSurface, nightLightLine, nightLightInk, nightLightMuted, nightLightAccent, nightLightOnAccent, nightLightAccentHover, nightLightControl, nightLightControlLine, nightLightControlHover, nightLightLink, nightLightFocus, nightLightCodeSurface, nightLightCodeInk, nightLightError, nightLightErrorSurface, nightLightOk, nightLightOkSurface, nightLightWarn, nightLightWarnSurface, nightLightInfo, nightLightInfoSurface, nightLightMarkOk, nightLightMarkInfo, nightLightMarkWarn, nightLightMarkError, nightLightMarkNeutral, nightLightEditorWarning, nightLightEditorNote, nightLightEditorErrorGround, nightLightEditorWarningGround, nightLightEditorNoteGround, nightLightSyntaxKeyword, nightLightSyntaxType, nightLightSyntaxField, nightLightSyntaxState, nightLightSyntaxEvent, nightLightSyntaxInstance, nightLightSyntaxCall, nightLightSyntaxText, nightLightSyntaxNumber, nightLightSyntaxComment, nightLightSyntaxOperator, nightLightSyntaxPunctuation, nightLightSyntaxName, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextFigure, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightWeightFigure, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightSizeLogo, nightSizeIcon, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast, nightMeasureCard, nightMeasureKey, nightMeasurePage, nightMeasureNarrow, nightEditorHeight, nightTouchTarget]
+    tokens = [nightLightBackground, nightLightSurface, nightLightLine, nightLightInk, nightLightMuted, nightLightAccent, nightLightOnAccent, nightLightAccentHover, nightLightControl, nightLightControlLine, nightLightControlHover, nightLightLink, nightLightFocus, nightLightCodeSurface, nightLightCodeInk, nightLightError, nightLightErrorSurface, nightLightOk, nightLightOkSurface, nightLightWarn, nightLightWarnSurface, nightLightInfo, nightLightInfoSurface, nightLightMarkOk, nightLightMarkInfo, nightLightMarkWarn, nightLightMarkError, nightLightMarkNeutral, nightLightFigureLine, nightLightEditorWarning, nightLightEditorNote, nightLightEditorErrorGround, nightLightEditorWarningGround, nightLightEditorNoteGround, nightLightSyntaxKeyword, nightLightSyntaxType, nightLightSyntaxField, nightLightSyntaxState, nightLightSyntaxEvent, nightLightSyntaxInstance, nightLightSyntaxCall, nightLightSyntaxText, nightLightSyntaxNumber, nightLightSyntaxComment, nightLightSyntaxOperator, nightLightSyntaxPunctuation, nightLightSyntaxName, nightFontBody, nightFontCode, nightTextBody, nightTextSmall, nightTextControl, nightTextBadge, nightTextFigure, nightTextH1, nightTextH2, nightTextH3, nightTextH4, nightTextH5, nightTextH6, nightLeadingBody, nightLeadingHeading, nightWeightHeading, nightWeightStrong, nightWeightControl, nightWeightBadge, nightWeightFigure, nightTrackingBadge, nightSpace2xs, nightSpaceXs, nightSpaceSm, nightSpaceMd, nightSpaceLg, nightSpaceXl, nightSizeLogo, nightSizeIcon, nightRadiusSm, nightRadiusMd, nightRadiusLg, nightBorder, nightBorderStrong, nightElevationPanel, nightMotionFast, nightMeasureCard, nightMeasureKey, nightMeasurePage, nightMeasureNarrow, nightEditorHeight, nightTouchTarget]
 }
 
 nightLightBackground : Token {
@@ -856,6 +869,18 @@ nightLightMarkNeutral : Token {
     name = "mark-neutral"
     kind = Color
     color = nightLightMutedRgb
+}
+
+nightLightFigureLine : Token {
+    name = "figure-line"
+    kind = Color
+    color = nightLightFigureLineRgb
+}
+
+nightLightFigureLineRgb : Color {
+    red = 207
+    green = 216
+    blue = 228
 }
 
 nightLightEditorWarning : Token {

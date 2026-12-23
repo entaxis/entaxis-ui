@@ -10,7 +10,7 @@ import {
   decimalEntry, decodeAnswer, decodeJson, draftOf, durationEntry, entryChecks, entryProblem, equal, errorText,
   evaluate, failureOf, fill, formStep, graphMarks, graphPositions, graphRequest, holdChecks, idempotencyKey, inputText, itemKeys, keyOf, keySkew,
   liveAttribute, loadedStep, mappedTone, message, mount, outcomeUnknown, parseJson, partsText, queryString, readSince, runErrorOf, same, segment, sender,
-  stateGraph, tagged, taggedRecord, textOf, barWidths, ringArcs, ringTotal, leaveMenus, shownRows,
+  stateGraph, tagged, taggedRecord, textOf, barWidths, linePath, ringArcs, ringTotal, leaveMenus, shownRows,
 } from "./app.js"
 
 const env = (values) => Object.assign(Object.create(null), values)
@@ -269,6 +269,29 @@ test("the arcs of a ring fill it", () => {
     assert.throws(() => ringArcs(["1", value]),
       e => e instanceof ValueError && e.message === `the part's value ${JSON.stringify(value)} is no number`, String(value))
   }
+})
+
+// The one rule of the line of a figure's past (records/console-design.md D219), on the cases the
+// writer's unit test holds (src/line.rs).
+test("a line is drawn of its points", () => {
+  const cases = JSON.parse(readFileSync(new URL("../tests/line-cases.json", import.meta.url), "utf8"))
+  for (const {name, points, path, past, error} of cases) {
+    const of = () => linePath(points.map(([at, value]) => ({at, value: value ?? undefined})))
+    if (error !== undefined) {
+      assert.throws(of, e => e instanceof ValueError && e.message === error, name)
+      continue
+    }
+    const line = of()
+    assert.equal(line.path, path, name)
+    assert.deepEqual(line.past && [line.past.first, line.past.last, line.past.lowest, line.past.highest], past ?? undefined, name)
+  }
+})
+
+test("a thousand points are a short path", () => {
+  const {path, past} = linePath(Array.from({length: 1000}, (_, i) => ({at: String(i), value: String(i * 7919 % 1000)})))
+  assert.ok(path.match(/[ML]/g).length <= 804, path)
+  assert.deepEqual(past, {first: "0", last: "81", lowest: "0", highest: "999"})
+  assert.match(path, /^M0 1000L.*L200 919$/)
 })
 
 // A menu (records/console-design.md D183) closes when the click leaves it or chooses a link in it, and

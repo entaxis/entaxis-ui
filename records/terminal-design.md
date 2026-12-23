@@ -203,7 +203,8 @@ The rule gives the element, its id, its component and the class of the refusal. 
 - **`ui-out-of-scope`, belongs to a page:** a Query, a Program, an action with an HTTP request, a link to a route or
   a document.
 
-The other 24 kinds and 18 controls are shown. A link to another site is its text and its address. An element inside a
+The other 25 kinds and 18 controls are shown. A link to another site is its text and its address. A Line is the
+first and the last value of a figure's past with the direction between them, as `310 ↗ 412`. An element inside a
 branch that is not taken is refused as well, because the rule reads the component and not one state of it.
 
 ## 4. The four finds

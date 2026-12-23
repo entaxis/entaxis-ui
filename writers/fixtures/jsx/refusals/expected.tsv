@@ -136,3 +136,7 @@ event-button-submit.jsx	attribute:event	unsupported	125	142	not in the slice: a 
 control-program-without-as.jsx	control:form	invalid	71	94	a Program needs run="…" and as="…"
 control-program-message.jsx	control:form	invalid	103	137	a Program takes run, as and the messages isolationMessage, startMessage, loadMessage, refusedMessage, trapMessage; not `networkMessage`
 event-call-press-and-submit.jsx	attribute:event	unsupported	70	91	not in the slice: a second event on one element
+attribute-portable-line-label.jsx	attribute:portable	invalid	80	92	Line declares no attribute `label`
+attribute-portable-line-points.jsx	attribute:portable	unsupported	69	79	not in the slice: points takes an expression: points={figure.data.past}
+element-portable-line.jsx	element:portable	invalid	56	70	a Line needs its points: `points`
+element-form-line-children.jsx	element:form	unsupported	80	90	not in the slice: a Line holds no children: it draws its points

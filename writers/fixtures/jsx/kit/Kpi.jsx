@@ -1,5 +1,5 @@
 ---
-summary: One key figure of a KpiRow, its KpiValue and optional KpiUnit on one line, then its KpiLabel and an optional KpiTrend.
+summary: One key figure of a KpiRow, its KpiValue and optional KpiUnit on one line, then its KpiLabel, an optional KpiTrend and an optional KpiLine, its past behind them.
 args:
   id: Text
   children: html

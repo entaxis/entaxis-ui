@@ -771,6 +771,13 @@ fn element(
             {
                 Some(undeclared(other, a.span))
             }
+            "points" if kind == PortableKind::Line => literal.then(|| {
+                portable(
+                    "points takes an expression: points={figure.data.past}",
+                    Class::Unsupported,
+                    a.span,
+                )
+            }),
             "as" if kind != PortableKind::Column => Some(undeclared(&a.name, a.span)),
             "name" | "value" | "required" | "facet" if kind == PortableKind::Row => {
                 Some(undeclared(&a.name, a.span))
@@ -956,6 +963,21 @@ fn element(
             ok = false;
         }
     }
+    // A Line is drawn of its points (records/console-design.md D219).
+    if kind == PortableKind::Line
+        && !raw
+            .attrs
+            .iter()
+            .any(|a| matches!(&a.kind, RawAttrKind::Named { name, .. } if name == "points"))
+    {
+        refusals.push(refusal(
+            "element:portable",
+            Class::Invalid,
+            "a Line needs its points: `points`",
+            tag.span,
+        ));
+        ok = false;
+    }
     let content = match shape(src, raw.body, refusals) {
         None => None,
         Some(Shape::Empty) if tag.body.is_some() => {
@@ -970,6 +992,14 @@ fn element(
             refusals.push(unsupported(
                 "element:form",
                 "an Image holds no children: it shows the picture of its source",
+                tag.body.unwrap_or(tag.span),
+            ));
+            None
+        }
+        Some(s) if kind == PortableKind::Line && !matches!(s, Shape::Empty) => {
+            refusals.push(unsupported(
+                "element:form",
+                "a Line holds no children: it draws its points",
                 tag.body.unwrap_or(tag.span),
             ));
             None

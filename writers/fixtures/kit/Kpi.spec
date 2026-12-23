@@ -4,7 +4,7 @@ package ui::kit
 
 use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# One key figure of a KpiRow, its KpiValue and optional KpiUnit on one line, then its KpiLabel and an optional KpiTrend.
+# One key figure of a KpiRow, its KpiValue and optional KpiUnit on one line, then its KpiLabel, an optional KpiTrend and an optional KpiLine, its past behind them.
 kitKpi : Component {
     symbol = "Kpi"
     parameters = [kitKpi_p_id]

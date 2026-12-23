@@ -128,6 +128,7 @@ mod expr;
 mod fonts;
 mod html;
 mod images;
+mod line;
 mod lowering;
 mod messages;
 mod model;

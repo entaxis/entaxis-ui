@@ -2099,6 +2099,131 @@ function drawRing(ring) {
   ring.querySelector(".ui-ring-sum").textContent = ringTotal(values)
 }
 
+const MEASURE = /^(-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)(ms|s)?$/
+const DAY = /^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:T([0-9]{2}):([0-9]{2}):([0-9]{2}(?:\.[0-9]+)?)(?:Z|([+-])([0-9]{2}):([0-9]{2})))?$/
+// The box a line is drawn in, and the largest number it is drawn of: the difference of two is finite.
+const COLUMNS = 200
+const ROWS = 1000
+const DASH = 6
+const LARGEST = 1e300
+
+/** The seconds of a date or of a time with its zone (RFC 3339) from the start of the calendar. */
+function secondsOf(text) {
+  const match = DAY.exec(text)
+  if (!match) return undefined
+  const [year, month, day, hours, minutes, seconds] = match.slice(1, 7).map(t => Number(t ?? 0))
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+  const long = month === 2 ? (leap ? 29 : 28) : [4, 6, 9, 11].includes(month) ? 30 : 31
+  const [away, over] = [Number(match[8] ?? 0), Number(match[9] ?? 0)]
+  if (month < 1 || month > 12 || day < 1 || day > long || hours > 23 || minutes > 59 || seconds >= 60 || away > 23 || over > 59) return undefined
+  const east = (match[7] === "-" ? -1 : 1) * (away * 60 + over)
+  // The year starts in March, so a leap day is its last one.
+  const [y, m] = month > 2 ? [year, month - 3] : [year - 1, month + 9]
+  const days = y * 365 + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400) + Math.floor((153 * m + 2) / 5) + day
+  return days * 86400 + (hours * 60 + minutes - east) * 60 + seconds
+}
+
+/** What a text measures, {kind, n}: a number, a duration in milliseconds or a time in seconds. */
+function measured(text) {
+  const seconds = secondsOf(text)
+  if (seconds !== undefined) return {kind: "time", n: seconds}
+  const match = MEASURE.exec(text)
+  if (!match) return undefined
+  const n = Number(match[1]) * (match[2] === "s" ? 1000 : 1)
+  return Math.abs(n) <= LARGEST ? {kind: match[2] ? "duration" : "number", n} : undefined
+}
+
+/** The path of places [x, y] one after the other without a gap. */
+function placesPath(places) {
+  const kept = []
+  let from = 0
+  while (from < places.length) {
+    let to = from
+    let low = from
+    let high = from
+    while (to < places.length && places[to][0] === places[from][0]) {
+      if (places[to][1] < places[low][1]) low = to
+      if (places[to][1] > places[high][1]) high = to
+      to++
+    }
+    for (const i of [from, low, high, to - 1].sort((a, b) => a - b)) {
+      const last = kept.at(-1)
+      if (!last || last[0] !== places[i][0] || last[1] !== places[i][1]) kept.push(places[i])
+    }
+    from = to
+  }
+  // A dash inside the box: a place alone has no length to see.
+  if (kept.length === 1) return `M${Math.min(Math.max(kept[0][0] - DASH / 2, 0), COLUMNS - DASH)} ${kept[0][1]}h${DASH}`
+  return kept.map((place, i) => `${i ? "L" : "M"}${place.join(" ")}`).join("")
+}
+
+/**
+ * The line of a figure's past (records/console-design.md D219), of points {at, value}, each a text,
+ * the value undefined where none was measured: its path, and of its values the first, the last, the
+ * lowest and the highest as they are written, undefined when no point has a value. The points lie by
+ * their time from the left edge to the right one and by their value from the bottom to the top;
+ * equal values lie in the middle and points of one time at the right edge. A point without a value
+ * ends the line, and the next one with a value starts it again; one alone is a dash. Of the points of
+ * one column the line keeps the first, the lowest, the highest and the last. This is the one rule,
+ * which the writer computes for points it knows (line::line) and the runtime for points it reads.
+ */
+export function linePath(points) {
+  const kinds = {}
+  const oneKind = (what, m, text) => {
+    kinds[what] ??= {kind: m.kind, text}
+    if (kinds[what].kind !== m.kind) throw new ValueError(`the points' ${what} ${show(kinds[what].text)} and ${show(text)} are of two kinds`)
+  }
+  const found = points.map(({at, value: text}) => {
+    const time = measured(at)
+    if (!time) throw new ValueError(`the point's time ${show(at)} is no number, no duration, no date and no time with its zone`)
+    oneKind("times", time, at)
+    if (text === undefined) return {at: time.n}
+    const m = measured(text)
+    if (!m || m.kind === "time") throw new ValueError(`the point's value ${show(text)} is no number and no duration`)
+    oneKind("values", m, text)
+    return {at: time.n, n: m.n, text}
+  }).sort((a, b) => a.at - b.at)
+  const known = found.filter(p => p.text !== undefined)
+  if (known.length === 0) return {path: "", past: undefined}
+  const lowest = known.reduce((l, p) => p.n < l.n ? p : l)
+  const highest = known.reduce((h, p) => p.n > h.n ? p : h)
+  const [start, end] = [found[0].at, found.at(-1).at]
+  const column = at => end > start ? Math.round((at - start) / (end - start) * COLUMNS) : COLUMNS
+  const row = n => highest.n > lowest.n ? ROWS - Math.round((n - lowest.n) / (highest.n - lowest.n) * ROWS) : ROWS / 2
+  let path = ""
+  let run = []
+  for (const p of [...found, {}]) {
+    if (p.text !== undefined) run.push([column(p.at), row(p.n)])
+    else if (run.length > 0) {
+      path += placesPath(run)
+      run = []
+    }
+  }
+  return {path, past: {first: known[0].text, last: known.at(-1).text, lowest: lowest.text, highest: highest.text}}
+}
+
+/** The text of a field of a point; undefined for an absent one, an unknown one and spec's null. */
+function measuredText(value) {
+  if (value instanceof Tagged && value.value.kind === "null") return undefined
+  return textOf(value) === "" || value instanceof Unknown ? undefined : textOf(value)
+}
+
+/**
+ * Draws the line of the points that `line` binds, and says them by its message; without a value
+ * there is no line, and the figure's number stands alone.
+ */
+function drawLine(el, line, env) {
+  const value = evaluate(line.points, env)
+  const points = value === undefined ? [] : listOf(value)
+  if (points === undefined) throw new ValueError(`the points ${show(value)} are no list`)
+  el.hidden = true
+  const {path, past} = linePath(points.map(p => ({at: textOf(fieldOf(p, "at")), value: measuredText(fieldOf(p, "value"))})))
+  if (past === undefined) return
+  el.querySelector("path").setAttribute("d", path)
+  el.setAttribute("aria-label", fill(line.past, past))
+  el.hidden = false
+}
+
 /**
  * Which rows show (records/console-design.md D187): `rows` holds of each row its texts by facet,
  * `chosen` the value each filter chose by its facet. A row shows when it holds every chosen value;
@@ -3185,6 +3310,7 @@ function elementView(el, b, env, rt) {
   const kids = bind([...el.childNodes], inner, rt)
   if (b.bars) measureBars(el)
   if (b.ring) drawRing(el)
+  if (b.line) drawLine(el, b.line, inner)
   if (b.filtered) {
     filterRows(el)
     el.addEventListener("change", event => {
@@ -3200,6 +3326,7 @@ function elementView(el, b, env, rt) {
       kids.update()
       if (b.bars) measureBars(el)
       if (b.ring) drawRing(el)
+      if (b.line) drawLine(el, b.line, inner)
       if (b.filtered) filterRows(el)
       if (editor) editor.update()
     },

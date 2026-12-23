@@ -158,11 +158,12 @@ struct Body {
 // list, the bars of label and value pairs in the order given, each as long
 // as its value's share of the largest value (D107); a ring of its parts,
 // each an arc as long as its value's share of the sum of the values, which
-// stands in the middle (D181); a description list of groups, each a name and
-// its value: a description term and its description details (D111); and the
-// graph of a state machine (D121).
+// stands in the middle (D181); a line of the points of a figure's past, which
+// lies behind the figure's texts (D219); a description list of groups, each a
+// name and its value: a description term and its description details (D111);
+// and the graph of a state machine (D121).
 #[seq(64)]
-enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph }
+enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, Line, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph }
 
 // An element: its local ID, kind, content, destination, layout request,
 // appearance, semantics, event bindings and ordered children. `anchor` binds
@@ -217,6 +218,10 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // bound a meter's range, `low` and `high` its low and high part, and
 // `optimum` is its best value, each such a number; an absent one takes the
 // browser's default (HTML meter, D105).
+// `points` binds the points a Line draws, a list of `Point`
+// (records/console-design.md D219). A Line has no children and no label:
+// its text is the message `past` of its semantics, filled with the first,
+// last, lowest and highest value.
 // `diagram` is what a Graph draws and marks: a state machine's graph and
 // its current node, enabled and taken transitions (graph.spec Diagram,
 // records/console-design.md D121). `markers` binds the live list of
@@ -241,6 +246,8 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // description list hold runs, not children; a data cell, a list item and
 // the details of a term hold runs or children, not both (D143, D215);
 // images, host leaves and graphs have no children (§4).
+// Open: a line, and only a line, draws points (D219). Needs `present`
+// evaluated at check time.
 // Open: a graph, and only a graph, draws a diagram. Needs `present`
 // evaluated at check time.
 // Open: the rules below read through the optional semantics. Needs paths
@@ -420,8 +427,9 @@ self.id != "",
 self.as != "",
 spec01::unique(self.children),
 spec01::unique(self.events),
-!(self.kind == ElementKind.Text || self.kind == ElementKind.Heading || self.kind == ElementKind.Image || self.kind == ElementKind.Host || self.kind == ElementKind.Quote || self.kind == ElementKind.HeaderCell || self.kind == ElementKind.Caption || self.kind == ElementKind.Bar || self.kind == ElementKind.RingPart || self.kind == ElementKind.DescriptionTerm || self.kind == ElementKind.Graph) || spec01::empty(self.children),
+!(self.kind == ElementKind.Text || self.kind == ElementKind.Heading || self.kind == ElementKind.Image || self.kind == ElementKind.Host || self.kind == ElementKind.Quote || self.kind == ElementKind.HeaderCell || self.kind == ElementKind.Caption || self.kind == ElementKind.Bar || self.kind == ElementKind.RingPart || self.kind == ElementKind.Line || self.kind == ElementKind.DescriptionTerm || self.kind == ElementKind.Graph) || spec01::empty(self.children),
 spec01::present(self.diagram) == (self.kind == ElementKind.Graph),
+spec01::present(self.points) == (self.kind == ElementKind.Line),
 linkHasLinkRole(self.kind, self.semantics),
 buttonHasButtonRole(self.kind, self.semantics),
 decorativeIsImage(self.kind, self.semantics),
@@ -481,6 +489,7 @@ struct Element {
     high: TextRuns?;
     optimum: TextRuns?;
     diagram: Diagram?;
+    points: Binding?;
     markers: Binding?;
     tabIndents: Binding?;
     lines: Binding?;
@@ -873,7 +882,7 @@ struct Binding {
 // The kinds of a resolved instance: the element kinds, a host slot and an
 // embedded component instance (0.6.x page Card).
 #[seq(85)]
-enum InstanceKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph, Slot, Card }
+enum InstanceKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, Line, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph, Slot, Card }
 
 // One resolved text run: the definition node it came from, its presentation
 // variant, its text, how it shows inline and, for a link, its resolved local
@@ -908,6 +917,31 @@ struct ResolvedRun {
     inline: InlineForm;
     href: String?;
     external: String?;
+}
+
+// A point of a figure's past (records/console-design.md D219): when, and the
+// value it had then. `at` is a number, a duration, or a text that holds one, a
+// date or a time with its zone (RFC 3339), the points of one line of one of
+// these; `value` is a number or a duration, or a text that holds one, also one
+// below 0. A point without a value is a gap: nothing was measured, which is
+// not 0. A Line binds a list of them (Element.points), in any order, and a
+// type of the same fields fits, its other fields unread.
+#[seq(148)]
+struct Point {
+    at: Any;
+    value: Any?;
+}
+
+// A point of a resolved line, its time and its value as they are written; the
+// points of an instance are in the order of their time.
+#[seq(149)]
+#[rules([
+self.at != "",
+self.value != ""
+])]
+struct ResolvedPoint {
+    at: String;
+    value: String?;
 }
 
 // Route intent, independent of the web address.
@@ -947,7 +981,8 @@ struct ResolvedAction {
 // option value of Element, `value` also a meter's or a bar's value; `level`
 // the resolved level of a heading (Semantics.level); `language` the
 // resolved language of a code block (Element.language); `min`, `max`,
-// `low`, `high` and `optimum` the resolved numbers of a meter.
+// `low`, `high` and `optimum` the resolved numbers of a meter; `points` the
+// resolved points of a line.
 // `actions` are what its events take, `tone` the resolved tone of Appearance,
 // `initial` the first text of a field's draft and `rows` how many rows a
 // text field with several lines shows at most: a field without `rows` has
@@ -1067,4 +1102,6 @@ struct Instance {
     tone: String?;
     initial: String?;
     rows: Natural?;
+    #[default([])]
+    points: List<ResolvedPoint>;
 }

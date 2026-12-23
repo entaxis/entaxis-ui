@@ -131,10 +131,11 @@ type Body {
 # list, the bars of label and value pairs in the order given, each as long
 # as its value's share of the largest value (D107); a ring of its parts,
 # each an arc as long as its value's share of the sum of the values, which
-# stands in the middle (D181); a description list of groups, each a name and
-# its value: a description term and its description details (D111); and the
-# graph of a state machine (D121).
-type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Ring | RingPart | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph
+# stands in the middle (D181); a line of the points of a figure's past, which
+# lies behind the figure's texts (D219); a description list of groups, each a
+# name and its value: a description term and its description details (D111);
+# and the graph of a state machine (D121).
+type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Ring | RingPart | Line | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph
 
 # An element: its local ID, kind, content, destination, layout request,
 # appearance, semantics, event bindings and ordered children. `anchor` binds
@@ -185,6 +186,10 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # bound a meter's range, `low` and `high` its low and high part, and
 # `optimum` is its best value, each such a number; an absent one takes the
 # browser's default (HTML meter, D105).
+# `points` binds the points a Line draws, a list of `Point`
+# (records/console-design.md D219). A Line has no children and no label:
+# its text is the message `past` of its semantics, filled with the first,
+# last, lowest and highest value.
 # `diagram` is what a Graph draws and marks: a state machine's graph and
 # its current node, enabled and taken transitions (graph.spec Diagram,
 # records/console-design.md D121). `markers` binds the live list of
@@ -225,6 +230,7 @@ type Element {
     high : Option<TextRuns>
     optimum : Option<TextRuns>
     diagram : Option<Diagram>
+    points : Option<Binding>
     markers : Option<Binding>
     tabIndents : Option<Binding>
     lines : Option<Binding>
@@ -245,10 +251,13 @@ type Element {
     # description list hold runs, not children; a data cell, a list item and
     # the details of a term hold runs or children, not both (D143, D215);
     # images, host leaves and graphs have no children (§4).
-    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == Quote or kind == HeaderCell or kind == Caption or kind == Bar or kind == RingPart or kind == DescriptionTerm or kind == Graph implies empty(children)
+    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == Quote or kind == HeaderCell or kind == Caption or kind == Bar or kind == RingPart or kind == Line or kind == DescriptionTerm or kind == Graph implies empty(children)
     # Open: a graph, and only a graph, draws a diagram. Needs `present`
     # evaluated at check time.
     check present(diagram) == (kind == Graph)
+    # Open: a line, and only a line, draws points (D219). Needs `present`
+    # evaluated at check time.
+    check present(points) == (kind == Line)
     # Open: the rules below read through the optional semantics. Needs paths
     # through `Option` in checks. Each predicate stands for the expression
     # in its comment.
@@ -713,7 +722,7 @@ type Binding {
 
 # The kinds of a resolved instance: the element kinds, a host slot and an
 # embedded component instance (0.6.x page Card).
-type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Ring | RingPart | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph | Slot | Card
+type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Ring | RingPart | Line | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph | Slot | Card
 
 # One resolved text run: the definition node it came from, its presentation
 # variant, its text, how it shows inline and, for a link, its resolved local
@@ -746,6 +755,28 @@ type ResolvedRun {
     check all l in split(replace(afterFirst(external, "://"), "[:/?#].*", ""), ".") : matches(l, "[A-Za-z0-9-]+") or startsWith(afterFirst(external, "://"), "[::1]")
 }
 
+# A point of a figure's past (records/console-design.md D219): when, and the
+# value it had then. `at` is a number, a duration, or a text that holds one, a
+# date or a time with its zone (RFC 3339), the points of one line of one of
+# these; `value` is a number or a duration, or a text that holds one, also one
+# below 0. A point without a value is a gap: nothing was measured, which is
+# not 0. A Line binds a list of them (Element.points), in any order, and a
+# type of the same fields fits, its other fields unread.
+type Point {
+    at : Value
+    value : Option<Value>
+}
+
+# A point of a resolved line, its time and its value as they are written; the
+# points of an instance are in the order of their time.
+type ResolvedPoint {
+    at : Text
+    value : Option<Text>
+
+    check at != ""
+    check value != ""
+}
+
 # Route intent, independent of the web address.
 type RouteIntent {
     route : Route
@@ -763,7 +794,8 @@ type RouteIntent {
 # option value of Element, `value` also a meter's or a bar's value; `level`
 # the resolved level of a heading (Semantics.level); `language` the
 # resolved language of a code block (Element.language); `min`, `max`,
-# `low`, `high` and `optimum` the resolved numbers of a meter.
+# `low`, `high` and `optimum` the resolved numbers of a meter; `points` the
+# resolved points of a line.
 type Instance {
     path : List<Text>
     id : Text
@@ -794,6 +826,7 @@ type Instance {
     low : Option<Text>
     high : Option<Text>
     optimum : Option<Text>
+    points : List<ResolvedPoint> = []
 
     check id != ""
     check nonempty(path)

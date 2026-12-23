@@ -17,8 +17,8 @@ use spec_model::{Assignment, Model, Value};
 use spec_protocol::WrittenFile;
 use ui_web::{Options, Refusal};
 
-const PIECES: [&str; 9] = [
-    "filter", "hub", "pictures", "recorded", "rings", "rows", "runs", "site", "tally",
+const PIECES: [&str; 10] = [
+    "filter", "hub", "past", "pictures", "recorded", "rings", "rows", "runs", "site", "tally",
 ];
 
 fn root() -> PathBuf {
@@ -134,9 +134,10 @@ fn element<'p>(page: &'p str, id: &str, close: &str) -> &'p str {
 
 #[test]
 fn the_pages_are_their_golden_pages() {
-    let css =
-        std::fs::read_to_string(root().join("writers/ui-web/tests/golden/console-kinds/app.css"))
-            .expect("the console's app.css");
+    let css = |page: &str| {
+        std::fs::read_to_string(root().join(format!("writers/ui-web/tests/golden/{page}/app.css")))
+            .expect("the app.css of a page")
+    };
     let mut differ = Vec::new();
     for piece in PIECES {
         let files = rendered(&model(piece, &same))
@@ -158,7 +159,12 @@ fn the_pages_are_their_golden_pages() {
         }
         assert_eq!(
             file(&files, "app.css"),
-            css,
+            // The page of `past` holds both modes, as the marks page does.
+            css(if piece == "past" {
+                "marks-page"
+            } else {
+                "console-kinds"
+            }),
             "{piece}: one app.css for every page"
         );
     }
@@ -299,6 +305,141 @@ fn a_ring_is_drawn_when_known_and_marked_when_live() {
     );
     let program = serde_json::to_string(&live(&page)).expect("JSON");
     assert_eq!(program.matches("\"ring\":true").count(), 1, "{program}");
+}
+
+/// The past of a figure (D219) known when the page is built holds its path
+/// and says its values: a gap breaks the line, one point is a dash, equal
+/// points a level line, and a figure without a value of its past stands
+/// alone. One the page reads is marked for the runtime.
+#[test]
+fn the_past_of_a_figure_is_a_line_behind_it() {
+    let page = page_of("past", &same);
+    let line = |figure: &str| element(&page, &format!("past.known.{figure}.line"), "</div>");
+    let load = line("load");
+    assert!(load.contains("class=\"ui-line kit-kpi-line\""), "{load}");
+    assert!(load.contains("role=\"img\""), "{load}");
+    assert!(load.contains("<svg aria-hidden=\"true\""), "{load}");
+    let says = |figure: &str| {
+        let line = line(figure);
+        let at = line.find("aria-label=\"").expect("a text") + 12;
+        line[at..at + line[at..].find('"').expect("its end")].to_string()
+    };
+    assert_eq!(says("load"), "First 310, last 412, lowest 310, highest 412");
+    assert_eq!(says("gaps"), "First 80, last 96, lowest 60, highest 120");
+    assert_eq!(says("single"), "First 7, last 7, lowest 7, highest 7");
+    assert_eq!(says("balance"), "Von 2.0 bis -3.5, zwischen -8.0 und 2.0");
+    let path = |figure: &str| {
+        let line = line(figure);
+        let at = line.find(" d=\"").expect("a path") + 4;
+        line[at..at + line[at..].find('"').expect("its end")].to_string()
+    };
+    assert_eq!(path("gaps"), "M0 667L40 0M160 1000L200 400");
+    assert_eq!(path("single"), "M194 500h6");
+    assert_eq!(path("level"), "M0 500L100 500L200 500");
+    assert_eq!(path("balance"), "M0 0L67 325L133 1000L200 550");
+    let none = line("none");
+    assert!(none.contains(" hidden=\"\""), "{none}");
+    assert!(
+        !none.contains("aria-label") && !none.contains("<path"),
+        "{none}"
+    );
+    let program = serde_json::to_string(&live(&page)).expect("JSON");
+    assert_eq!(program.matches("\"line\":{").count(), 1, "{program}");
+}
+
+/// Points of a type no line can be drawn of are refused by the field.
+#[test]
+fn points_without_a_time_or_a_number_are_refused_by_name() {
+    let refused = |from: &'static str, to: &'static str| {
+        refusal("past", &move |name, text| {
+            if name == "model.spec" && text.contains(from) {
+                text.replacen(from, to, 1)
+            } else {
+                text
+            }
+        })
+    };
+    let truth = refused(
+        "type Visit {\n    at : Text\n    value : Option<Natural> = absent",
+        "type Visit {\n    at : Text\n    value : Bool",
+    );
+    assert!(
+        truth.contains(
+            "the field `value` of shop::Visit is a Bool: a line takes a Text, a Natural, a Decimal, a Duration, a Value"
+        ),
+        "{truth}"
+    );
+    let none = refused(
+        "type Visit {\n    at : Text\n    value : Option<Natural> = absent",
+        "type Visit {\n    day : Text\n    value : Option<Natural> = absent",
+    );
+    assert!(
+        none.contains("shop::Visit declares no field `at` of ui::Point"),
+        "{none}"
+    );
+    let time = refused("at = \"2026-03-01\"", "at = \"yesterday\"");
+    assert!(
+        time.contains("the point's time \"yesterday\" is no number, no duration, no date and no time with its zone"),
+        "{time}"
+    );
+}
+
+/// A line has its points and its message, and only a line has points.
+#[test]
+fn a_line_without_its_parts_and_points_of_another_kind_are_refused_by_name() {
+    for (from, to, why) in [
+        (
+            "    points = kitKpiLine_n0_points\n",
+            "",
+            "a Line needs its points (`points`)",
+        ),
+        (
+            "    kind = Line\n",
+            "    kind = Column\n",
+            "points belong to a Line",
+        ),
+        (
+            "    messages = [kitKpiLine_n0_pastMessage]\n",
+            "    messages = []\n",
+            "`past`",
+        ),
+    ] {
+        let refused = refusal("past", &move |name, text| {
+            if name == "KpiLine.spec" {
+                replaced(text, from, to)
+            } else {
+                text
+            }
+        });
+        assert!(refused.contains(why), "{refused}");
+    }
+}
+
+/// The texts of a figure stand on the line of its past at 4.5:1 in each mode
+/// (D219): a theme below that is refused by its two tokens.
+#[test]
+fn a_line_too_strong_for_the_texts_on_it_is_refused() {
+    for (from, to, mode) in [
+        (
+            "red = 48\n    green = 65\n    blue = 92",
+            "red = 54\n    green = 73\n    blue = 102",
+            "dark",
+        ),
+        (
+            "red = 207\n    green = 216\n    blue = 228",
+            "red = 202\n    green = 212\n    blue = 225",
+            "light",
+        ),
+    ] {
+        let why = refusal("past", &move |name, text| {
+            if name == "theme.spec" {
+                replaced(text, from, to)
+            } else {
+                text
+            }
+        });
+        assert!(why.contains("figure-line") && why.contains(mode), "{why}");
+    }
 }
 
 /// A part stands in a ring, and a ring is named.

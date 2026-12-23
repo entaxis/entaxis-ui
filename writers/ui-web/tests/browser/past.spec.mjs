@@ -1,0 +1,105 @@
+// The past of a figure as a line behind its number (records/console-design.md D219), over the
+// synthetic page of writers/fixtures/jsx/past in the mode its reader prefers. The line fills its
+// figure and lies below every text of it, and each text stands on the line's color at 4.5:1,
+// measured from the colors Chromium computes. A figure the page reads from its service draws its
+// line again when the answer changes; one without a value of its past shows its number alone. Each
+// mode is also written as a screenshot to build/writers/ui-web/screenshots/.
+import {mkdirSync} from "node:fs"
+import {fileURLToPath} from "node:url"
+import {expect, test} from "playwright/test"
+import {channels, ratio} from "./contrast.mjs"
+import {start} from "./server.mjs"
+
+const SHOTS = fileURLToPath(new URL("../../../../build/writers/ui-web/screenshots/", import.meta.url))
+
+test.describe.configure({mode: "parallel"})
+
+/** The page, whose service answers what `answer` holds. */
+async function open(browser, scheme, answer) {
+  const api = await start()
+  const context = await browser.newContext({colorScheme: scheme, viewport: {width: 1280, height: 900}})
+  const page = await context.newPage()
+  const errors = []
+  page.on("pageerror", e => errors.push(e.message))
+  await page.route("**/api/visits", route => route.fulfill({json: answer.now}))
+  await page.clock.install()
+  await page.goto(api.url + "marks/past.html")
+  return {page, errors, close: async () => { await context.close(); await api.close() }}
+}
+
+const day = i => `2026-03-${String(i + 1).padStart(2, "0")}`
+const points = values => values.map((value, i) => value === null ? {at: day(i)} : {at: day(i), value})
+const line = (page, figure) => page.locator(`[id="past.${figure}.line"]`)
+const drawn = (page, figure) => line(page, figure).locator("path").getAttribute("d")
+
+for (const scheme of ["dark", "light"]) {
+  test(`the texts of a figure stand on the line of its past at 4.5:1 in the ${scheme} mode`, async ({browser}) => {
+    const {page, errors, close} = await open(browser, scheme, {now: {now: 58, past: points([31, 44, 40, 58])}})
+    await expect(line(page, "live.visits")).toBeVisible()
+    for (const figure of ["load", "gaps", "single", "level", "balance"]) {
+      const tile = page.locator(`[id="past.known.${figure}"]`)
+      const seen = await tile.evaluate(el => {
+        const box = e => (({x, y, width, height}) => ({x, y, width, height}))(e.getBoundingClientRect())
+        const line = el.querySelector(".ui-line")
+        const texts = [...el.children].filter(e => e !== line)
+        return {
+          tile: box(el), line: box(line),
+          stroke: getComputedStyle(line.querySelector("path")).stroke,
+          texts: texts.map(e => {
+            const range = document.createRange()
+            range.selectNodeContents(e)
+            const r = range.getBoundingClientRect()
+            const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+            return {id: e.id, color: getComputedStyle(e).color, top: top === e}
+          }),
+        }
+      })
+      expect(Math.abs(seen.line.height - seen.tile.height)).toBeLessThan(1)
+      // Beside another figure the lines of the two stay apart.
+      expect(seen.line.x).toBeGreaterThan(seen.tile.x + 4)
+      expect(seen.line.x + seen.line.width).toBeLessThan(seen.tile.x + seen.tile.width - 4)
+      expect(seen.line.width).toBeGreaterThan(seen.tile.width * 0.8)
+      expect(seen.texts.length).toBeGreaterThan(1)
+      for (const text of seen.texts) {
+        expect(text.top, `${text.id} lies on the line`).toBe(true)
+        expect(ratio(channels(text.color), channels(seen.stroke)), text.id).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+    await expect(page.getByRole("img", {name: "First 80, last 96, lowest 60, highest 120"})).toBeVisible()
+    await expect(line(page, "known.none")).toBeHidden()
+    mkdirSync(SHOTS, {recursive: true})
+    await page.locator('[id="past"]').screenshot({path: `${SHOTS}past-${scheme}.png`})
+    expect(errors).toEqual([])
+    await close()
+  })
+}
+
+test("a figure the page reads draws its line again when the answer changes", async ({browser}) => {
+  const answer = {now: {now: 3, past: points([1, 3])}}
+  const {page, errors, close} = await open(browser, "dark", answer)
+  const visits = line(page, "live.visits")
+  const number = page.locator('[id="past.live.visits.value"]')
+  await expect(visits).toHaveAttribute("aria-label", "First 1, last 3, lowest 1, highest 3")
+  expect(await drawn(page, "live.visits")).toBe("M0 1000L200 0")
+  const next = async now => {
+    answer.now = now
+    await page.clock.runFor(2000)
+    await expect(number).toHaveText(String(now.now))
+  }
+  // A gap ends the line; it is not drawn as 0.
+  await next({now: 4, past: points([2, 6, null, null, 4])})
+  await expect(visits).toHaveAttribute("aria-label", "First 2, last 4, lowest 2, highest 6")
+  expect(await drawn(page, "live.visits")).toBe("M0 1000L50 0M194 500h6")
+  // No value of the past: the number alone.
+  await next({now: 5, past: []})
+  await expect(visits).toBeHidden()
+  await next({now: 6, past: points([null, null])})
+  await expect(visits).toBeHidden()
+  // 1,000 points in the same tile.
+  const minute = i => new Date(Date.UTC(2026, 2, 1, 0, i)).toISOString()
+  await next({now: 7, past: Array.from({length: 1000}, (_, i) => ({at: minute(i), value: i * 7919 % 1000}))})
+  await expect(visits).toHaveAttribute("aria-label", "First 0, last 81, lowest 0, highest 999")
+  expect((await drawn(page, "live.visits")).match(/[ML]/g).length).toBeLessThanOrEqual(804)
+  expect(errors).toEqual([])
+  await close()
+})

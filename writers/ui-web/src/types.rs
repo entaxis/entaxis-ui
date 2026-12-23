@@ -195,6 +195,41 @@ pub(crate) fn fits(ir: &Ir<'_>, actual: &TypeRef, expected: &TypeRef) -> Result<
     }
 }
 
+/// The type of a list of points of a figure's past (records/console-design.md
+/// D219).
+pub(crate) const POINTS: &str = "List<ui::Point>";
+
+/// Holds the items of the list type `ty` to points a line can be drawn of:
+/// their times and their values are of a type that holds a number, a duration
+/// or a text of one. A Value may hold one, and is read when it is drawn.
+pub(crate) fn points(ir: &Ir<'_>, ty: &TypeRef) -> Result<(), String> {
+    let item = item(ty).ok_or_else(|| format!("a {} is no {POINTS}", text(ty)))?;
+    for (name, takes) in [
+        ("at", &["Text", "Natural", "Duration", "Value"][..]),
+        (
+            "value",
+            &["Text", "Natural", "Decimal", "Duration", "Value"][..],
+        ),
+    ] {
+        let given = field(ir, &item, name)
+            .ok_or_else(|| format!("{} declares no field `{name}` of ui::Point", text(&item)))?;
+        let held = if name == "at" {
+            &given
+        } else {
+            unwrap_option(&given)
+        };
+        if !matches!(held, TypeRef::Named { name, .. } if takes.contains(&name.as_str())) {
+            return Err(format!(
+                "the field `{name}` of {} is a {}: a line takes a {}",
+                text(&item),
+                text(&given),
+                takes.join(", a ")
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The text of a TypeRef as spec writes it: `List<Text>`.
 pub(crate) fn text(ty: &TypeRef) -> String {
     crate::service::type_text(ty)

@@ -95,6 +95,9 @@ const TEXT_FIELD: &[Code] = &[("changed", &["label"])];
 /// A FilterCount (D187): how many of the rows show.
 const FILTER_COUNT: &[Code] = &[("shown", &["shown", "total"])];
 
+/// A Line (D219): the text of what it shows, for a reader without it.
+pub(crate) const LINE: &[Code] = &[("past", &["first", "last", "lowest", "highest"])];
+
 /// A Query: the failures of a read, the texts of its scope's `error`.
 pub(crate) const QUERY: &[Code] = &[
     ("http", &["status", "code", "error"]),

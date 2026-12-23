@@ -45,8 +45,9 @@ const COMPOSED: [&str; 2] = ["RunLog", "RunStatus"];
 /// Each component is `kit<Name>` with its `children` slot, shown inline by
 /// a Text and as a block by a Column or a Row, and its root binds `id` as
 /// the anchor beside the local ID `n0`. MachineGraph's root is a Graph,
-/// which holds no children, so it declares no slot (D121); RunLog and
-/// RunStatus compose the kit's components and declare none either.
+/// which holds no children, so it declares no slot (D121), and KpiLine's
+/// is a Line, which holds none either (D219); RunLog and RunStatus compose
+/// the kit's components and declare none.
 #[test]
 fn every_component_declares_its_slot_and_anchors_its_root() {
     let (_, answer) = answer("kit");
@@ -67,6 +68,13 @@ fn every_component_declares_its_slot_and_anchors_its_root() {
             assert_eq!(name, "MachineGraph");
             assert!(!fields.contains_key("slots") && !el.contains_key("children"));
             assert_eq!(el["diagram"], format!("{comp}_n0_diagram"));
+            continue;
+        }
+        // The past of a figure is drawn of its points (D219): a leaf too.
+        if el["kind"] == "Line" {
+            assert_eq!(name, "KpiLine");
+            assert!(!fields.contains_key("slots") && !el.contains_key("children"));
+            assert_eq!(el["points"], format!("{comp}_n0_points"));
             continue;
         }
         // The views of a run in the page compose the kit's own components

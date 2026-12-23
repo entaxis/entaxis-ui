@@ -445,10 +445,13 @@ pub(crate) fn read_tokens(style: &str) -> Vec<&str> {
 /// markers, graphics, on the grounds they are drawn on at 3:1, but the
 /// warning's, the text of the note of a change under a draft, at 4.5:1 on
 /// the canvas and the panel (D132, D136). The marks of a chart, its
-/// parts by tone, are graphics too, at 3:1 on the panel (D181). A pair is checked when the theme
+/// parts by tone, are graphics too, at 3:1 on the panel (D181). The texts of a
+/// figure, its number, unit and label and its trend in each tone, stand on the
+/// line of its past at 4.5:1 (D219): the line itself has no floor, as its
+/// text says what it shows. A pair is checked when the theme
 /// holds both tokens. Each color of a highlight class, `syntax-<class>`, is
 /// held as code's ink is ([`SYNTAX_GROUNDS`], D135).
-const CONTRAST: [(&str, &str, f64); 46] = [
+const CONTRAST: [(&str, &str, f64); 52] = [
     ("ink", "background", 4.5),
     ("ink", "surface", 4.5),
     ("accent", "background", 4.5),
@@ -495,6 +498,12 @@ const CONTRAST: [(&str, &str, f64); 46] = [
     ("mark-warn", "surface", 3.0),
     ("mark-error", "surface", 3.0),
     ("mark-neutral", "surface", 3.0),
+    ("ink", "figure-line", 4.5),
+    ("muted", "figure-line", 4.5),
+    ("ok", "figure-line", 4.5),
+    ("info", "figure-line", 4.5),
+    ("warn", "figure-line", 4.5),
+    ("error", "figure-line", 4.5),
 ];
 
 /// The grounds of code, on which each color of a highlight class
