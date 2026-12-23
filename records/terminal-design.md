@@ -5,8 +5,8 @@ the keyboard become the actions of the screen, with focus, scrolling and resize.
 refer to this repository at 2cfca1b.
 
 The organization decided the two points of architecture on 2026-12-22: who resolves the elements (adr-0314) and who
-computes the layout in cells (adr-0315). One point is **open** and is the owner's: what a record of a run keeps (§5).
-The build waits for the organization's order.
+computes the layout in cells (adr-0315). The owner decided on 2026-12-23 what a record of a run keeps (adr-0326, §5).
+No point is open. The build waits for the organization's order.
 
 ## 1. Form
 
@@ -187,13 +187,13 @@ the native library.
   does nothing.
 - **`terminal_write`** takes the whole frame or fails; the host writes the rest of a short write itself.
 
-**Open, security: what a record of a run keeps.** Bytes of the keyboard can be a password, and a frame can show one.
+**What a record of a run keeps (adr-0326, decided by the owner on 2026-12-23).** Bytes of the keyboard can be a
+password, and a frame can show one. So the record masks both, `data` of `terminal_try_read` and `data` of
+`terminal_write`, unless the binding says `"secret": false`. It is the host's rule for other secrets. A masked record
+cannot be replayed; the test of §6 feeds keys through a scenario and needs no record.
 
-- **A. Both are masked unless the binding says `"secret": false` (recommended).** It is the host's rule for other
-  secrets. Cost: a masked record cannot be replayed; the test of §6 feeds keys through a scenario and needs no record.
-- **B. Only the keyboard is masked.** A record then shows what was on the screen, private values of the application
-  included.
-- **C. Nothing is masked.** Every record of a terminal program is private material.
+Not chosen: masking the keyboard alone, because a record would then show private values of the application, and masking
+nothing, because every record of a terminal program would be private material.
 
 ### Spec
 
