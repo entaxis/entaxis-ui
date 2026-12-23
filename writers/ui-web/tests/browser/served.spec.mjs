@@ -47,6 +47,9 @@ function sameTable({page, served}) {
   }
 }
 
+/** Playwright takes an answer that is still on its way at the end of a test for a fault. */
+test.afterEach(({page}) => page.unrouteAll({behavior: "wait"}))
+
 test("two buttons of one operation reach the service over its routes", async ({page}) => {
   const seen = await open(page)
   sameTable(seen)
@@ -77,7 +80,8 @@ test("two buttons of one operation reach the service over its routes", async ({p
   // The link reads again, and neither opens the page a second time nor leaves it.
   seen.sent.length = 0
   await page.getByRole("link", {name: "Refresh"}).click()
-  await expect.poll(() => seen.sent).toEqual([["GET", "/loans", null, undefined]])
+  await expect(page.getByRole("alert")).toHaveCount(0)
+  expect(seen.sent).toEqual([["GET", "/loans", null, undefined]])
   await expect(page).toHaveURL(`${origin}/desk`)
 })
 
@@ -101,6 +105,7 @@ test("a typed input stays a segment of the path, and a lost answer sends nothing
   await reserve.click()
   await expect(page.getByRole("alert")).toContainText("outcome unknown, refresh before retrying")
   await page.getByRole("link", {name: "Refresh"}).click()
+  await expect(page.getByRole("alert")).toHaveCount(0)
   await expect(page.getByRole("cell", {name: "folio", exact: true})).toBeVisible()
   expect(seen.sent.filter(([method]) => method === "POST")).toEqual([
     ["POST", "/books/folio/loans", {"for-days": 2}, undefined],
