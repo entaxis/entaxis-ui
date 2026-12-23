@@ -1996,3 +1996,18 @@ chart display.
 - **A live figure draws again when its answer changes**, by the update that fills the number.
 - *The terminal* shows the first and the last value with the direction between them.
 - *Limit.* A page has no form for a whole number below 0 (D214). Such a point is a Text or a Value.
+
+**D220 A track of steps, each with the word of its state (2026-12-23, order of entaxis-org for the page of a running
+service; test: `writers/ui-web/tests/browser/depot.spec.mjs`).** *Cause.* A thing goes through named steps, and a list of
+such things has to show where each one stands. The kit had a badge for one state and no form for their order.
+
+- **`StepTrack` and `Step`, composed of what the kit has.** A track is an ordered list and a step one item with its name
+  and its state as a Badge. No kind, no field and no rule of the model is new.
+- **The words are the page's.** `state` is a value of any kind and `tones` maps its text to a tone, as for a Badge.
+  Without `tones`, `Open`, `Running`, `Done`, `Failed` and `Stopped` have the five tones.
+- **A state shows without its color.** Its word is visible, and before it each tone has a mark of its own shape. No mark
+  is an emoji, because an emoji has colors of its own. An assistive technology reads the word alone.
+- **Tracks one below the other stand in the same columns**, because each step is as wide as the next. A narrow page
+  breaks every track after the same step, and the page does not scroll sideways.
+- *Limit.* Tracks with a different number of steps stand in different columns.
+- *The terminal* shows a track as the ordered list it is, each step with its name and the word of its state.

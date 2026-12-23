@@ -40,14 +40,14 @@ fn spans_hold_what_their_kind_says() {
 }
 
 /// The kit's components that compose others and declare no slot.
-const COMPOSED: [&str; 2] = ["RunLog", "RunStatus"];
+const COMPOSED: [&str; 3] = ["RunLog", "RunStatus", "Step"];
 
 /// Each component is `kit<Name>` with its `children` slot, shown inline by
 /// a Text and as a block by a Column or a Row, and its root binds `id` as
 /// the anchor beside the local ID `n0`. MachineGraph's root is a Graph,
 /// which holds no children, so it declares no slot (D121), and KpiLine's
-/// is a Line, which holds none either (D219); RunLog and RunStatus compose
-/// the kit's components and declare none.
+/// is a Line, which holds none either (D219); RunLog, RunStatus
+/// and Step compose the kit's components and declare none.
 #[test]
 fn every_component_declares_its_slot_and_anchors_its_root() {
     let (_, answer) = answer("kit");

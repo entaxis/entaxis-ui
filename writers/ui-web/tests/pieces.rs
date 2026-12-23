@@ -17,8 +17,9 @@ use spec_model::{Assignment, Model, Value};
 use spec_protocol::WrittenFile;
 use ui_web::{Options, Refusal};
 
-const PIECES: [&str; 10] = [
-    "filter", "hub", "past", "pictures", "recorded", "rings", "rows", "runs", "site", "tally",
+const PIECES: [&str; 11] = [
+    "depot", "filter", "hub", "past", "pictures", "recorded", "rings", "rows", "runs", "site",
+    "tally",
 ];
 
 fn root() -> PathBuf {
@@ -159,8 +160,8 @@ fn the_pages_are_their_golden_pages() {
         }
         assert_eq!(
             file(&files, "app.css"),
-            // The page of `past` holds both modes, as the marks page does.
-            css(if piece == "past" {
+            // The pages of `depot` and `past` hold both modes, as the marks page does.
+            css(if ["depot", "past"].contains(&piece) {
                 "marks-page"
             } else {
                 "console-kinds"

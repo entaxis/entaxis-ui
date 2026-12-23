@@ -1,0 +1,126 @@
+spec 0.1
+
+# The records the synthetic screen Depot.jsx reads (records/console-design.md
+# D220): parcels on their way through a depot, each with its steps, and the
+# answer of a service with the parcels of today.
+
+package yard
+
+type Stage = Waiting | Here | Passed | Failed | Stopped
+
+type Step {
+    name : Text
+    state : Stage
+}
+
+type Parcel {
+    name : Text
+    steps : List<Step> = []
+
+    check name != ""
+    check identity(name)
+}
+
+type Parcels {
+    parcels : List<Parcel> = []
+}
+
+step11 : Step {
+    name = "Receive"
+    state = Passed
+}
+
+step12 : Step {
+    name = "Weigh"
+    state = Passed
+}
+
+step13 : Step {
+    name = "Sort"
+    state = Here
+}
+
+step14 : Step {
+    name = "Hand over"
+    state = Waiting
+}
+
+parcel1 : Parcel {
+    name = "P-101"
+    steps = [step11, step12, step13, step14]
+}
+
+step21 : Step {
+    name = "Receive"
+    state = Passed
+}
+
+step22 : Step {
+    name = "Weigh"
+    state = Failed
+}
+
+step23 : Step {
+    name = "Sort"
+    state = Waiting
+}
+
+step24 : Step {
+    name = "Hand over"
+    state = Waiting
+}
+
+parcel2 : Parcel {
+    name = "P-102"
+    steps = [step21, step22, step23, step24]
+}
+
+step31 : Step {
+    name = "Receive"
+    state = Passed
+}
+
+step32 : Step {
+    name = "Weigh"
+    state = Passed
+}
+
+step33 : Step {
+    name = "Sort"
+    state = Passed
+}
+
+step34 : Step {
+    name = "Hand over"
+    state = Passed
+}
+
+parcel3 : Parcel {
+    name = "P-103"
+    steps = [step31, step32, step33, step34]
+}
+
+step41 : Step {
+    name = "Receive"
+    state = Stopped
+}
+
+step42 : Step {
+    name = "Weigh"
+    state = Waiting
+}
+
+step43 : Step {
+    name = "Sort"
+    state = Waiting
+}
+
+step44 : Step {
+    name = "Hand over"
+    state = Waiting
+}
+
+parcel4 : Parcel {
+    name = "P-104"
+    steps = [step41, step42, step43, step44]
+}

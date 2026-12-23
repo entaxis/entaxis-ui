@@ -409,6 +409,44 @@ th {
 .kit-rows > li > .kit-inline > :last-child { min-inline-size: 0; }
 :where(.kit-rows > li > .kit-inline > :last-child) { color: var(--ui-muted); }
 
+/* The steps a thing goes through (D220): side by side, each as wide as the next, so the steps of
+   tracks one below the other stand in the same columns; a narrow page breaks each track after the
+   same step. A step has a line over it in the color of its tone, its name and the word of its
+   state, before which each tone has a mark of its own shape. No mark is an emoji, which has colors
+   of its own; an assistive technology reads the word alone. */
+.kit-step-track {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--ui-measure-key), 100%), 1fr));
+  gap: var(--ui-space-sm);
+  flex-grow: 1;
+  flex-basis: 0;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kit-step {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--ui-space-xs);
+  min-inline-size: 0;
+  padding-block-start: var(--ui-space-xs);
+  border-block-start: var(--ui-space-2xs) solid var(--ui-line);
+}
+
+.kit-step > .kit-label { overflow-wrap: anywhere; }
+.kit-step:has(> [data-tone="ok"]) { border-color: var(--ui-mark-ok); }
+.kit-step:has(> [data-tone="info"]) { border-color: var(--ui-mark-info); }
+.kit-step:has(> [data-tone="warn"]) { border-color: var(--ui-mark-warn); }
+.kit-step:has(> [data-tone="error"]) { border-color: var(--ui-mark-error); }
+.kit-step > .kit-badge::before { content: "○" / ""; margin-inline-end: var(--ui-space-xs); }
+.kit-step > .kit-badge[data-tone="ok"]::before { content: "✓" / ""; }
+.kit-step > .kit-badge[data-tone="info"]::before { content: "►" / ""; }
+.kit-step > .kit-badge[data-tone="warn"]::before { content: "■" / ""; }
+.kit-step > .kit-badge[data-tone="error"]::before { content: "✕" / ""; }
+
 .kit-actions { align-items: flex-start; gap: var(--ui-space-sm); }
 
 .kit-card > .kit-actions {

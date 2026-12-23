@@ -1,3 +1,4 @@
+| A track of steps (D220) | none | none: composed of the kinds OrderedList and ListItem, a Label and a Badge | none. The new kit components `StepTrack` and `Step` |
 # IR mapping: the 0.6.x library contract in Entaxis Spec
 
 Phase 1 of the [move to Entaxis Spec](migration.md#move-to-entaxis-spec) starts on types. The units in [`.model/`](../.model) hold the library IR as spec 0.1 types of the package `ui`, and the tutorial chapter card of [chapter.json](chapter/chapter.json) as instances of the same package. The owner's rule of 2026-12-17: no feature of 0.6.x may be lost. This record maps every struct, enum and field of the 0.6.x library contract, every JSX element and every kit component to its new type and field, or marks it open with the spec feature it waits on. The last section lists, for the four layout packages that stay in Entaxis Spec (org `adr-0017`), the spec features each function needs.

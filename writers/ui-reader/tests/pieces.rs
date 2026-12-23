@@ -13,8 +13,9 @@ use common::{
 };
 use spec_protocol::{File, ReaderAnswer, ReaderRequest};
 
-const PIECES: [&str; 10] = [
-    "filter", "hub", "past", "pictures", "recorded", "rings", "rows", "runs", "site", "tally",
+const PIECES: [&str; 11] = [
+    "depot", "filter", "hub", "past", "pictures", "recorded", "rings", "rows", "runs", "site",
+    "tally",
 ];
 
 /// The `--with` sources of the screens of `piece`: the IR, the kit's units
