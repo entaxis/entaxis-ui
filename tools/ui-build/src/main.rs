@@ -93,21 +93,27 @@ fn run(cmd: &mut Command) -> Result<()> {
     Ok(())
 }
 
-/// Run a build that an open gap makes fail, with `texts` in what it prints. A
-/// build that passes is an error too: the gap is closed, and what it writes has
-/// to be checked again.
-fn refused(cmd: &mut Command, texts: &[&str], gap: &str) -> Result<()> {
+/// Run a build that has to fail, with `texts` in what it prints. `passes` says
+/// what it means that it does not fail.
+fn fails(cmd: &mut Command, texts: &[&str], passes: &str) -> Result<()> {
     let out = cmd.output().map_err(|e| format!("{cmd:?}: {e}"))?;
     if out.status.success() {
-        return Err(
-            format!("{cmd:?}: passes, so the gap {gap} is closed: check its output").into(),
-        );
+        return Err(format!("{cmd:?}: passes, so {passes}").into());
     }
     let printed = [out.stderr, out.stdout].concat();
     let printed = String::from_utf8_lossy(&printed);
     if let Some(text) = texts.iter().find(|text| !printed.contains(**text)) {
-        return Err(format!("{cmd:?}: expected `{text}` (gap {gap}): {printed}").into());
+        return Err(format!("{cmd:?}: expected `{text}`: {printed}").into());
     }
+    Ok(())
+}
+
+/// Run a build that an open gap makes fail, with `texts` in what it prints. A
+/// build that passes is an error too: the gap is closed, and what it writes has
+/// to be checked again.
+fn refused(cmd: &mut Command, texts: &[&str], gap: &str) -> Result<()> {
+    let closed = format!("the gap {gap} is closed: check its output");
+    fails(cmd, texts, &closed)?;
     println!("refused as expected, gap {gap}: {cmd:?}");
     Ok(())
 }

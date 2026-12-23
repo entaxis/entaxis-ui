@@ -2082,12 +2082,16 @@ showed the dark mode alone, and nobody was told.
   themes that a page always reaches: a unit would get themes that it does not use.
 
 **D224 A list of every record of a type is refused when an installed package holds one of them (2026-12-24, order of
-entaxis-org; test: `writers/ui-web/tests/records.rs`).** *Cause.* An argument of form `Instances` takes every record of a
-type that the writer has. Of an installed package Spec gives it only the records that the project leads to: a page over
-`List<ui::Token>` showed 89 of 136, and nobody was told.
+entaxis-org; tests: `writers/ui-web/tests/records.rs`, the page over every token of `task writers:pages`).** *Cause.* An
+argument of form `Instances` takes every record of a type that the writer has. Of an installed package Spec gives it only
+the records that the project leads to. Before D223 a page over `List<ui::Token>` showed 89 of 136, those of one theme, and
+nobody was told. Since D223 the project leads to both themes and the page would show all of them. It is refused too: the
+writer cannot tell the one case from the other.
 
 - **It is refused by the name of the record.** The place of a record says where it comes from: the files of an installed
-  package lie in the install location (spec `docs/manifest.md` §11). The model has no other mark of such a package.
+  package lie in the install location (spec `docs/manifest.md` §11). The model has no other mark of such a package. If Spec
+  moves that location, nothing is refused any more: the page of `task writers:pages`, which is built on the package as
+  installed, fails then.
 - **The project's own records of an installed type are listed**, as they are all there.
 - *Limit.* When the project leads to no record of the package at all, the list holds the project's own and nothing says
   that others exist.

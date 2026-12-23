@@ -1,0 +1,79 @@
+spec 0.3
+
+package tokens;
+
+use ui;
+
+Parameter every {
+    name: "tokens";
+    valueType: "List<ui::Token>";
+}
+
+Component tokens {
+    symbol: "Tokens";
+    parameters: [every];
+    body: tokens_n0;
+}
+
+Body tokens_n0 {
+    form: ui::BodyForm.Element;
+    element: tokens_n0_el;
+}
+
+Element tokens_n0_el {
+    id: "tokens";
+    kind: ui::ElementKind.Column;
+    children: [tokens_n1];
+}
+
+Body tokens_n1 {
+    form: ui::BodyForm.Repeat;
+    repeat: tokens_n1_rep;
+}
+
+Repeat tokens_n1_rep {
+    collection: tokens_n1_c;
+    item: "token";
+    keyBy: ui::RepeatKey.Index;
+    body: tokens_n2;
+}
+
+Binding tokens_n1_c {
+    expression: "tokens";
+}
+
+Body tokens_n2 {
+    form: ui::BodyForm.Element;
+    element: tokens_n2_el;
+}
+
+Element tokens_n2_el {
+    id: "token";
+    kind: ui::ElementKind.Text;
+    text: tokens_n2_text;
+}
+
+TextRuns tokens_n2_text {
+    runs: [tokens_n2_run];
+}
+
+Run tokens_n2_run {
+    form: ui::RunForm.Binding;
+    binding: tokens_n2_name;
+}
+
+Binding tokens_n2_name {
+    expression: "token.name";
+}
+
+Argument everyToken {
+    parameter: "tokens";
+    form: ui::ArgumentForm.Instances;
+}
+
+Page tokensPage {
+    file: "index.html";
+    title: "Tokens";
+    entry: tokens;
+    arguments: [everyToken];
+}

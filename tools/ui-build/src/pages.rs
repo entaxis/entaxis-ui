@@ -15,7 +15,7 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use super::{Build, FIXTURES, Fixture, GOLDEN, Line, Result, compare, copy, output, run};
+use super::{Build, FIXTURES, Fixture, GOLDEN, Line, Result, compare, copy, fails, output, run};
 
 const MODEL: &str = "model-01";
 /// The build of a page on a route table.
@@ -185,6 +185,15 @@ pub const PAGES: &[Page] = &[
 /// of an answer, calls a component of the package whose parameter is a list of
 /// records, and shows both modes of the theme of the package.
 const PACKAGED: &str = "past";
+
+/// What the page over every token of the installed package is refused with: the
+/// writer knows an installed package by the place of its files alone, so this
+/// build fails the check when Spec moves that place (records/console-design.md
+/// D224).
+const LISTED: [&str; 2] = [
+    "is a record of an installed package",
+    "a list of every ui::Token can lack some",
+];
 
 /// The style sheet of every page that shows both modes of the kit's theme.
 const BOTH_MODES: &str = "marks-page/app.css";
@@ -576,15 +585,32 @@ impl Build {
         for source in &sources {
             stage(&from.join(source), &project.join(source))?;
         }
-        let manifest = include_str!("../fixtures/package.spec.in")
-            .replace("@digest@", &digest)
-            .replace("@sources@", &serde_json::to_string(&sources)?)
-            .replace("@writer@", &serde_json::to_string(writer)?);
-        File::create_new(project.join(".spec"))?.write_all(manifest.as_bytes())?;
+        let manifest = |sources: &[String]| -> Result<String> {
+            Ok(include_str!("../fixtures/package.spec.in")
+                .replace("@digest@", &digest)
+                .replace("@sources@", &serde_json::to_string(sources)?)
+                .replace("@writer@", &serde_json::to_string(writer)?))
+        };
+        File::create_new(project.join(".spec"))?.write_all(manifest(&sources)?.as_bytes())?;
         self.page(page, &project, Some(&dir.join("data")))?;
         compare(
             &project.join("out/ui-web/app.css"),
             &self.root.join(GOLDEN).join(BOTH_MODES),
+        )?;
+        let listed = dir.join("listed");
+        fs::create_dir_all(&listed)?;
+        let unit = "tokens.spec";
+        File::create_new(listed.join(unit))?
+            .write_all(include_bytes!("../fixtures/tokens.spec.in"))?;
+        File::create_new(listed.join(".spec"))?
+            .write_all(manifest(&[unit.to_owned()])?.as_bytes())?;
+        let mut cmd = self.command(&listed);
+        cmd.env("XDG_DATA_HOME", dir.join("data"));
+        fails(
+            cmd.args(["build", "--target", "ui-web"]),
+            &LISTED,
+            "a page lists the records of an installed package that the project leads to as if \
+             they were all",
         )
     }
 
