@@ -206,6 +206,54 @@ fn an_item_of_a_repetition_has_values_of_its_own() {
 }
 
 #[test]
+fn what_holds_nothing_goes_and_a_cell_stays() {
+    let picture = File {
+        path: "Picture.jsx".to_string(),
+        text: "---\npackage: shelf\nsummary: A picture.\n---\n<div><svg /></div>\n".to_string(),
+    };
+    let markup = "<section>\n  <Picture />\n  <table>\n    <tr>\n      <th></th>\n      \
+                  <th>Days</th>\n    </tr>\n    <tr>\n      <td><svg /></td>\n      \
+                  <td>{book.days}</td>\n    </tr>\n  </table>\n</section>";
+    let answer = read(vec![card("book", markup), picture], "svg");
+    let card = unit(&answer, "Card.spec");
+    assert!(!card.contains("Call "), "{card}");
+    assert_eq!(
+        card.matches("ui::ElementKind.HeaderCell;").count(),
+        2,
+        "{card}"
+    );
+    assert_eq!(card.matches("ui::ElementKind.Cell;").count(), 2, "{card}");
+    let mut units = files(".model", ".spec");
+    units.push(file(&format!("{OLD}/shelf-texts.spec")));
+    units.extend(answer.units.iter().cloned());
+    check(&units);
+}
+
+#[test]
+fn a_component_in_a_sentence_stands_at_its_call() {
+    let count = File {
+        path: "Count.jsx".to_string(),
+        text: format!(
+            "---\npackage: shelf\nsummary: {}\nargs:\n  n: any\n---\n<span>There are \
+             <b>{{n}}</b> books</span>\n",
+            "A count in a sentence. ".repeat(20)
+        ),
+    };
+    let files = vec![card("books", "<p>{Count(len(books))}</p>"), count];
+    let ends: BTreeMap<String, usize> = files
+        .iter()
+        .map(|f| (f.path.clone(), f.text.len()))
+        .collect();
+    let answer = read(files, "");
+    let of_units = answer.provenance.iter().map(|p| &p.source);
+    for at in of_units.chain(answer.coverage.entries.iter().map(|e| &e.source)) {
+        let end = at.end.expect("a range") as usize;
+        assert!(end <= ends[&at.file], "{at}");
+    }
+    assert!(unit(&answer, "Card.spec").contains("inline: ui::InlineForm.Strong"));
+}
+
+#[test]
 fn what_the_model_has_no_form_for_is_refused_by_name() {
     let cases = [
         (

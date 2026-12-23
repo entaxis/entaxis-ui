@@ -437,6 +437,11 @@ impl Draw<'_, '_> {
             }
             return Vec::new();
         }
+        // A cell keeps its column.
+        if blank(&items) && !matches!(tag, "td" | "th") {
+            self.notes.leave("element:empty", e.span);
+            return Vec::new();
+        }
         vec![Item::Element(Element { items, ..e.clone() })]
     }
 }

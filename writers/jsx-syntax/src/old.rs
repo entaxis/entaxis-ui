@@ -13,7 +13,7 @@ use crate::markup::syntax;
 use crate::{Class, Refusal, Span, Summary, header};
 
 /// An expression nests at most this deep.
-const DEPTH: usize = 200;
+const DEPTH: usize = 64;
 
 /// The binary operators from the loosest to the tightest. A comparison takes
 /// two operands and no third.
@@ -580,6 +580,19 @@ impl Parser<'_> {
         (end > 0).then(|| rest[..end].to_string())
     }
 
+    fn number(&mut self) -> Option<String> {
+        let mut number = self.while_(|c| c.is_ascii_digit())?;
+        for sign in [".", "e-", "e+", "e", "E-", "E+", "E"] {
+            let rest = self.src[self.at..].strip_prefix(sign);
+            if rest.is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit())) {
+                self.at += sign.len();
+                number.push_str(sign);
+                number.extend(self.while_(|c| c.is_ascii_digit()));
+            }
+        }
+        Some(number)
+    }
+
     fn name(&mut self) -> Option<String> {
         self.space();
         let first = self.src[self.at..].chars().next()?;
@@ -656,17 +669,8 @@ impl Parser<'_> {
         if let Some(text) = self.text()? {
             return Ok(Expr::Text(text));
         }
-        if let Some(whole) = self.while_(|c| c.is_ascii_digit()) {
-            let rest = &self.src[self.at..];
-            let fraction = rest
-                .strip_prefix('.')
-                .is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit()));
-            if !fraction {
-                return Ok(Expr::Number(whole));
-            }
-            self.at += 1;
-            let digits = self.while_(|c| c.is_ascii_digit()).unwrap_or_default();
-            return Ok(Expr::Number(format!("{whole}.{digits}")));
+        if let Some(number) = self.number() {
+            return Ok(Expr::Number(number));
         }
         let Some(name) = self.name() else {
             let found = start(&self.src[self.at..]);
@@ -785,6 +789,13 @@ mod tests {
         assert!(expression("a b").is_err());
         assert!(expression("").is_err());
         assert!(expression(&"(".repeat(300)).is_err());
+    }
+
+    #[test]
+    fn a_number_has_a_fraction_and_an_exponent() {
+        for number in ["7", "1.5", "1e-6", "2.5e3"] {
+            assert_eq!(expression(number), Ok(Expr::Number(number.into())));
+        }
     }
 
     #[test]

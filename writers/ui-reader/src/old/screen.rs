@@ -227,6 +227,30 @@ fn groups(items: &[Item]) -> Vec<Item> {
     out
 }
 
+/// The parts of a sentence `items`, each at the place `at`.
+fn placed(items: &[Item], at: Span) -> Vec<Item> {
+    let item = |item: &Item| match item {
+        Item::Text { text, .. } => Item::Text {
+            text: text.clone(),
+            span: at,
+        },
+        Item::Value { value, .. } => Item::Value {
+            value: value.clone(),
+            span: at,
+        },
+        Item::Element(e) => {
+            let mut e = e.clone();
+            e.span = at;
+            e.items = placed(&e.items, at);
+            e.attributes.iter_mut().for_each(|a| a.span = at);
+            Item::Element(e)
+        }
+        // A sentence takes no component that chooses or repeats.
+        other => other.clone(),
+    };
+    items.iter().map(item).collect()
+}
+
 /// A component of this line and the struct and the function of its values.
 pub(super) struct Written {
     pub(super) component: Component,
@@ -654,7 +678,8 @@ impl<'a> Screen<'a, '_> {
             ids: 0,
             place: None,
         };
-        inner.runs(trim(&part.items))
+        // What it draws stands at its call, a place in the file of the caller.
+        inner.runs(trim(&placed(&part.items, e.span)))
     }
 
     fn block(&mut self, item: &Item) -> Option<Node> {
@@ -950,12 +975,13 @@ impl<'a> Screen<'a, '_> {
             items = &held;
             control = Some(());
         }
-        let node = if texts {
+        let cell = matches!(e.tag.as_str(), "td" | "th");
+        let node = if texts && !(cell && blank(items)) {
             let runs = self.runs(trim(items));
             self.holds(kind, &e.tag, attributes, runs, e.span)
         } else {
             let children = self.nodes(items);
-            (control.is_some() || !children.is_empty()).then(|| {
+            (control.is_some() || cell || !children.is_empty()).then(|| {
                 Node::Element(Element {
                     tag: tag(kind, e.span),
                     kind: PortableKind::of(kind).expect("a kind of the model"),

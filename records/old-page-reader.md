@@ -38,7 +38,7 @@ page got from its call: a system whose local value is the view, and a screen tha
   A function of systems/2 reads it as unknown. So the reader writes `default(b.k, null)` where a function or
   an operator reads `b.k`, and the functions of the view unit take an unknown value.
 - A component that stands in a sentence gives its runs to that sentence. One that draws nothing goes with the
-  test around it.
+  test around it, and so does an element that holds nothing. A table cell stays, because it holds a column.
 - An element without an ID gets `<tag>-<n>`, a call `<name>-<n>`. A call at the root of a component adds nothing
   to the path. A link to an ID of the same file gets the whole path of that ID.
 - `body`, `html`, `thead` and `tbody` are frames: what they hold stays. `head` and what it holds goes, because the
@@ -57,6 +57,8 @@ It cannot do these yet:
 
 - Two packages with a function of one name: an old call names no package.
 - A link to an ID that stands inside a repetition or in another component.
+- An argument that is a drawing, other than `children`.
+- The text of a component as the value of a function: a component becomes a screen, and a page shows it.
 - `../` in an address. An address goes along as the old file computes it.
 
 ## The proof
@@ -66,6 +68,9 @@ It cannot do these yet:
 record of the example and the functions of the catalog, and opens it beside the page that the old line wrote.
 Title, texts, links and landmarks are the same, in the same order. The project gives the values of the site
 ([desk.spec](../writers/fixtures/old-catalog/desk.spec)). The catalog is private, so no file of it is kept here.
+
+The reader ran over all 125 component files of the view packages of the catalog on 2026-12-23, each package beside the
+shared kit and with what has no form left out by name. One file is refused, for a drawing among its arguments.
 
 Two elements of the old page have no kind:
 
