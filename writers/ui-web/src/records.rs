@@ -4,16 +4,17 @@
 //! form Instances, and the value of a field of an instance as a path reads
 //! it.
 //!
-//! The values are the model's own. A field is read as a run reads it
-//! through a reference to the instance (`spec_model::builtin::through`,
-//! spec docs/contracts.md §3, row `var`): the value the instance assigns,
-//! else the default its type declares, of a field that never changes in a
-//! run. Nothing is evaluated here. A derived field, the answer of a query
-//! and a field a run changes have no value on a page until an evaluated
-//! state of the model reaches the writer, and a field neither the instance
-//! nor a default gives a value is unknown: a path that reads one is refused
-//! by name, and none is shown as an empty or a stored stand-in (org
-//! adr-0010).
+//! Nothing is evaluated here. Over `spec-plugin/4` a field is read from the
+//! values spec evaluated ([`crate::evaluated`]), a derived one and one a run
+//! changes too: as the unit starts. Over `spec-plugin/3` the request carries
+//! none, so a field is read as a run reads it through a reference to the
+//! instance (`spec_model::builtin::through`, spec docs/contracts.md §3, row
+//! `var`): the value the instance assigns, else the default its type
+//! declares, of a field that never changes in a run. A derived field and a
+//! field a run changes have no value on a page there. The answer of a query
+//! has none over either, and a field neither the instance nor a default gives
+//! a value is unknown: a path that reads one is refused by name, and none is
+//! shown as an empty or a stored stand-in (org adr-0010).
 //!
 //! A path is judged against the types before any value is read
 //! ([`judged`]): what a type declares of a name does not depend on which
@@ -77,10 +78,12 @@ pub(crate) fn instances(ir: &Ir<'_>, ty: &str, args: &[TypeRef]) -> Vec<PVal> {
 /// The field `field` as the type `ty`, declared by `decl`, declares it,
 /// when a record of the type stores a value for it that a page reads; else
 /// why a page reads none: the type declares no such name, or it is a query,
-/// an event, a derived field or a field a run changes. This is judged on
-/// the declaration alone, before any value. `holder` names the record in a
-/// refusal: the instance, or the path that reads a reference to one.
+/// an event, or where no evaluated value reaches the writer a derived field
+/// or a field a run changes. This is judged on the declaration alone, before
+/// any value. `holder` names the record in a refusal: the instance, or the
+/// path that reads a reference to one.
 fn declared<'m>(
+    ir: &Ir<'_>,
     decl: &'m TypeDecl,
     ty: &str,
     holder: &str,
@@ -105,10 +108,13 @@ fn declared<'m>(
     let stored_alone = |what: &str| {
         Unread::Unsupported(format!(
             "the field `{field}` of {ty} {what}, and a page shows only the values a model \
-             stores: no evaluated state of the model reaches the writer yet, so `{holder}` has \
-             no value for `{field}` here"
+             stores: a request of spec-plugin/3 carries no evaluated state of the model, so \
+             `{holder}` has no value for `{field}` here (spec-plugin/4 carries it)"
         ))
     };
+    if ir.records().is_some() {
+        return Ok(f);
+    }
     if f.derived.is_some() {
         return Err(stored_alone("is derived"));
     }
@@ -152,7 +158,7 @@ pub(crate) fn judged(
         let Some(decl) = ir.type_decl(name).filter(|d| d.closed.is_empty()) else {
             return Ok(());
         };
-        declared(decl, name, &holder, field)?;
+        declared(ir, decl, name, &holder, field)?;
         let Some(next) = types::field(ir, &ty, field) else {
             return Ok(());
         };
@@ -163,8 +169,9 @@ pub(crate) fn judged(
     Ok(())
 }
 
-/// The value the model stores for the field `field` of the instance
-/// `instance`, or why a page has none.
+/// The value of the field `field` of the instance `instance`, evaluated
+/// where the request carries one, else as the model stores it; or why a page
+/// has none.
 pub(crate) fn field(ir: &Ir<'_>, instance: &str, field: &str) -> Result<PVal, Unread> {
     let Some(inst) = ir.instance(instance) else {
         return Err(Unread::Invalid(format!(
@@ -177,7 +184,15 @@ pub(crate) fn field(ir: &Ir<'_>, instance: &str, field: &str) -> Result<PVal, Un
             "`{instance}` is a {ty}, a type the model does not declare"
         )));
     };
-    let f = declared(decl, ty, instance, field)?;
+    let f = declared(ir, decl, ty, instance, field)?;
+    let of_type = TypeRef::Named {
+        name: ty.to_string(),
+        args: inst.args.clone(),
+    };
+    let field_ty = types::field(ir, &of_type, field).unwrap_or_else(|| f.ty.clone());
+    if let Some(records) = ir.records() {
+        return records.field(ir, instance, field, &field_ty);
+    }
     let record = Record {
         ty,
         values: &inst.values,
@@ -188,11 +203,6 @@ pub(crate) fn field(ir: &Ir<'_>, instance: &str, field: &str) -> Result<PVal, Un
              it: the value is unknown in the model, and {NO_UNKNOWN}"
         )));
     };
-    let of_type = TypeRef::Named {
-        name: ty.to_string(),
-        args: inst.args.clone(),
-    };
-    let field_ty = types::field(ir, &of_type, field).unwrap_or_else(|| f.ty.clone());
     stored(value, &field_ty).map_err(|type_name| {
         Unread::Unsupported(format!(
             "the field `{field}` of {ty} holds a {type_name}, which a page reads from a \
@@ -225,7 +235,7 @@ fn stored(value: &Value, ty: &TypeRef) -> Result<PVal, String> {
         // A decimal is the member its canonical numeral names (contracts
         // §1, Values).
         Value::Member { name: member } => match builtin::decimal(value) {
-            Some(units) if name == "Decimal" => PVal::Decimal(units),
+            Some(units) if name == "Decimal" => PVal::Decimal(units.into()),
             _ => PVal::Member(member.clone()),
         },
         Value::Ref { name } => PVal::Instance(name.as_str().into()),

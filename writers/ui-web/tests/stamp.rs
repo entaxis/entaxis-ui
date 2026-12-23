@@ -338,8 +338,9 @@ fn a_field_a_transition_sets_is_refused_by_name() {
             && errors[0].ends_with(
                 "`note.title` on the page `stamp::stampPage`: the field `title` of notes::Note \
                  changes in a run, as its machine's state or by an update, and a page shows \
-                 only the values a model stores: no evaluated state of the model reaches the \
-                 writer yet, so `notes::first` has no value for `title` here"
+                 only the values a model stores: a request of spec-plugin/3 carries no evaluated \
+                 state of the model, so `notes::first` has no value for `title` here \
+                 (spec-plugin/4 carries it)"
             ),
         "{errors:?}"
     );

@@ -1,16 +1,19 @@
 //! The pages of a model's records, held to what Spec says of the same unit
 //! (records/page-values-design.md section 1, R4 and R5). Each value of the
-//! board is the one of the state `spec sim --step --initial` prints. The
+//! board is the one of the state `spec sim --step --initial` prints, and each
+//! value of the progress, which the unit computes and the request of the draft
+//! `spec-plugin/4` carries (section 9), the one `--v2` prints. The
 //! digest a page shows is the one `spec check` prints for the phase `build`,
 //! in which a page is built: a digest covers the active contexts, and `spec
 //! model --digest` activates none.
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Write;
+use std::path::Path;
 
 use serde_json::Value;
 
-use super::{Build, Result, output, run};
+use super::{Build, GOLDEN, Result, compare as same, output, pages, run};
 
 const OUT: &str = "build/writers/values";
 
@@ -22,6 +25,14 @@ const UNITS: [&str; 7] = [
     "writers/fixtures/jsx/records/page.spec",
     "writers/fixtures/stamp",
     "writers/fixtures/jsx/stamp",
+];
+
+/// The page over a model in Spec 0.3, with what it computes.
+const COMPUTED: [&str; 4] = [
+    ".model",
+    "writers/fixtures/kit-03",
+    "writers/fixtures/jsx/computed",
+    "writers/fixtures/computed",
 ];
 
 /// What the board shows of each record of a type: the element and its text.
@@ -51,19 +62,60 @@ const BOARD: [(&str, &str, &str); 10] = [
     ("gov::Gap", "board.gaps.{id}.gap.note", "{note}"),
 ];
 
+/// What the page of `gov::progress` shows, in its order: a list of the
+/// progress with what each of its items shows, or itself.
+const PROGRESS: [(&str, &[(&str, &str)]); 3] = [
+    (
+        "",
+        &[
+            ("progress.title", "{title}"),
+            (
+                "progress.plan",
+                "Share {share}, every {window}, frozen: {frozen}, in {phase}",
+            ),
+            ("progress.figures", "{open} open, {#next} ranked"),
+        ],
+    ),
+    ("next", &[("progress.next.{id}.gap", "{title}")]),
+    (
+        "rows",
+        &[
+            ("progress.rows.{at}.gap.title", "{gap.title}"),
+            ("progress.rows.{at}.gap.owner", "{gap.owner.name}"),
+            ("progress.rows.{at}.gap.status", "{gap.status}"),
+            ("progress.rows.{at}.gap.weight", "{gap.weight}"),
+            ("progress.rows.{at}.gap.needs", "{#gap.needs}"),
+            ("progress.rows.{at}.gap.note", "{gap.note}"),
+            ("progress.rows.{at}.gap.ready", "{ready}"),
+        ],
+    ),
+];
+
 type Texts = BTreeMap<String, String>;
 
 /// The field at the end of `path`, or an error when the state has no value.
-fn field<'a>(state: &'a Value, mut record: &'a str, path: &str) -> Result<&'a Value> {
-    let mut value = &Value::Null;
-    for name in path.split('.') {
-        value = &state[record]["fields"][name];
-        if value.is_null() {
-            return Err(format!("{record}: spec gives {name} no value").into());
-        }
-        record = value["name"].as_str().unwrap_or_default();
-    }
-    Ok(value)
+/// `record` is the name of an instance, a reference to one or a record.
+fn field<'a>(state: &'a Value, record: &'a Value, path: &str) -> Result<&'a Value> {
+    path.split('.').try_fold(record, |record, name| {
+        let value = match record["fields"].as_array() {
+            Some(fields) => fields
+                .iter()
+                .find(|f| f["field"] == name)
+                .map(|f| &f["value"]),
+            None => {
+                let of = record.as_str().or(record["name"].as_str());
+                let of = &state[of.unwrap_or_default()];
+                ["fields", "params", "state", "lets"]
+                    .iter()
+                    .map(|part| &of[part][name])
+                    .find(|value| !value.is_null())
+            }
+        };
+        value.filter(|v| !v.is_null()).ok_or_else(|| {
+            let of = record.as_str().or(record["name"].as_str());
+            format!("{}: spec gives {name} no value", of.unwrap_or("a record")).into()
+        })
+    })
 }
 
 fn items(value: &Value) -> Result<&Vec<Value>> {
@@ -73,16 +125,22 @@ fn items(value: &Value) -> Result<&Vec<Value>> {
 /// A value as the writer shows it.
 fn text(value: &Value) -> Result<String> {
     let part = match value["kind"].as_str() {
-        Some("absent") => return Ok(String::new()),
-        Some("duration") => return Ok(format!("{}ms", value["ms"])),
+        Some("absent" | "null") => return Ok(String::new()),
+        Some("duration") => {
+            let ms = match value["seconds"].as_str() {
+                Some(seconds) => (seconds.parse::<f64>()? * 1000.0).to_string(),
+                None => value["ms"].to_string(),
+            };
+            return Ok(format!("{ms}ms"));
+        }
         Some("member") => &value["name"],
-        Some("text" | "nat" | "bool") => &value["value"],
+        Some("text" | "nat" | "bool" | "string" | "int" | "decimal") => &value["value"],
         _ => return Err(format!("a value without a text: {value}").into()),
     };
     Ok(part.as_str().map_or(part.to_string(), String::from))
 }
 
-fn fill(state: &Value, record: &str, pattern: &str) -> Result<String> {
+fn fill(state: &Value, record: &Value, pattern: &str) -> Result<String> {
     let mut out = String::new();
     let mut rest = pattern;
     while let Some((before, after)) = rest.split_once('{') {
@@ -99,10 +157,10 @@ fn fill(state: &Value, record: &str, pattern: &str) -> Result<String> {
 
 /// The texts of the board, from Spec's model and state alone.
 fn board(model: &Value, state: &Value) -> Result<Texts> {
-    let records = |kind: &str| -> Vec<&str> {
+    let records = |kind: &str| -> Vec<&Value> {
         let all = model["instances"].as_array().into_iter().flatten();
         all.filter(|i| i["type"] == kind)
-            .filter_map(|i| i["name"].as_str())
+            .map(|i| &i["name"])
             .collect()
     };
     let (gaps, milestones) = (records("gov::Gap"), records("gov::Milestone"));
@@ -117,7 +175,6 @@ fn board(model: &Value, state: &Value) -> Result<Texts> {
         let list = fill(state, milestone, "board.{id}.milestone.needed")?;
         let needs = items(field(state, milestone, "needs")?)?;
         for gap in needs {
-            let gap = gap["name"].as_str().ok_or("expected a reference")?;
             let id = fill(state, gap, "{id}.gap")?;
             out.insert(format!("{list}.{id}"), fill(state, gap, "{title}")?);
         }
@@ -128,8 +185,33 @@ fn board(model: &Value, state: &Value) -> Result<Texts> {
     Ok(out)
 }
 
+/// The texts of the progress, in the order of the page; `{at}` is the position
+/// of a row.
+fn progress(state: &Value) -> Result<Vec<(String, String)>> {
+    let of = Value::from("gov::progress");
+    let mut out = Vec::new();
+    for (list, shown) in PROGRESS {
+        let one = std::slice::from_ref(&of);
+        let records = match list {
+            "" => one,
+            list => items(field(state, &of, list)?)?,
+        };
+        for (at, record) in records.iter().enumerate() {
+            for (id, text) in shown {
+                let id = fill(state, record, &id.replace("{at}", &at.to_string()))?;
+                out.push((id, fill(state, record, text)?));
+            }
+        }
+    }
+    let effort = "{total} hours by {names}";
+    let effort = fill(state, &"work::effort".into(), effort)?;
+    out.insert(3, ("progress.effort".into(), effort));
+    out.insert(4, ("progress.free".into(), "Nothing is blocked".into()));
+    Ok(out)
+}
+
 /// The text of each element in a page's main element that holds no other.
-fn shown(page: &str) -> Texts {
+fn shown<T: FromIterator<(String, String)>>(page: &str) -> T {
     let main = page.split_once("<main").map_or("", |(_, rest)| rest);
     let main = main.split("</main>").next().unwrap_or_default();
     let texts = main.split(" id=\"").skip(1).filter_map(|rest| {
@@ -151,9 +233,9 @@ fn compare(page: &Texts, spec: &Texts) -> Result<()> {
 }
 
 impl Build {
-    fn print(&self, args: &[&str]) -> Result<Value> {
+    fn print(&self, args: &[&str], units: &[&str]) -> Result<Value> {
         let mut cmd = self.command(&self.root);
-        let out = cmd.args(args).args(UNITS).output()?;
+        let out = cmd.args(args).args(units).output()?;
         if !out.status.success() {
             let why = String::from_utf8_lossy(&out.stderr);
             return Err(format!("{cmd:?}: {}\n{why}", out.status).into());
@@ -162,7 +244,7 @@ impl Build {
     }
 
     pub fn values(&self) -> Result<()> {
-        let dir = self.fresh(OUT.as_ref(), &["values.spec", "out"])?;
+        let dir = self.fresh(OUT.as_ref(), &["values.spec", "out", "computed"])?;
         let writer = self.root.join("build/writers/release/spec-ui");
         let sources = UNITS.map(|unit| format!("../../../{unit}"));
         let manifest = include_str!("../fixtures/values.spec.in")
@@ -182,26 +264,56 @@ impl Build {
             )?))
         };
 
-        let state = self.print(&["sim", "--step", "--initial"])?;
+        let state = self.print(&["sim", "--step", "--initial"], &UNITS)?;
         let mut texts = page("board.html")?;
         texts.retain(|id, _| {
             !id.starts_with("board.gaps.head.") && !id.starts_with("board.gaps.caption")
         });
-        compare(&texts, &board(&self.print(&["model"])?, &state["state"])?)?;
+        let model = self.print(&["model"], &UNITS)?;
+        compare(&texts, &board(&model, &state["state"])?)?;
 
-        let check = self.print(&["check", "--json", "--phase", "build"])?;
+        let check = self.print(&["check", "--json", "--phase", "build"], &UNITS)?;
         let digest = check["digest"].as_str().ok_or("spec check: no digest")?;
         let spec = Texts::from([
             (
                 "stamp.title".into(),
-                fill(&state["state"], "notes::first", "{title}")?,
+                fill(&state["state"], &"notes::first".into(), "{title}")?,
             ),
             (
                 "stamp.digest".into(),
                 format!("Built from the model {digest}"),
             ),
         ]);
-        compare(&page("stamp.html")?, &spec)
+        compare(&page("stamp.html")?, &spec)?;
+        self.computed(&dir.join("computed"), &writer)
+    }
+
+    /// The page of what a unit in Spec 0.3 computes, over the draft 4. A
+    /// request of the published protocol carries no evaluated value.
+    fn computed(&self, dir: &Path, writer: &Path) -> Result<()> {
+        fs::create_dir(dir)?;
+        let sources = COMPUTED.map(|unit| format!("../../../../{unit}"));
+        let manifest = pages::draft(&pages::site(&sources, None, writer)?)?;
+        File::create_new(dir.join("site.spec"))?.write_all(manifest.as_bytes())?;
+        let mut build = self.command(&self.root);
+        build.arg("build").arg(dir.join("site.spec"));
+        run(build.args(["--target", "ui-web"]))?;
+        output::inspect(dir)?;
+        let page = dir.join("out/ui-web/progress.html");
+        let state = self.print(&["sim", "--v2", "--step", "--initial"], &COMPUTED)?;
+        let mut texts: Vec<_> = shown(&fs::read_to_string(&page)?);
+        texts.retain(|(id, _)| {
+            !id.starts_with("progress.rows.head.") && id != "progress.rows.caption"
+        });
+        let spec = progress(&state["state"])?;
+        if let Some((page, spec)) = texts.iter().zip(&spec).find(|(a, b)| a != b) {
+            return Err(format!("the page shows {page:?}, spec gives {spec:?}").into());
+        }
+        if texts.len() != spec.len() {
+            return Err(format!("{} texts, spec gives {}", texts.len(), spec.len()).into());
+        }
+        let golden = self.root.join(GOLDEN).join("computed-page/progress.html");
+        same(&page, &golden)
     }
 }
 

@@ -7,18 +7,27 @@ use std::collections::HashMap;
 use spec_model::{Instance, Model, Span, TypeDecl, Value};
 
 use crate::Refusal;
+use crate::evaluated::Records;
 
 /// The instances and record types of a model, by name.
 pub(crate) struct Ir<'m> {
     model: &'m Model,
     instances: HashMap<&'m str, &'m Instance>,
     types: HashMap<&'m str, &'m TypeDecl>,
+    records: Option<Records<'m>>,
 }
 
 impl<'m> Ir<'m> {
     pub(crate) fn new(model: &'m Model) -> Self {
+        Ir::over(model, None)
+    }
+
+    /// The IR of `model` with the records of the request it was read from, a
+    /// request of `spec-plugin/4`.
+    pub(crate) fn over(model: &'m Model, records: Option<Records<'m>>) -> Self {
         Ir {
             model,
+            records,
             instances: model
                 .instances
                 .iter()
@@ -67,6 +76,11 @@ impl<'m> Ir<'m> {
     /// type references give it (`ui::TraceLine`).
     pub(crate) fn type_decl(&self, name: &str) -> Option<&'m TypeDecl> {
         self.types.get(name).copied()
+    }
+
+    /// The records with their evaluated values, none over `spec-plugin/3`.
+    pub(crate) fn records(&self) -> Option<Records<'m>> {
+        self.records
     }
 
     /// The model the records are read from.

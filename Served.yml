@@ -2,7 +2,7 @@ version: "3"
 
 vars:
   CATALOG_REV: 8dd818239380e4de8b30a64bd2a6a531480a791e
-  HOST_REV: 4590fb61e576aa89b966f389d029e2653b0f6c7f
+  HOST_REV: 5be58f448f72714b7cc788cf8a15f970c20892ff
   HOST_TOOLS: 'build/host/{{.HOST_REV}}'
 
 tasks:

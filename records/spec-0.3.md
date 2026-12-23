@@ -89,13 +89,17 @@ service of the Spec 0.1 project, whose console is the one that builds.
 - The roadmap `.model/plan`, a project of its own that no page reads.
 - The frozen declarations above, which nothing but the tests reads.
 
-The draft 4 carries text files only and neither resources nor a route table for the writer (Spec
-`docs/plugins.md` §6.7). The page `images` stops there with `ui-web-invalid` and `livegraph` with
-`ui-web-unsupported`. The four pages on the routes of a service (`machine`, `marks`, `messages`,
-`workbench`) stop with `ui-web-invalid`: without the table the writer cannot tell that the build
-of the service needs no page. Over protocol 3 every page equals its golden page, with Spec at
-`81573681`, the pin of the writers then. The two service consoles build over the draft on the default
-routes, and stop with `ui-web-invalid` on moved ones.
+### The draft 4 carries what protocol 3 does
+
+Since Spec `6df4da86` a request of the draft holds the resources and the route table, and an answer
+binary files (Spec `docs/plugins.md` §6.7). `task writers:pages` builds every page of the fixtures over
+both protocols and compares all files of the two builds, the pictures, the fonts and the wasm of
+`livegraph` among them. It builds the two service consoles on their default routes and on the routes
+of the profile `moved`, where the page calls the moved paths alone. A console differs between the two
+protocols by the service protocol of its model: that of `spec-model/2` speaks `spec-service/4`.
+
+The request of the draft also holds the values Spec evaluated for the systems of the unit
+([D214](console-design.md)).
 
 ## Integration on 21 December 2026
 

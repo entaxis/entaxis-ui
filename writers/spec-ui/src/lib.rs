@@ -14,8 +14,9 @@
 //! route table of the build it writes for (`routes`), and a writer's answer
 //! may hold binary files (`spec_protocol::WrittenFile`), which no earlier
 //! version carries. With `protocol = 4` the writer's request carries
-//! `spec-model/2` (a spec 0.1 unit embedded), no route table and no
-//! resources, and its answer gives coverage at the model's spans.
+//! `spec-model/2` (a spec 0.1 unit embedded), the state each instance starts
+//! in as spec evaluated it (`state`), and resources and routes as `/3` does;
+//! its answer gives coverage at the model's spans.
 //! The draft reader resolves names in that model and emits Spec 0.3.
 //! Checks remain unsupported (records/spec-0.3.md).
 //!
@@ -194,12 +195,10 @@ pub fn write(request: &WriterRequest) -> WriterAnswer {
     answer
 }
 
-/// The answer of the writer a request of `/4` names. An answer of `/4` holds
-/// text files alone, so [`LAYOUT`] does not travel over it: a page that draws
-/// a graph known at run time alone is refused by name (`ui_web::v4::write`).
+/// The answer of the writer a request of `/4` names.
 pub fn write_4(request: &v4::WriterRequest) -> WriterAnswer {
     if request.plugin == ui_web::WRITER {
-        ui_web::v4::write(request)
+        ui_web::v4::write_carrying(request, Some(LAYOUT), RUN_HOST)
     } else {
         WriterAnswer {
             diagnostics: vec![unknown("writer", &request.plugin)],

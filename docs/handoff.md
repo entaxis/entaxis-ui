@@ -14,9 +14,9 @@ UI 0.6.x still need, [old-page-packages.md](old-page-packages.md) what replaces 
 - **`reads` on the plugin of the page writer**, with the pin that knows the field: `reads: ["ui"];` in a 0.3
   manifest, `reads = ["ui"]` in a 0.1 one. In `tools/ui-build/fixtures`: `console4-03`, `site`, `todo-03`,
   `console4`, `page`, `todo`; not in `reader4`, which declares the reader only. And in the manifest that
-  README.md shows. It closes `entaxis-ui-web-refuses-a-unit-with-a-function` with a new test: a page builds
-  whose unit also holds a function and a record with an `Int` field, and what the page reaches and the
-  writer cannot carry is refused by name.
+  README.md shows. A page over the draft 4 builds without it from a unit that also holds a function and an
+  `Int` (D214). A plugin with `reads` gets the state of what a page reaches by a reference, and a page names
+  its record as text, so the arguments of the form `Record` need a check first.
 - **The two fields that name a type** (`valueType` in `.model/ir.spec`, `answer` in `.model/http.spec`) change
   with the reader once Spec has the form (org adr-0231). Then the consoles of the installed package build,
   and `task writers:console4` and `task writers:service` compare them with their goldens. The test
@@ -32,10 +32,9 @@ UI 0.6.x still need, [old-page-packages.md](old-page-packages.md) what replaces 
   field. It is an exception to D97, with its reason in the record. It needs a field in the run of
   `.model/ir.spec` and a form in the JSX reader.
 - **A graph of dependencies in layers** (`entaxis-ui-graph-draws-state-machines-only`).
-- **Values in a page** ([page-values-design.md](../records/page-values-design.md)): the owner chose A in its
-  section 6 (org adr-0235). When the request of a writer carries the evaluated values, check whether
-  `spec test` can hold the comparison of `task writers:values`, and delete `tools/ui-build/src/values.rs` if it
-  can.
+- **Values in a page** ([page-values-design.md](../records/page-values-design.md) section 9.4): built over the
+  draft 4 (D214). When `spec test` can run the plugin of a build and read what it wrote, it takes the
+  comparison of `task writers:values`, and `tools/ui-build/src/values.rs` goes.
 
 ## Work that rests
 

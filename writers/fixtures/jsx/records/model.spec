@@ -9,7 +9,7 @@ spec 0.1
 # `lead` and `first`, the reference `reviewer`, which a gap may leave
 # absent, and the lists of references `needs`. The derived
 # fields `ready` and `open` and the answer of the query `leader` have no
-# value on a page yet: no evaluated state reaches the writer, and a page
+# value on a page: a request holds a system's evaluated state alone, and a page
 # that reads one is refused (refused/Ready.jsx, refused/Answer.jsx).
 # Hand-written spec 0.1, as a fixture's transport is; the reader resolves
 # the screen's names against it (`--with`, records/console-design.md D62).

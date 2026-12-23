@@ -448,6 +448,25 @@ fn a_page_is_built_over_the_draft_by_one_changed_line() {
 }
 
 #[test]
+fn both_protocols_write_the_same_files() {
+    let tmp = Scratch::new();
+    let [drafted, published] = ["out-4", "out"].map(|n| tmp.0.join(n));
+    for dir in [&drafted, &published] {
+        fs::create_dir_all(dir.join("guide")).unwrap();
+        fs::write(dir.join("guide/graph.wasm"), b"\0asm").unwrap();
+    }
+    let check = || pages::compare_dirs(&drafted, &published);
+    check().unwrap();
+    fs::write(drafted.join("guide/graph.wasm"), b"\0as").unwrap();
+    assert!(check().is_err());
+    fs::write(drafted.join("guide/graph.wasm"), b"\0asm").unwrap();
+    for dir in [&drafted, &published] {
+        fs::write(dir.join("page.html"), b"<p>").unwrap();
+        assert_eq!(check().is_ok(), dir == &published);
+    }
+}
+
+#[test]
 fn written_units_are_the_active_ones() {
     let tmp = Scratch::new();
     let [written, active] = ["written", "active"].map(|n| tmp.0.join(n));

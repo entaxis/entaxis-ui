@@ -3,7 +3,8 @@ spec 0.1
 # The build of the synthetic service ../kinds.spec, and its route table: the
 # default table, as `spec routes kinds.spec --default --build kinds` prints
 # it, which the console of the writer's tests calls (records/console-design.md
-# D160).
+# D160). The profile `moved` moves the tickets to /api/requests by the binding
+# alone, as that of ../../todo-docker/build.spec moves the tasks.
 
 kinds : Build {
     sources = ["../kinds.spec"]
@@ -77,4 +78,26 @@ noteAskBody : Route {
     method = POST
     path = "/api/notes/{id}/queries/{query}"
     target = "ask Note"
+}
+
+moved {
+    ticketList {
+        path = "/api/requests"
+    }
+
+    ticketShow {
+        path = "/api/requests/{id}"
+    }
+
+    ticketFire {
+        path = "/api/requests/{id}/{event}"
+    }
+
+    ticketAsk {
+        path = "/api/requests/{id}/queries/{query}"
+    }
+
+    ticketAskBody {
+        path = "/api/requests/{id}/queries/{query}"
+    }
 }

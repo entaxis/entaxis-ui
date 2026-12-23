@@ -8,9 +8,9 @@ record is written for the owner and for the sessions that maintain this reposito
 The owner chose A of §6 on 2026-12-22 (org adr-0235): the `spec` that checks a unit evaluates the
 values, and the writer's request carries them. Part 1 of §3 is built and the same whoever
 evaluates. The two argument forms of §2.2 for stored values and the refusals of §4.2 that need no
-evaluator are `records/console-design.md` D170. A derived field and an answer are refused there by
-name until the request carries them (`spec-writer-request-carries-no-evaluated-values`). `task
-writers:values` holds the pages to what spec prints (D202). The digest as a value a page shows
+evaluator are `records/console-design.md` D170. A page over the draft `spec-plugin/4` shows what the
+systems of a unit in spec 0.3 compute (D214, §9.4). A derived field over `/3` and an answer are refused
+by name. `task writers:values` holds the pages to what spec prints (D202). The digest as a value a page shows
 (§5.4) is D171; the digest in the head of every page (§4.1) is not built. A link in authored JSX
 (§5.1) is D172. The filter control and the dependency graph (§5.2, §5.3) are not built. §9 holds
 what spec sends and what the writer builds with it.
@@ -542,9 +542,10 @@ Not established in this repository: whether the boundary check places a new file
 
 ## 9. What Spec sends and what the writer builds
 
-The shape after the owner's choice of A, on the terms entaxis-org accepted on 2026-12-22. Nothing of
-this section is built. *Measured* marks what the `spec` at the pin `81573681` printed for a small
-synthetic unit; *Reading* and *Proposed* are as at the top.
+The shape after the owner's choice of A, on the terms entaxis-org accepted on 2026-12-22. Points 1 and 2
+of §9.2 are in spec since `6df4da86`, and §9.4 is built on it (`records/console-design.md` D214).
+*Measured* marks what the `spec` at the pin `81573681` printed for a small synthetic unit; *Reading*
+and *Proposed* are as at the top.
 
 ### 9.1 What a model can compute today
 
@@ -627,19 +628,20 @@ The reader gives a system's params, state and lets as fields already
 (`writers/ui-reader/src/types.rs:19`). A list of the model shows in the order spec gives it. The
 filter and the order of an `Instances` argument (D185, D189) stay for stored fields.
 
-### 9.4 What this repository builds, once the request carries the values
+### 9.4 What this repository builds with the values
 
 | | Part | Place |
 |---|---|---|
-| 1 | The page's own units are projected to `spec-model/1` alone, and the rest of the model is read in `spec-model/2`. *Reading:* today the whole model is projected, and a unit with a closure is outside what `project` takes, so M1's unit is refused. | `writers/ui-web/src/v4.rs` |
-| 2 | `Record` takes an instance of a system. | `entry_record` in `writers/ui-web/src/compile.rs` |
-| 3 | A path that reads a let takes its value from the request. On `/3` the refusal of today stays. | `writers/ui-web/src/records.rs` |
-| 4 | Four refusals, each with the page, the path, the instance and the field: no such instance, an unknown value, a stopped evaluation with spec's error, a list with an unknown item. | §4.2 |
-| 5 | A fixture in spec 0.3 with a figure, a table over rows and a ranked list, its golden page and the comparison with spec's own output. | `writers/fixtures/jsx/`, `task writers:values` (D202) |
+| 1 | The page's own units are projected to `spec-model/1`. A declaration of the unit that has no form there is read by its shape: a struct, an enum or a system as a record type, with its aliases resolved. A function, a contract and the like are left out. A form of the IR itself without a projection is refused by name. | `writers/ui-web/src/evaluated.rs` |
+| 2 | `Record` takes an instance of a system. | the same, a system as a record type |
+| 3 | A path that reads a param, a state field or a let of a system takes its value from the request. On `/3` the refusal stays. | `writers/ui-web/src/records.rs` |
+| 4 | Four refusals, each with the page, the path, the instance and the field: no such instance, an unknown value, a stopped evaluation with spec's error, a list with an unknown item. A param and a state field of one name, a secret and a value a page has no form for are refused too. | `writers/ui-web/tests/computed.rs` |
+| 5 | The unit of the screen `Progress.jsx`: a figure, a table over rows, a ranked list, a value that may be absent, and a let that calls a function. | `writers/fixtures/jsx/computed/`, `task writers:values` (D202) |
 
-Closing test: every value in the page equals what `spec sim --v2 --step --initial` prints for the
-unit, the ranked list is in its order, the page shows them with scripts off, and each of the four
-refusals has a negative case. When `spec test` can hold that comparison, `values.rs` goes.
+`task writers:values` compares every value in the page, in its order, with what `spec sim --v2 --step
+--initial` prints for the unit, and the page with its golden file. The values are in the HTML, so the
+page shows them with scripts off. `spec test` cannot hold that comparison: it runs no plugin of a
+build, and a scenario reads no file that a build wrote. `values.rs` stays until it can.
 
 ### 9.5 The points of §8
 

@@ -186,13 +186,80 @@ pub(crate) enum PVal {
     StoredAbsent,
     Text(String),
     Nat(u64),
-    Decimal(u64),
+    Decimal(Numeral),
     Duration(u64),
     Bool(bool),
     Member(String),
     List(Rc<Vec<PVal>>),
     Record(Rc<BTreeMap<String, PVal>>),
     Instance(Rc<str>),
+}
+
+/// A decimal: its units of 10^-9, by which it is compared, and its text. The
+/// text is the canonical numeral, or the one an evaluated value has, which
+/// keeps its zeros and may have no point (`1.50`, `12`; spec 01 §8.5.6).
+#[derive(Clone, Debug)]
+pub(crate) struct Numeral {
+    units: u64,
+    written: Option<Rc<str>>,
+}
+
+impl Numeral {
+    /// The decimal the numeral `text` writes, none below 0 and none with more
+    /// than nine digits after its point.
+    pub(crate) fn written(text: &str) -> Option<Numeral> {
+        let units = if text.contains('.') {
+            parse_decimal(text)?
+        } else {
+            parse_decimal(&format!("{text}.0"))?
+        };
+        Some(Numeral {
+            units,
+            written: Some(text.into()),
+        })
+    }
+
+    /// Its canonical numeral, by which the program compares it (contracts
+    /// §1, Values; D148).
+    pub(crate) fn canonical(&self) -> String {
+        decimal_text(self.units)
+    }
+
+    fn shown(&self) -> String {
+        match &self.written {
+            Some(text) => text.to_string(),
+            None => self.canonical(),
+        }
+    }
+}
+
+impl From<u64> for Numeral {
+    fn from(units: u64) -> Numeral {
+        Numeral {
+            units,
+            written: None,
+        }
+    }
+}
+
+impl PartialEq for Numeral {
+    fn eq(&self, other: &Numeral) -> bool {
+        self.units == other.units
+    }
+}
+
+impl Eq for Numeral {}
+
+impl PartialOrd for Numeral {
+    fn partial_cmp(&self, other: &Numeral) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for Numeral {
+    fn cmp(&self, other: &Numeral) -> Ordering {
+        self.units.cmp(&other.units)
+    }
 }
 
 impl PVal {
@@ -227,8 +294,9 @@ impl PVal {
             PVal::Absent | PVal::StoredAbsent => Some(String::new()),
             PVal::Text(s) | PVal::Member(s) => Some(s.clone()),
             PVal::Nat(n) => Some(n.to_string()),
-            // Their canonical texts (contracts §1, Values; D148).
-            PVal::Decimal(units) => Some(decimal_text(*units)),
+            // Their canonical texts (contracts §1, Values; D148), an
+            // evaluated decimal by its own.
+            PVal::Decimal(n) => Some(n.shown()),
             PVal::Duration(ms) => Some(format!("{ms}ms")),
             PVal::Bool(b) => Some(b.to_string()),
             PVal::List(_) | PVal::Record(_) | PVal::Instance(_) => None,
@@ -293,9 +361,8 @@ impl PVal {
             (PVal::Absent, _) | (_, PVal::Absent) => None,
             (PVal::StoredAbsent, PVal::StoredAbsent) => Some(true),
             (PVal::Text(a), PVal::Text(b)) | (PVal::Member(a), PVal::Member(b)) => Some(a == b),
-            (PVal::Nat(a), PVal::Nat(b))
-            | (PVal::Decimal(a), PVal::Decimal(b))
-            | (PVal::Duration(a), PVal::Duration(b)) => Some(a == b),
+            (PVal::Nat(a), PVal::Nat(b)) | (PVal::Duration(a), PVal::Duration(b)) => Some(a == b),
+            (PVal::Decimal(a), PVal::Decimal(b)) => Some(a == b),
             (PVal::Bool(a), PVal::Bool(b)) => Some(a == b),
             (PVal::List(a), PVal::List(b)) => Some(a == b),
             (PVal::Record(a), PVal::Record(b)) => Some(a == b),
@@ -311,9 +378,10 @@ impl PVal {
     /// literal); unknown for any other pair, an absent value among them.
     pub(crate) fn ordered(&self, order: Order, other: &PVal) -> Option<bool> {
         match (self, other) {
-            (PVal::Nat(a), PVal::Nat(b))
-            | (PVal::Decimal(a), PVal::Decimal(b))
-            | (PVal::Duration(a), PVal::Duration(b)) => Some(order.holds(a.cmp(b))),
+            (PVal::Nat(a), PVal::Nat(b)) | (PVal::Duration(a), PVal::Duration(b)) => {
+                Some(order.holds(a.cmp(b)))
+            }
+            (PVal::Decimal(a), PVal::Decimal(b)) => Some(order.holds(a.cmp(b))),
             _ => None,
         }
     }
@@ -326,9 +394,8 @@ impl PVal {
         match (self, other) {
             (PVal::Bool(a), PVal::Bool(b)) => Some(a.cmp(b)),
             (PVal::Text(a), PVal::Text(b)) => Some(a.cmp(b)),
-            (PVal::Nat(a), PVal::Nat(b))
-            | (PVal::Decimal(a), PVal::Decimal(b))
-            | (PVal::Duration(a), PVal::Duration(b)) => Some(a.cmp(b)),
+            (PVal::Nat(a), PVal::Nat(b)) | (PVal::Duration(a), PVal::Duration(b)) => Some(a.cmp(b)),
+            (PVal::Decimal(a), PVal::Decimal(b)) => Some(a.cmp(b)),
             _ => None,
         }
     }
@@ -1047,11 +1114,20 @@ mod tests {
         assert_eq!(Ast::Decimal(1_500_000_000).text(), "1.5");
         assert_eq!(Ast::Decimal(1_000_000_000).text(), "1.0");
         assert_eq!(Ast::Duration(1_500).text(), "1500ms");
-        let (d, e) = (PVal::Decimal(1_500_000_000), PVal::Decimal(250_000_000));
+        let decimal = |units: u64| PVal::Decimal(units.into());
+        let (d, e) = (decimal(1_500_000_000), decimal(250_000_000));
         assert_eq!(d.ordered(Order::Gt, &e), Some(true));
         assert_eq!(d.ordered(Order::Le, &d), Some(true));
-        assert_eq!(d.same(&PVal::Decimal(1_500_000_000)), Some(true));
+        assert_eq!(d.same(&decimal(1_500_000_000)), Some(true));
         assert_eq!(d.shown().as_deref(), Some("1.5"));
+        // An evaluated decimal keeps its text and is compared by its value.
+        let written = |text: &str| Numeral::written(text).map(PVal::Decimal);
+        assert_eq!(written("1.50").unwrap().same(&d), Some(true));
+        assert_eq!(written("1.50").unwrap().shown().as_deref(), Some("1.50"));
+        assert_eq!(written("12").unwrap().shown().as_deref(), Some("12"));
+        assert_eq!(written("12").unwrap().ordered(Order::Gt, &d), Some(true));
+        assert_eq!(written("-1.5"), None);
+        assert_eq!(written("0.1234567891"), None);
         let (s, t) = (PVal::Duration(1_500), PVal::Duration(90_000));
         assert_eq!(s.ordered(Order::Lt, &t), Some(true));
         assert_eq!(t.shown().as_deref(), Some("90000ms"));

@@ -510,17 +510,30 @@ fn checked_draft_and(with: &[&str], unit: Option<SourceFile>) -> v2::Model {
 
 /// The units of the console package (console/.spec) are what the draft reader
 /// writes from the components of kit/ and console/screens over the package's
-/// own model, byte for byte, and the whole package checks.
+/// own model, byte for byte, and the whole package checks. So is the unit of
+/// the screen over a system of a model in Spec 0.3, whose arguments are the
+/// instances of two systems.
 #[test]
 fn the_console_package_holds_the_units_of_its_components() {
     const KIT: &str = "writers/fixtures/kit-03";
     const SCREENS: &str = "writers/fixtures/console-03";
+    const COMPUTED: &str = "writers/fixtures/jsx/computed";
     for (dir, with, units) in [
         ("kit", &[".model"][..], KIT),
         (
             "console/screens",
             &[".model", "console/console.spec", KIT][..],
             SCREENS,
+        ),
+        (
+            COMPUTED,
+            &[
+                ".model",
+                KIT,
+                "writers/fixtures/jsx/computed/model.spec",
+                "writers/fixtures/jsx/computed/effort.spec",
+            ][..],
+            "writers/fixtures/computed",
         ),
     ] {
         let package = common::package_of(dir);

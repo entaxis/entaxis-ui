@@ -1895,3 +1895,20 @@ serves the app's placed system.
 - **The service of the test is Spec** (org adr-0309). `served/fixtures/door` reads HTTP from a listener of
   `std::boundary` and runs on `entaxis-host-run`. The catalog comes from its repository at a pinned revision, and only
   the 50 files the page reaches are its sources.
+
+**D214 A page shows what a unit computes (extends D170, D171 and D202).** A request of the draft `spec-plugin/4`
+carries the params, the state fields and the lets of each system's instance as Spec evaluated them. An argument of the
+form `Record` names such an instance, and a path of the page reads its values as those of a stored record
+([page-values-design.md](page-values-design.md) section 9).
+
+- **The writer evaluates nothing.** What the request does not hold is refused by name: the page, the path, the instance
+  and the field. A let that stopped gives Spec's code, message and node. A let that no page reads may stop.
+- **An unknown value anywhere in a value refuses the page**, as a stored one does (D170). A list is not shown without
+  the item that is unknown.
+- **A decimal shows as Spec writes it**, `0.50` and not `0.5`. Two decimals of one value are equal in a condition.
+- **The unit is Spec 0.3 and may hold what `spec-model/1` has no form of**: an alias, an `Int`, a closure, a function, a
+  file of `systems 2`. A page reads a declaration of the unit by its shape. A form of the IR itself without a projection
+  is still refused.
+- **A page has no form for some values** and refuses each by its kind: a number below 0, a `Number`, a `Time`, a map, a
+  member with a payload and a secret. A secret never reaches the page, not even its mask.
+- **Protocol 3 stays as it is.** Its request carries no evaluated value, and its refusal names the protocol that does.

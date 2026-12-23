@@ -5,16 +5,17 @@
 //! rewrites them as one project. The active files are the source, the frozen
 //! ones a fixture. A page is upgraded with the frozen ones and built on the
 //! active ones, and it has to be the golden file that the tests of the writer
-//! render from the frozen model. The published protocol 3 builds every page,
-//! the draft 4 all but those that name what it does not carry. The reader over
-//! the draft 4 reads the active JSX into the active units.
+//! render from the frozen model. The published protocol 3 and the draft 4 build
+//! every page to the same files, with their resources, their routes and their
+//! binary files. The reader over the draft 4 reads the active JSX into the
+//! active units.
 use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use super::{Build, FIXTURES, Fixture, GOLDEN, Result, compare, copy, output, refused, run};
+use super::{Build, FIXTURES, Fixture, GOLDEN, Result, compare, copy, output, run};
 
 const MODEL: &str = "model-01";
 /// The build of a page on a route table.
@@ -62,12 +63,6 @@ impl Service {
     }
 }
 
-/// The refusal over the draft 4 of the build whose routes a page takes. The
-/// draft carries no route table, by which the writer knows that this build
-/// holds a service alone (spec docs/plugins.md §6.7).
-const NO_ROUTES: &str = "the model holds no ui::Page";
-const DRAFT_GAP: &str = "spec-draft-plugin-protocol-lacks-routes-and-bytes";
-
 /// Another build of the units of a page.
 pub struct Variant {
     /// The page whose units it has.
@@ -98,8 +93,6 @@ pub struct Page {
     /// The files held to the golden ones.
     pub files: &'static [&'static str],
     pub service: Option<&'static Service>,
-    /// The refusal over the draft 4, for what it does not carry.
-    pub draft: Option<&'static str>,
 }
 
 const fn page(name: &'static str, files: &'static [&'static str]) -> Page {
@@ -108,7 +101,6 @@ const fn page(name: &'static str, files: &'static [&'static str]) -> Page {
         variant: None,
         files,
         service: None,
-        draft: None,
     }
 }
 
@@ -145,7 +137,6 @@ pub const PAGES: &[Page] = &[
             ships: &["brand/example-blocks.ttf", "brand/icon.svg"],
             golden: "shipped-page",
         }),
-        draft: Some("ui-web-invalid"),
         ..page(
             "shipped",
             &["figures.html", "app.css", "example-blocks.ttf", "icon.svg"],
@@ -158,26 +149,11 @@ pub const PAGES: &[Page] = &[
     page("studio", &["studio.html"]),
     page("tones", &["tones.html"]),
     page("trace", &["trace.html"]),
-    Page {
-        draft: Some("ui-web-invalid"),
-        ..page("images", &["images.html"])
-    },
-    Page {
-        draft: Some("ui-web-invalid"),
-        ..page("hub", &["hub.html"])
-    },
-    Page {
-        draft: Some("ui-web-invalid"),
-        ..page("pictures", &["pictures.html"])
-    },
-    Page {
-        draft: Some("ui-web-invalid"),
-        ..page("site", &["site.html"])
-    },
-    Page {
-        draft: Some("ui-web-unsupported"),
-        ..page("livegraph", &["live.html", "current.html", "hidden.html"])
-    },
+    page("images", &["images.html"]),
+    page("hub", &["hub.html"]),
+    page("pictures", &["pictures.html"]),
+    page("site", &["site.html"]),
+    page("livegraph", &["live.html", "current.html", "hidden.html"]),
     Page {
         service: Some(&Service {
             unit: "jsx/machine/service.spec",
@@ -211,7 +187,7 @@ fn units(sources: &[String]) -> Result<String> {
 }
 
 /// A build in Spec 0.3, on the routes of the build `routes`.
-fn site(sources: &[String], routes: Option<&str>, writer: &Path) -> Result<String> {
+pub fn site(sources: &[String], routes: Option<&str>, writer: &Path) -> Result<String> {
     let routes = routes.map_or(String::new(), |b| format!("    routesOf: {b};\n"));
     Ok(include_str!("../fixtures/site.spec.in")
         .replace("@sources@", &serde_json::to_string(sources)?)
@@ -231,6 +207,9 @@ struct Console {
     /// The page on the route table, over the published protocol.
     golden: &'static str,
     files: &'static [&'static str],
+    /// The path of a type on the default routes and on those of the profile
+    /// `moved`, as the page writes it.
+    moved: [&'static str; 2],
 }
 
 const CONSOLES: [Console; 2] = [
@@ -240,6 +219,7 @@ const CONSOLES: [Console; 2] = [
         routes: &["todo-docker/build.spec", "todo-docker/routes.spec"],
         golden: "todo-docker",
         files: &["index.html", "routes.json"],
+        moved: ["api/todotasks", "api/todos"],
     },
     Console {
         fixture: &FIXTURES[1],
@@ -247,6 +227,7 @@ const CONSOLES: [Console; 2] = [
         routes: &[KINDS.routes],
         golden: "console-kinds",
         files: &["index.html", "app.css"],
+        moved: ["api/tickets", "api/requests"],
     },
 ];
 
@@ -380,6 +361,36 @@ pub fn compare_units(written: &Path, active: &Path) -> Result<()> {
     Ok(())
 }
 
+/// The page in `site` is the golden one, with `to` for the path `from`.
+fn moved(site: &Path, golden: &Path, from: &str, to: &str) -> Result<()> {
+    let page = site.join("index.html");
+    if fs::read_to_string(&page)? != fs::read_to_string(golden)?.replace(from, to) {
+        let (page, golden) = (page.display(), golden.display());
+        return Err(format!("{page} differs from {golden} on the routes {to}").into());
+    }
+    Ok(())
+}
+
+/// Two directories hold the same files, binary ones included.
+pub fn compare_dirs(a: &Path, b: &Path) -> Result<()> {
+    let names = |dir: &Path| -> Result<BTreeSet<OsString>> {
+        fs::read_dir(dir)?.map(|e| Ok(e?.file_name())).collect()
+    };
+    let expected = names(b)?;
+    if expected.is_empty() || names(a)? != expected {
+        return Err(format!("{} and {} hold other files", a.display(), b.display()).into());
+    }
+    for name in expected {
+        let [a, b] = [a, b].map(|dir| dir.join(&name));
+        if b.is_dir() {
+            compare_dirs(&a, &b)?;
+        } else {
+            compare(&a, &b)?;
+        }
+    }
+    Ok(())
+}
+
 /// The manifest with the draft protocol instead of the published one.
 pub fn draft(manifest: &str) -> Result<String> {
     const PUBLISHED: &str = "    protocol: 3;\n";
@@ -465,26 +476,39 @@ impl Build {
             stage(&self.root.join(active), &project.join(name))?;
             sources.push(name.into());
         }
-        let manifest = project.join(SITE);
-        let build = |routes: &[&str]| {
-            let mut cmd = self.command(project);
-            cmd.arg("build").arg(SITE).args(routes);
-            cmd.args(["--target", "ui-web"]);
-            cmd
-        };
-        fs::write(&manifest, draft(&site(&sources, None, writer)?)?)?;
-        run(&mut build(&[]))?;
         let out = project.join("out/ui-web");
+        let build = |manifest: &str, files: &[&str], profile: &[&str]| -> Result<()> {
+            if out.exists() {
+                fs::remove_dir_all(project.join("out"))?;
+            }
+            fs::write(project.join(SITE), manifest)?;
+            let mut cmd = self.command(project);
+            cmd.arg("build").arg(SITE).args(files).args(profile);
+            run(cmd.args(["--target", "ui-web"]))
+        };
+        build(&draft(&site(&sources, None, writer)?)?, &[], &[])?;
         self.compare_console4(&out, console.fixture)?;
-        fs::remove_dir_all(project.join("out"))?;
-        fs::write(
-            &manifest,
-            site(&sources, Some(console.fixture.name), writer)?,
-        )?;
-        run(&mut build(console.routes))?;
+        let published = site(&sources, Some(console.fixture.name), writer)?;
+        build(&published, console.routes, &[])?;
         let golden = self.root.join(GOLDEN).join(console.golden);
         for file in console.files {
             compare(&out.join(file), &golden.join(file))?;
+        }
+        // The published protocol and the draft call the same routes, those of
+        // the binding, which alone moves a path. Their pages differ by the
+        // service protocol of their models.
+        let draft = draft(&published)?;
+        let golden4 = self.root.join(GOLDEN).join(console.fixture.golden);
+        let [from, to] = console.moved;
+        for (profile, to) in [(&[][..], from), (&["--profile", "moved"], to)] {
+            build(&published, console.routes, profile)?;
+            let table = fs::read(out.join("routes.json"))?;
+            moved(&out, &golden.join("index.html"), from, to)?;
+            build(&draft, console.routes, profile)?;
+            if fs::read(out.join("routes.json"))? != table {
+                return Err(format!("{}: the draft 4 has other routes", project.display()).into());
+            }
+            moved(&out, &golden4, from, to)?;
         }
         Ok(())
     }
@@ -527,23 +551,18 @@ impl Build {
         let files = page.service.map(|s| [SITE, s.routes]);
         let manifest = project.join(files.map_or(".spec", |[site, _]| site));
         let published = fs::read_to_string(&manifest)?;
-        let build = || {
+        let build = |text: &str| -> Result<()> {
+            fs::write(&manifest, text)?;
             let mut cmd = self.command(project);
             cmd.arg("build").args(files.into_iter().flatten());
-            cmd.args(["--target", "ui-web"]);
-            cmd
+            run(cmd.args(["--target", "ui-web"]))?;
+            self.compare_page(page, project)
         };
-        fs::write(&manifest, draft(&published)?)?;
-        if let Some(code) = page.draft.or(page.service.map(|_| NO_ROUTES)) {
-            refused(&mut build(), &[code], DRAFT_GAP)?;
-        } else {
-            run(&mut build())?;
-            self.compare_page(page, project)?;
-            fs::remove_dir_all(project.join("out"))?;
-        }
-        fs::write(&manifest, published)?;
-        run(&mut build())?;
-        self.compare_page(page, project)
+        build(&draft(&published)?)?;
+        let [out, drafted] = ["out", "out-4"].map(|dir| project.join(dir));
+        fs::rename(&out, &drafted)?;
+        build(&published)?;
+        compare_dirs(&drafted.join("ui-web"), &out.join("ui-web"))
     }
 
     pub fn compare_page(&self, page: &Page, project: &Path) -> Result<()> {

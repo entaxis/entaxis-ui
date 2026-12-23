@@ -434,7 +434,7 @@ fn the_digest_of_a_request_reaches_the_page_that_shows_it() {
 /// pages and, beside them once, ui-layout's wasm module it carries, a
 /// binary file, base64 on the wire, valid against the writer-answer schema
 /// of `/3`, and its glue, each byte for byte what `task layout:wasm` wrote
-/// when the program was built. The console draws no graph known at run
+/// when the program was built. Over the draft `/4` it answers the same files. The console draws no graph known at run
 /// time alone and gets neither
 /// (`ui_web_writes_the_console_on_the_route_table_of_its_request`).
 #[test]
@@ -448,8 +448,12 @@ fn a_live_graph_comes_back_with_the_layout_module_the_program_carries() {
         "writers/fixtures/jsx/livegraph/page.spec",
         "writers/fixtures/jsx/livegraph/transport.spec",
     ]);
-    let answer = answer_of(&writer_request("ui-web", with_model(&with)), "live graph");
+    let model = with_model(&with);
+    let answer = answer_of(&writer_request("ui-web", model.clone()), "live graph");
     assert_eq!(answer.diagnostics, vec![]);
+    let embedded = spec_model::v2::embed(&model).expect("it embeds");
+    let drafted = answer_4(&spec_protocol::v4::WriterRequest::new("ui-web", embedded));
+    assert!(drafted.files == answer.files, "the files of /4");
     let paths: Vec<&str> = answer.files.iter().map(|f| f.path()).collect();
     assert_eq!(
         paths,
@@ -499,8 +503,47 @@ fn schema_4(stem: &str) -> Value {
 fn ui_web_answers_a_writer_request_of_spec_plugin_4() {
     assert_eq!(spec_ui::PROTOCOL_4, Version::V4);
     let model = spec_model::v2::embed(&console_model(FIXTURES[0].1)).expect("it embeds");
-    let request = spec_protocol::v4::WriterRequest::new("ui-web", model);
-    let input = to_json(&request);
+    let mut request = spec_protocol::v4::WriterRequest::new("ui-web", model);
+    let answer = answer_4(&request);
+    assert!(!answer.coverage.entries.is_empty());
+    let paths: Vec<&str> = answer.files.iter().map(|f| f.path()).collect();
+    assert_eq!(paths, ["index.html", "app.css", "app.js"]);
+    let index = answer.files[0].text().expect("a text file");
+    assert!(index.contains("instances4"), "{index}");
+    // A build without a `Route` hands no table: the console calls the default
+    // table's paths, which spec builds the service on spec-service/4 with.
+    assert!(index.contains("\"api/todotasks\""), "{index}");
+
+    // The table of the build the console calls moves its paths alone.
+    let table = |profiles: &[&str]| {
+        let units = [
+            "writers/fixtures/todo-docker/build.spec",
+            "writers/fixtures/todo-docker/routes.spec",
+        ];
+        common::table(&units, "todo", profiles)
+    };
+    request.routes = Some(table(&["moved"]));
+    let moved = answer_4(&request);
+    let paths: Vec<&str> = moved.files.iter().map(|f| f.path()).collect();
+    assert_eq!(paths, ["index.html", "app.css", "app.js", "routes.json"]);
+    let expected = index.replace("api/todotasks", "api/todos");
+    assert_eq!(moved.files[0].text(), Some(expected.as_str()));
+
+    let mut request = writer_request("ui-web", console_model(FIXTURES[0].1));
+    request.routes = Some(table(&[]));
+    let answer = answer_of(&request, "todo-docker over /3");
+    assert_eq!(answer.diagnostics, vec![]);
+    assert!(
+        answer.files[0]
+            .text()
+            .is_some_and(|t| !t.contains("instances4"))
+    );
+}
+
+/// The answer of the program to a request of `/4`, both valid against their
+/// schemas and without a diagnostic.
+fn answer_4(request: &spec_protocol::v4::WriterRequest) -> WriterAnswer {
+    let input = to_json(request);
     let validator =
         jsonschema::draft202012::new(&schema_4("writer-request")).expect("a valid JSON Schema");
     assert!(validator.is_valid(&serde_json::from_str(&input).expect("JSON")));
@@ -523,31 +566,7 @@ fn ui_web_answers_a_writer_request_of_spec_plugin_4() {
         spec_protocol::v4::coverage_problems(&answer, &request.model),
         Vec::<String>::new()
     );
-    assert!(!answer.coverage.entries.is_empty());
-    let paths: Vec<&str> = answer.files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, ["index.html", "app.css", "app.js"]);
-    let index = answer.files[0].text().expect("a text file");
-    assert!(index.contains("instances4"), "{index}");
-    // No route table travels over /4: the console calls the default table's
-    // paths, which spec builds the service on spec-service/4 with.
-    assert!(index.contains("\"api/todotasks\""), "{index}");
-
-    let mut request = writer_request("ui-web", console_model(FIXTURES[0].1));
-    request.routes = Some(common::table(
-        &[
-            "writers/fixtures/todo-docker/build.spec",
-            "writers/fixtures/todo-docker/routes.spec",
-        ],
-        "todo",
-        &[],
-    ));
-    let answer = answer_of(&request, "todo-docker over /3");
-    assert_eq!(answer.diagnostics, vec![]);
-    assert!(
-        answer.files[0]
-            .text()
-            .is_some_and(|t| !t.contains("instances4"))
-    );
+    answer
 }
 
 #[test]

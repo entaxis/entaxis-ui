@@ -13,7 +13,8 @@
 //! through a reference, every record of a type as a row of chosen columns
 //! and the number of items of a list; an absent option shows nothing. The
 //! values are the model's own, read as a run reads a field through a
-//! reference (`spec_model::builtin::through`); nothing is evaluated. An
+//! reference (`spec_model::builtin::through`); nothing is evaluated, and
+//! what spec evaluated for a request of `/4` is shown in tests/computed.rs. An
 //! argument that names no instance or one of another type, a derived field,
 //! an answer of a query and a field without a value are refused by name,
 //! never shown as an empty or a stored stand-in (org adr-0010).
@@ -523,9 +524,9 @@ fn a_filter_that_decides_nothing_is_refused_by_name() {
 }
 
 /// A page that reads a derived field is refused with one diagnostic that
-/// names the page, the path, the field and what is missing: no evaluated
-/// state of the model reaches the writer (records/page-values-design.md §3,
-/// second row). The screen refused/Ready.jsx reads `g.ready`.
+/// names the page, the path, the field and what is missing: a request of
+/// `spec-plugin/3` carries no evaluated state (records/page-values-design.md
+/// §3, second row). The screen refused/Ready.jsx reads `g.ready`.
 #[test]
 fn a_page_that_reads_a_derived_field_is_refused_by_the_missing_evaluated_state() {
     let m = model_of(
@@ -539,9 +540,9 @@ fn a_page_that_reads_a_derived_field_is_refused_by_the_missing_evaluated_state()
         message.starts_with("ui::Binding `records::ready_")
             && message.ends_with(
                 "`g.ready` on the page `records::readyPage`: the field `ready` of gov::Gap is \
-                 derived, and a page shows only the values a model stores: no evaluated state \
-                 of the model reaches the writer yet, so `gov::collections` has no value for \
-                 `ready` here"
+                 derived, and a page shows only the values a model stores: a request of \
+                 spec-plugin/3 carries no evaluated state of the model, so `gov::collections` \
+                 has no value for `ready` here (spec-plugin/4 carries it)"
             ),
         "{message}"
     );
@@ -809,20 +810,24 @@ fn a_repetition_behind_an_absent_reference_is_refused_never_empty() {
 /// the record, since no value says which record it is.
 #[test]
 fn a_name_behind_a_reference_is_judged_whether_the_reference_is_set_or_absent() {
-    let stored_alone = "and a page shows only the values a model stores: no evaluated state of \
-                        the model reaches the writer yet, so `board.first` has no value for";
+    let stored_alone = "and a page shows only the values a model stores: a request of \
+                        spec-plugin/3 carries no evaluated state of the model, so `board.first` \
+                        has no value for";
+    let carried = "here (spec-plugin/4 carries it)";
     let cases: [(&'static str, &str, String); 4] = [
         (
             "board.first.open",
             "ui-web-unsupported",
-            format!("the field `open` of gov::Milestone is derived, {stored_alone} `open` here"),
+            format!(
+                "the field `open` of gov::Milestone is derived, {stored_alone} `open` {carried}"
+            ),
         ),
         (
             "board.first.state",
             "ui-web-unsupported",
             format!(
                 "the field `state` of gov::Milestone changes in a run, as its machine's state or \
-                 by an update, {stored_alone} `state` here"
+                 by an update, {stored_alone} `state` {carried}"
             ),
         ),
         (

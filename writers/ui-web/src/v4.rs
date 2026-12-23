@@ -13,73 +13,76 @@
 //! (`spec_model::v2::project`, spec's inverse of `embed`), which the
 //! renderer reads: their units are spec 0.1, and the IR's type rules are
 //! `spec-model/1` checks until the IR is written in spec 0.3
-//! (records/spec-0.3.md). A model outside the image of `embed` is refused,
-//! each form `project` names.
+//! (records/spec-0.3.md). A record of the unit that has no form there is
+//! read by its shape, and the values of a record are those spec evaluated
+//! (module `evaluated`).
 //!
-//! A request of `/4` carries no route table, no resources and no libraries:
-//! `/3` gives them a writer, and the schema of `/4` has no field for them
-//! yet (spec w16-sysn bec9bb4, `docs/plugins.md` §6.7). The console on
-//! `spec-service/4` therefore calls the paths of the default table
-//! ([`default_table`]): the table `spec build` computes for a service of a
-//! `spec-model/2` model built without a declared build (`docs/build.md`
-//! §5.1, `docs/routes.md` §5), which the Go service on `spec-service/4`
-//! serves. The writer writes no `routes.json` for it: the table is no
-//! build's (records/spec-0.3.md, the merge onto main).
+//! The request carries what one of `/3` does: the bytes of the resources,
+//! the route table of the build the pages call, and in the answer binary
+//! files. A served build without a `Route` hands no table. The console then
+//! calls the paths of the default table ([`default_table`]): the table `spec
+//! build` computes for a service of a `spec-model/2` model built without a
+//! declared build (`docs/build.md` §5.1, `docs/routes.md` §5), which the Go
+//! service on `spec-service/4` serves. The writer writes no `routes.json`
+//! for it: the table is no build's (records/spec-0.3.md, the merge onto
+//! main).
 
 use spec_model::{Model, Span, v2};
 use spec_protocol::routes::{FORMAT, Method, Route, RouteTable};
 use spec_protocol::v4::WriterRequest;
-use spec_protocol::{CoverageEntry, File, Location, Version, WriterAnswer, WrittenFile};
+use spec_protocol::{CoverageEntry, Location, Version, WriterAnswer, WrittenFile};
 use ui_model::ServiceView;
 use ui_model::lifecycle::Lifecycle;
 
-use crate::{Options, Refusal, UNSUPPORTED};
+use crate::evaluated::{self, IR_PACKAGE, Records};
+use crate::{LayoutModule, Options, Refusal, RunHost};
 
 /// The `protocol` of every message of `spec-plugin/4`.
 pub const PROTOCOL: &str = spec_protocol::v4::PROTOCOL;
-
-/// The package of the entaxis-ui IR, whose types are the writer's own
-/// vocabulary and never service types: the console's build joins the
-/// service with the IR, and `embed` keeps the collection the checker gives
-/// the IR's record types there (`compat.collection`).
-const IR_PACKAGE: &str = "ui";
 
 /// The name the default table gives its build, which the messages of the
 /// service view name: the table is no declared build's.
 const DEFAULT_BUILD: &str = "spec-service/4";
 
 /// The answer to a writer request of `/4`: the files of every page of the
-/// model and the coverage of what they show, or one error diagnostic and no
-/// file. An answer of `/4` holds text files alone (`schemas/4`
-/// `writer-answer`: a file is its path and its text), so the writer carries
-/// no layout module over `/4`: a graph known at run time alone, whose module
-/// is a binary file, is refused by name, as by a writer without the module
-/// (records/console-design.md D165).
+/// model, as its options say, on the routes of the request's table, and the
+/// coverage of what they show, or one error diagnostic and no file. The
+/// writer carries no layout module and no run host, as [`crate::write`].
 pub fn write(request: &WriterRequest) -> WriterAnswer {
-    let result = Options::of(&request.options).and_then(|o| render(&request.model, &o));
-    match result {
-        Ok((files, coverage)) => {
-            let mut answer = WriterAnswer::of_version(Version::V4, files);
-            answer.coverage.entries = coverage;
-            answer
-        }
-        Err(refusal) => {
-            let mut answer = WriterAnswer::of_version(Version::V4, Vec::new());
-            answer.diagnostics.push(refusal.diagnostic());
-            answer
-        }
-    }
+    write_carrying(request, None, None)
 }
 
-/// The files of the pages of `model` and their coverage: each `ui::Page`
-/// the model declares, and, when a page binds the service, each type the
-/// console shows, its fields and its operations, at their spans in `model`.
-/// An element without a span (a type `embed` adds, such as the alias
-/// `Natural`, or a system's lifted lifecycle enum) has no entry.
-pub fn render(
-    model: &v2::Model,
+/// The answer of [`write`] by a writer that carries `layout` and `run_host`,
+/// as [`crate::write_carrying`] answers `/3`.
+pub fn write_carrying(
+    request: &WriterRequest,
+    layout: Option<LayoutModule>,
+    run_host: Option<RunHost>,
+) -> WriterAnswer {
+    let result = Options::of(&request.options).and_then(|o| {
+        let options = Options {
+            routes: request.routes.clone(),
+            resources: request.resources.clone(),
+            layout,
+            digest: Some(request.digest.clone()),
+            run_host,
+            ..o
+        };
+        render(request, &options)
+    });
+    crate::answer(Version::V4, result, request.routes.as_ref())
+}
+
+/// The files of the pages of the request's model and their coverage: each
+/// `ui::Page` the model declares, and, when a page binds the service, each
+/// type the console shows, its fields and its operations, at their spans in
+/// the model. An element without a span (a type `embed` adds, such as the
+/// alias `Natural`, or a system's lifted lifecycle enum) has no entry.
+fn render(
+    request: &WriterRequest,
     options: &Options,
-) -> Result<(Vec<File>, Vec<CoverageEntry>), Refusal> {
+) -> Result<(Vec<WrittenFile>, Vec<CoverageEntry>), Refusal> {
+    let model = &request.model;
     if model.version != v2::MODEL_VERSION {
         return Err(Refusal::invalid(
             format!(
@@ -90,40 +93,25 @@ pub fn render(
             None,
         ));
     }
-    let ir = v2::project(model).map_err(|unsupported| {
-        let forms: Vec<String> = unsupported.forms.iter().map(|f| f.to_string()).collect();
-        Refusal {
-            code: UNSUPPORTED,
-            message: format!(
-                "ui-web reads the IR from the projection of the model to spec-model/1 \
-                 (spec_model::v2::project), which this model has none of: {}",
-                forms.join("; ")
-            ),
-            span: None,
-        }
-    })?;
+    let ir = evaluated::ir(model)?;
+    let records = Records {
+        model,
+        state: &request.state,
+    };
     let mut shown: Option<(ServiceView, RouteTable)> = None;
-    let files = crate::render_with_view(&ir, options, &mut || {
+    let files = crate::render_with_view(&ir, Some(records), options, &mut || {
         let view = service_view(model)?;
-        let table = default_table(&view, model)?;
+        let table = match &options.routes {
+            Some(table) => table.clone(),
+            None => default_table(&view, model)?,
+        };
         let value = crate::service::service_value(&view, Some(&table))?;
         shown = Some((view, table));
         Ok(value)
     })?;
-    let files = files
-        .into_iter()
-        .map(|f| match f {
-            WrittenFile::Text(f) => Ok(f),
-            WrittenFile::Bytes(b) => Err(Refusal::unsupported(
-                format!(
-                    "the file {} is binary, and an answer of {PROTOCOL} holds text files alone \
-                     (schemas/4 writer-answer)",
-                    b.path
-                ),
-                None,
-            )),
-        })
-        .collect::<Result<Vec<File>, Refusal>>()?;
+    if files.is_empty() {
+        return Ok((files, Vec::new()));
+    }
     let mut coverage = pages(&ir, model);
     if let Some((view, table)) = &shown {
         coverage.extend(service(view, table, model)?);
@@ -167,7 +155,10 @@ fn collection<'m>(model: &'m v2::Model, name: &str) -> Option<&'m str> {
 /// lower case, `<n>List` (`GET /api/<c>`), `<n>Show` (`GET /api/<c>/{id}`),
 /// `<n>Fire` (`POST /api/<c>/{id}/{event}`), `<n>Ask` and `<n>AskBody`
 /// (`GET` and `POST /api/<c>/{id}/queries/{query}`). Refused when no type is
-/// served: the console would have no API to call.
+/// served: the console would have no API to call. The types of the IR are
+/// never service types: the console's build joins the service with the IR,
+/// and `embed` keeps the collection the checker gives the IR's record types
+/// there (`compat.collection`).
 pub fn default_table(view: &ServiceView, model: &v2::Model) -> Result<RouteTable, Refusal> {
     let mut routes = Vec::new();
     for t in view

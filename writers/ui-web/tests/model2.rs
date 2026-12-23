@@ -6,9 +6,10 @@
 //! writer of `spec-plugin/4` from that model alone, its coverage held to the
 //! model's spans. The IR is read from `spec-model/1`: the checked model
 //! here, the projection of the request's model over `/4`. A request of `/4`
-//! carries no route table: the console on `spec-service/4` calls the paths
-//! of the default table (`v4::default_table`), which is the table spec's
-//! default gives each service (`common::table` of the fixtures' routes).
+//! without a route table is a build's that declares no `Route`: the console on
+//! `spec-service/4` calls the paths of the default table
+//! (`v4::default_table`), which is the table spec's default gives each service
+//! (`common::table` of the fixtures' routes).
 
 mod common;
 
@@ -172,7 +173,8 @@ fn a_minimal_writer_request_reads_the_service_of_model2() {
         .digest();
     let request = json!({
         "protocol": "spec-plugin/4", "contribution": "writer", "plugin": "ui-web",
-        "options": {}, "model": model, "digest": digest, "schemas": {}
+        "options": {}, "model": model, "digest": digest, "schemas": {},
+        "state": {}, "resources": []
     });
     assert_valid("writer-request", &request);
     let request = writer_request(&request.to_string());
@@ -188,10 +190,23 @@ fn a_minimal_writer_request_reads_the_service_of_model2() {
     assert_eq!(door.events[0].inputs[0].name, "note");
 
     // The writer answers /4. It reads the IR from the projection of the
-    // model to spec-model/1, which this hand-written model, outside the
-    // image of `embed`, has none of: refused by name, nothing written.
+    // model to spec-model/1. Door has none, as a system outside the image of
+    // `embed`, and is read by its shape: what is left to refuse is that the
+    // model holds no page. A form of the IR itself is refused by name.
     let answer = v4::write(&request);
     assert_eq!(answer.protocol, "spec-plugin/4");
+    assert!(answer.files.is_empty());
+    assert_eq!(
+        codes(&answer),
+        ["ui-web-invalid"],
+        "{:?}",
+        answer.diagnostics
+    );
+    let mut own = serde_json::to_value(&request.model).expect("JSON");
+    own["systems"][0]["name"] = json!("ui::Door");
+    own["systems"][0]["package"] = json!("ui");
+    let own = serde_json::from_value(own).expect("spec-model/2");
+    let answer = v4::write(&spec_protocol::v4::WriterRequest::new("ui-web", own));
     assert!(answer.files.is_empty());
     assert_eq!(
         codes(&answer),
@@ -202,7 +217,7 @@ fn a_minimal_writer_request_reads_the_service_of_model2() {
     let message = &answer.diagnostics[0].message;
     assert!(
         message.contains("spec_model::v2::project")
-            && message.contains("system:Door/operation:shut: an operation that no field declares"),
+            && message.contains("ui::Door/operation:shut: an operation that no field declares"),
         "{message}"
     );
 

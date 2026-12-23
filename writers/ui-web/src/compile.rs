@@ -6175,7 +6175,7 @@ fn literal(v: &PVal) -> Option<Json> {
         PVal::Nat(n) => json!({ "n": n.to_string() }),
         // A decimal by its canonical numeral, a duration by its milliseconds
         // (contracts §1, Values; D148).
-        PVal::Decimal(_) => json!({ "dec": v.shown() }),
+        PVal::Decimal(n) => json!({ "dec": n.canonical() }),
         PVal::Duration(ms) => json!({ "dur": ms.to_string() }),
         PVal::Member(m) => json!({ "m": m }),
         PVal::List(_) | PVal::Record(_) | PVal::Instance(_) => return None,
@@ -6595,7 +6595,7 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
         }
         Ast::Text(s) => Staged::Const(PVal::text(s)),
         Ast::Nat(n) => Staged::Const(PVal::Nat(*n)),
-        Ast::Decimal(units) => Staged::Const(PVal::Decimal(*units)),
+        Ast::Decimal(units) => Staged::Const(PVal::Decimal((*units).into())),
         Ast::Duration(ms) => Staged::Const(PVal::Duration(*ms)),
         Ast::Bool(b) => Staged::Const(PVal::Bool(*b)),
         Ast::Member(m) => Staged::Const(PVal::Member(m.clone())),

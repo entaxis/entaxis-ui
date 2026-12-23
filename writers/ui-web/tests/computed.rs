@@ -1,0 +1,259 @@
+//! What a unit computes, on a page (records/page-values-design.md §9): the
+//! screen writers/fixtures/jsx/computed/Progress.jsx over the instances of
+//! two systems, whose params, state fields and lets a request of the draft
+//! `spec-plugin/4` carries as spec evaluated them. The states here are what
+//! `spec sim --v2 --step --initial` prints for the unit; `task writers:values`
+//! holds the page of a build to that command itself. The unit is no
+//! `spec-model/1`: it has aliases, closures, an `Int` and a function.
+//!
+//! A value that is not known refuses the page by name, as a stored one does
+//! (tests/records.rs): the instance, the field and what is missing.
+
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value as Json, json};
+use spec_check::{SourceFile, check_sources};
+use spec_model::v2;
+use spec_protocol::WriterAnswer;
+use spec_protocol::v4::WriterRequest;
+use ui_web::v4;
+
+const UNITS: [&str; 4] = [
+    ".model",
+    "writers/fixtures/kit-03",
+    "writers/fixtures/jsx/computed",
+    "writers/fixtures/computed",
+];
+const GOLDEN: &str = "writers/ui-web/tests/golden/computed-page/progress.html";
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// The unit in Spec 0.3, each text through `edit` (name, text).
+fn model(edit: &dyn Fn(&str, String) -> String) -> v2::Model {
+    let mut sources = Vec::new();
+    for dir in UNITS {
+        let entries = std::fs::read_dir(root().join(dir)).unwrap_or_else(|e| panic!("{dir}: {e}"));
+        for path in entries.map(|e| e.expect("an entry").path()) {
+            let file = path.file_name().expect("a name").to_str().expect("UTF-8");
+            if file.ends_with(".spec") && file != ".spec" {
+                let text = std::fs::read_to_string(&path).expect("a unit");
+                let name = format!("{dir}/{file}");
+                sources.push(SourceFile {
+                    text: edit(&name, text),
+                    name,
+                });
+            }
+        }
+    }
+    sources.sort_by(|a, b| a.name.cmp(&b.name));
+    let checked = check_sources(&sources);
+    let errors: Vec<_> = checked
+        .diagnostics
+        .iter()
+        .filter(|d| d.is_error())
+        .collect();
+    assert!(errors.is_empty(), "{errors:#?}");
+    checked.systems.expect("a model of spec 0.3")
+}
+
+fn string(value: &str) -> Json {
+    json!({"kind": "string", "value": value})
+}
+
+fn gaps(names: &[&str]) -> Json {
+    let items = names.iter().map(|n| json!({"kind": "ref", "name": n}));
+    json!({"kind": "list", "items": items.collect::<Vec<_>>()})
+}
+
+fn row(gap: &str, ready: bool) -> Json {
+    json!({"kind": "record", "type": "gov::Row", "fields": [
+        {"field": "gap", "value": {"kind": "ref", "name": gap}},
+        {"field": "ready", "value": {"kind": "bool", "value": ready}},
+    ]})
+}
+
+fn state() -> Json {
+    json!({
+        "gov::progress": {
+            "params": {
+                "title": string("Progress of the gaps"),
+                "gaps": gaps(&["gov::collections", "gov::loops", "gov::tables"]),
+                "share": {"kind": "decimal", "value": "0.50"},
+                "window": {"kind": "duration", "seconds": "1.5"},
+            },
+            "state": {
+                "frozen": {"kind": "bool", "value": false},
+                "phase": {"kind": "member", "type": "gov::Status", "name": "Open"},
+            },
+            "lets": {
+                "open": {"kind": "int", "value": 2},
+                "next": gaps(&["gov::tables", "gov::loops"]),
+                "rows": {"kind": "list", "items": [
+                    row("gov::collections", false),
+                    row("gov::loops", true),
+                    row("gov::tables", false),
+                ]},
+                "blocked": {"kind": "null"},
+            },
+        },
+        "work::effort": {
+            "params": {},
+            "state": {},
+            "lets": {
+                "total": {"kind": "int", "value": 16},
+                "names": string("Ada, Ben"),
+            },
+        },
+    })
+}
+
+fn answer(model: v2::Model, state: Json) -> WriterAnswer {
+    let mut request = WriterRequest::new("ui-web", model);
+    request.state = serde_json::from_value(state).expect("the state of a request");
+    v4::write(&request)
+}
+
+fn page(answer: &WriterAnswer) -> &str {
+    assert!(answer.diagnostics.is_empty(), "{:#?}", answer.diagnostics);
+    let page = answer.files.iter().find(|f| f.path() == "progress.html");
+    page.expect("the page").text().expect("a text file")
+}
+
+/// The one refusal of the page over the state that `edit` leaves.
+fn refusal(edit: impl Fn(&mut Json)) -> String {
+    let mut state = state();
+    edit(&mut state);
+    message(&answer(model(&|_, text| text), state))
+}
+
+fn message(answer: &WriterAnswer) -> String {
+    assert!(answer.files.is_empty(), "a refused page writes no file");
+    let [one] = &answer.diagnostics[..] else {
+        panic!("one refusal, not {:#?}", answer.diagnostics);
+    };
+    format!("{}: {}", one.code, one.message)
+}
+
+#[test]
+fn a_page_shows_what_the_unit_computes() {
+    let answer = answer(model(&|_, text| text), state());
+    let page = page(&answer);
+    let golden = root().join(GOLDEN);
+    if std::env::var_os("UI_WEB_BLESS").is_some() {
+        std::fs::create_dir_all(golden.parent().expect("a directory")).expect("a directory");
+        std::fs::write(&golden, page).expect("the golden page");
+    }
+    let expected = std::fs::read_to_string(&golden).expect("the golden page");
+    assert!(page == expected, "the page differs from {GOLDEN}");
+    for shown in [
+        ">Progress of the gaps<",
+        ">Share 0.50, every 1500ms, frozen: false, in Open<",
+        ">2 open, 2 ranked<",
+        ">16 hours by Ada, Ben<",
+        ">Nothing is blocked<",
+    ] {
+        assert!(page.contains(shown), "{shown}");
+    }
+    let place = |text: &str| page.find(text).unwrap_or_else(|| panic!("{text}"));
+    assert!(place("progress.next.tables.gap") < place("progress.next.loops.gap"));
+    let problems = spec_protocol::v4::coverage_problems(&answer, &model(&|_, text| text));
+    assert!(problems.is_empty(), "{problems:#?}");
+}
+
+#[test]
+fn an_optional_let_with_a_value_is_shown() {
+    let mut state = state();
+    state["gov::progress"]["lets"]["blocked"] = json!({"kind": "ref", "name": "gov::tables"});
+    let answer = answer(model(&|_, text| text), state);
+    assert!(page(&answer).contains(">Blocked: Tables of rows<"));
+}
+
+/// The four refusals of records/page-values-design.md §9.4, and those of a
+/// value that has no form on a page.
+#[test]
+fn a_value_that_is_not_known_refuses_the_page() {
+    let error = json!({"error": {
+        "code": "index-out-of-range",
+        "message": "params.gaps[7]: index 7, length 3",
+        "node": "system:gov::Progress/let:blocked",
+    }});
+    type Edit<'a> = &'a dyn Fn(&mut Json);
+    let progress = |field: &'static str, value: Json| {
+        move |state: &mut Json| state["gov::progress"]["lets"][field] = value.clone()
+    };
+    let cases: [(Edit<'_>, &str); 7] = [
+        (
+            &|state| _ = state.as_object_mut().unwrap().remove("gov::progress"),
+            "`gov::progress` is a gov::Progress, a system, and the request carries no evaluated \
+             state of it",
+        ),
+        (
+            &progress("open", Json::Null),
+            "`open` of `gov::progress` is unknown when the unit starts",
+        ),
+        (
+            &progress("blocked", error.clone()),
+            "the evaluation of `blocked` of `gov::progress` stopped at \
+             system:gov::Progress/let:blocked, index-out-of-range: params.gaps[7]: index 7, \
+             length 3",
+        ),
+        (
+            &|state| state["gov::progress"] = error.clone(),
+            "the evaluation of `gov::progress` stopped at system:gov::Progress/let:blocked",
+        ),
+        (
+            &|state| {
+                let rows = &mut state["gov::progress"]["lets"]["rows"]["items"];
+                rows[1]["fields"][1]["value"] = Json::Null;
+            },
+            "`rows[1].ready` of `gov::progress` is unknown when the unit starts",
+        ),
+        (
+            &progress("open", json!({"kind": "int", "value": -1})),
+            "the field `open` of gov::Progress holds a",
+        ),
+        (
+            &|state| {
+                state["gov::progress"]["params"]["title"] = json!({"kind": "secret"});
+            },
+            "the field `title` of gov::Progress holds a secret, which a page does not show",
+        ),
+    ];
+    for (edit, expected) in cases {
+        let refused = refusal(edit);
+        assert!(refused.contains(expected), "{refused}\nlacks: {expected}");
+        assert!(refused.contains("computed::progressPage"), "{refused}");
+    }
+}
+
+#[test]
+fn another_let_that_stops_leaves_the_page() {
+    let mut state = state();
+    state["work::effort"]["lets"]["share"] = json!({"error": {
+        "code": "division-by-zero",
+        "message": "1 / 0",
+        "node": "system:work::Effort/let:share",
+    }});
+    page(&answer(model(&|_, text| text), state));
+}
+
+/// Spec allows a param and a state field of one name, which a path of a page
+/// does not tell apart.
+#[test]
+fn a_name_of_a_param_and_a_state_field_is_refused() {
+    let model = model(&|name, text| match name {
+        "writers/fixtures/jsx/computed/model.spec" => {
+            let own = "frozen: Bool = false;";
+            assert!(text.contains(own));
+            text.replace(own, "frozen: Bool = false; share: Bool = true;")
+        }
+        _ => text,
+    });
+    let mut state = state();
+    state["gov::progress"]["state"]["share"] = json!({"kind": "bool", "value": true});
+    let refused = message(&answer(model, state));
+    let expected = "`share` names a param and a state field of gov::Progress";
+    assert!(refused.contains(expected), "{refused}");
+}

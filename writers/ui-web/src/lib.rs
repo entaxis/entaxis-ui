@@ -51,7 +51,7 @@
 //! serves it (`routes`, spec docs/routes.md, records/console-design.md D67):
 //! any path of routes.md's grammar but the paths it holds for health, the
 //! dev controls and the front end's own files; a page below the site's root
-//! goes up first. A writer's request of spec-plugin/3 carries the route
+//! goes up first. A writer's request carries the route
 //! table of the build the pages call (`WriterRequest.routes`, routes.md
 //! §7.4, D160): a console's Build names the served build in `routesOf`. The
 //! site holds that table as `routes.json` beside `app.css` (routes.md §7.1,
@@ -80,7 +80,7 @@
 //! the families the tokens' faces name (D194, module `fonts`).
 //!
 //! An Image shows the picture of its `source`, a `std::core::Resource` of
-//! placement Product whose bytes the writer's request of spec-plugin/3
+//! placement Product whose bytes the writer's request
 //! carries (`WriterRequest.resources`, records/console-design.md D161,
 //! module `images`): an SVG is written into the page, any other image beside
 //! the pages at the resource's path as a binary file, or in a single file as
@@ -94,8 +94,11 @@
 //! model's order (D170, module `records`): the page shows what the model
 //! stores for them, a field, a field through a reference and the number of
 //! items of a list, each read as a run reads a field through a reference.
-//! No value is evaluated: a derived field, an answer of a query and a field
-//! without a value are refused by the page, the path and the field.
+//! The writer evaluates no value. A derived field and a field a run changes
+//! are shown over spec-plugin/4, whose request carries the values spec
+//! evaluated (module `evaluated`), and refused over spec-plugin/3; an answer
+//! of a query and a field without a value are refused over both, by the page,
+//! the path and the field.
 //! An entry argument of type `ui::Model` takes the model the page is built
 //! from and no argument (D171): its `digest` is the digest of the writer's
 //! request, `sha256:` and 64 hexadecimal digits, which the writer shows as
@@ -109,14 +112,15 @@
 //! nothing reads `TypeDecl.collection` or derives a path from a type's name.
 //!
 //! Over the draft spec-plugin/4 ([`v4`], records/spec-0.3.md) the request
-//! carries the model in `spec-model/2` and no route table: the service view
-//! is read from that model, the console reads `spec-service/4`, and its
-//! paths are those of the default table spec builds that service with
-//! ([`v4::default_table`]).
+//! carries the model in `spec-model/2`: the service view is read from that
+//! model, the console reads `spec-service/4`, and its paths are those of the
+//! route table of the request, or without one those of the default table
+//! spec builds that service with ([`v4::default_table`]).
 
 mod answer;
 mod compile;
 mod diagram;
+mod evaluated;
 mod expr;
 mod fonts;
 mod html;
@@ -139,9 +143,11 @@ use serde_json::json;
 use spec_model::{Model, Span};
 use spec_protocol::routes::RouteTable;
 use spec_protocol::{
-    BinaryFile, Diagnostic, File, Severity, WriterAnswer, WriterRequest, WrittenFile,
+    BinaryFile, CoverageEntry, Diagnostic, File, Severity, Version, WriterAnswer, WriterRequest,
+    WrittenFile,
 };
 
+use crate::evaluated::Records;
 use crate::expr::PVal;
 use crate::images::Picture;
 use crate::model::Ir;
@@ -177,7 +183,7 @@ pub const LAYOUT_WASM: &str = "graph.wasm";
 /// ([`Options::layout`]) holds [`LAYOUT_MODULE`] and [`LAYOUT_WASM`] as
 /// files of its front end, so no call and no route takes their paths, and
 /// answers them beside the pages, the glue a text file and the module a
-/// binary file (spec-plugin/3), when a page draws such a graph; without
+/// binary file, when a page draws such a graph; without
 /// them such a graph is refused by name (D165).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LayoutModule {
@@ -389,13 +395,13 @@ pub struct Options {
     /// The name of the `ui::Recording` the pages answer their requests from,
     /// the option `recorded` (records/console-design.md D211).
     pub recorded: Option<String>,
-    /// The bytes of the unit's resources (spec-plugin/3
-    /// `WriterRequest.resources`, spec docs/resources.md §6), each by its
+    /// The bytes of the unit's resources
+    /// (`WriterRequest.resources`, spec docs/resources.md §6), each by its
     /// resource's path: the pictures of Images, and the logo, the icon and
     /// the font files of an overlay (records/console-design.md D161, D194).
     pub resources: Vec<BinaryFile>,
-    /// The route table of the build the pages call (spec-plugin/3
-    /// `WriterRequest.routes`, spec docs/routes.md §7.4): a console's Build
+    /// The route table of the build the pages call
+    /// (`WriterRequest.routes`, spec docs/routes.md §7.4): a console's Build
     /// names the served build in `routesOf` and gets its table, whose paths
     /// the service view takes (records/console-design.md D160).
     pub routes: Option<RouteTable>,
@@ -404,8 +410,8 @@ pub struct Options {
     /// (records/console-design.md D165): spec-ui builds them in; a build
     /// without them refuses such a graph by name.
     pub layout: Option<LayoutModule>,
-    /// The digest of the model the pages are built from (spec-plugin/3
-    /// `WriterRequest.digest`), which an entry's parameter of type
+    /// The digest of the model the pages are built from
+    /// (`WriterRequest.digest`), which an entry's parameter of type
     /// `ui::Model` shows (records/console-design.md D171); without one, as
     /// in a call on a model without a request, such a parameter shows the
     /// model's own digest.
@@ -489,33 +495,44 @@ pub fn write_carrying(
         };
         render_with(&request.model, &options)
     });
+    answer(
+        Version::V3,
+        result.map(|files| (files, Vec::new())),
+        request.routes.as_ref(),
+    )
+}
+
+/// The answer of `version`: the files and the coverage of what they show, or
+/// the refusal. No file is written as nothing, with a note: the model of a
+/// served build on `routes` holds no page (records/console-design.md D160).
+fn answer(
+    version: Version,
+    result: Result<(Vec<WrittenFile>, Vec<CoverageEntry>), Refusal>,
+    routes: Option<&RouteTable>,
+) -> WriterAnswer {
+    let mut answer = WriterAnswer::of_version(version, Vec::new());
     match result {
-        Ok(files) if files.is_empty() => {
+        Ok((files, _)) if files.is_empty() => {
             let mut note = Diagnostic::warning(
                 NOTHING,
                 format!(
                     "the build of the route table {} holds no ui::Page and no document of \
                      contracts::document: ui-web writes nothing for it; its front end is the \
                      Build that names it in routesOf",
-                    request.routes.as_ref().map_or("", |t| t.build.as_str())
+                    routes.map_or("", |t| t.build.as_str())
                 ),
                 None,
             );
             note.severity = Severity::Note;
-            WriterAnswer {
-                diagnostics: vec![note],
-                ..WriterAnswer::new(Vec::new())
-            }
+            answer.diagnostics.push(note);
         }
-        Ok(files) => WriterAnswer {
-            files,
-            ..WriterAnswer::new(Vec::new())
-        },
-        Err(refusal) => WriterAnswer {
-            diagnostics: vec![refusal.diagnostic()],
-            ..WriterAnswer::new(Vec::new())
-        },
+        Ok((files, coverage)) => {
+            answer.files = files;
+            answer.coverage.entries = coverage;
+        }
+        Err(refusal) => answer.diagnostics.push(refusal.diagnostic()),
     }
+    answer
 }
 
 /// A page's file: page-safe segments joined by `/`, the last a document
@@ -622,7 +639,7 @@ pub fn render(model: &Model) -> Result<Vec<WrittenFile>, Refusal> {
 /// run time alone (D165). It renders on a thread of the writer's own with
 /// its stack of [`STACK`] bytes (D137).
 pub fn render_with(model: &Model, options: &Options) -> Result<Vec<WrittenFile>, Refusal> {
-    render_with_view(model, options, &mut || {
+    render_with_view(model, None, options, &mut || {
         service::service_value(
             &view_of(ui_model::service_view(model))?,
             options.routes.as_ref(),
@@ -654,17 +671,19 @@ pub fn render_with_service(
     table: &RouteTable,
     options: &Options,
 ) -> Result<Vec<WrittenFile>, Refusal> {
-    render_with_view(ir, options, &mut || {
+    render_with_view(ir, None, options, &mut || {
         service::service_value(service, Some(table))
     })
 }
 
-/// The files of [`render_with`] for the IR of `ir`, a `ui::Service` bound
-/// to what `service` gives, which runs once, when a page first binds it;
-/// rendered on a thread of the writer's own with its stack of [`STACK`]
-/// bytes (D137).
+/// The files of [`render_with`] for the IR of `ir`, the values of its
+/// records those of `records` when a request carries evaluated ones, a
+/// `ui::Service` bound to what `service` gives, which runs once, when a page
+/// first binds it; rendered on a thread of the writer's own with its stack
+/// of [`STACK`] bytes (D137).
 fn render_with_view(
     ir: &Model,
+    records: Option<Records<'_>>,
     options: &Options,
     service: &mut (dyn FnMut() -> Result<PVal, Refusal> + Send),
 ) -> Result<Vec<WrittenFile>, Refusal> {
@@ -674,7 +693,11 @@ fn render_with_view(
             .stack_size(STACK)
             .spawn_scoped(s, || {
                 let lowered = lowering::lower(ir)?;
-                render_pages(lowered.as_ref().unwrap_or(ir), options, service)
+                render_pages(
+                    &Ir::over(lowered.as_ref().unwrap_or(ir), records),
+                    options,
+                    service,
+                )
             })
             .map_err(|e| Refusal {
                 code: UNSUPPORTED,
@@ -789,11 +812,10 @@ fn text_file(path: impl Into<String>, text: impl Into<String>) -> WrittenFile {
 }
 
 fn render_pages(
-    model: &Model,
+    ir: &Ir,
     options: &Options,
     service: &mut dyn FnMut() -> Result<PVal, Refusal>,
 ) -> Result<Vec<WrittenFile>, Refusal> {
-    let ir = Ir::new(model);
     let pages = ir.of_type("ui::Page");
     if pages.is_empty() && options.routes.is_some() {
         // A served build beside its front end (records/console-design.md
@@ -806,18 +828,18 @@ fn render_pages(
         None => None,
     };
     let layer = match &overlay {
-        Some(o) => Some(page::Layer::read(&ir, o)?),
+        Some(o) => Some(page::Layer::read(ir, o)?),
         None => None,
     };
     let recorded = match &options.recorded {
-        Some(name) => Some(recording(&ir, name)?),
+        Some(name) => Some(recording(ir, name)?),
         None => None,
     };
     // The pictures of the model's Images and of the overlay, its logo and
     // its icon, and the overlay's font files, each a resource whose bytes
     // the request carries (D161, D194).
-    let pictures = images::pictures(&ir, overlay.as_ref(), &options.resources)?;
-    let fonts = fonts::fonts(&ir, overlay.as_ref(), &options.resources)?;
+    let pictures = images::pictures(ir, overlay.as_ref(), &options.resources)?;
+    let fonts = fonts::fonts(ir, overlay.as_ref(), &options.resources)?;
     let icon = match &overlay {
         Some(o) => o.reference("icon")?.map(|i| &pictures[i]),
         None => None,
@@ -887,7 +909,7 @@ fn render_pages(
     // The programs the pages run, each read with its program's bytes, and
     // the files of the run host, which the site names whether or not a page
     // runs a form of program (records/run-host-design.md §5).
-    let runs = run::runs(&ir, &options.resources, options.routes.as_ref())?;
+    let runs = run::runs(ir, &options.resources, options.routes.as_ref())?;
     if !runs.by_instance.is_empty() && options.output == Output::Site {
         written.extend([
             RUN_MODULE,
@@ -1004,7 +1026,7 @@ fn render_pages(
                 }
             }),
         });
-        let program = compile::Compiler::new(&ir, &root, &front, &pictures, single)
+        let program = compile::Compiler::new(ir, &root, &front, &pictures, single)
             .with_brand(fill.as_ref())
             .with_digest(options.digest.as_deref())
             .with_runs(&runs)
@@ -1089,7 +1111,7 @@ fn render_pages(
         live_graph |= program.live_graph;
     }
     let (theme, mode) = theme.expect("a page has a theme");
-    let themes = page::themes(&ir, theme, mode, STYLE, layer.as_ref())?;
+    let themes = page::themes(ir, theme, mode, STYLE, layer.as_ref())?;
     let faces = fonts::rules(&fonts, &themes[0], options.output == Output::SingleFile)?;
     let css = page::app_css(&themes, &faces, STYLE);
     // The banner's logo and the page's icon: a file beside the pages, or in
