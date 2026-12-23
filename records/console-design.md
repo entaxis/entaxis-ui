@@ -2036,3 +2036,19 @@ A page showed a duration as the data wrote it, and one that runs stood still unt
   drawn when a text differs. The host tells no zone, so a clock time is in UTC and says so.
 - *Not chosen.* The kit writing the unit texts from messages: `ms`, `s`, `min`, `h` and `d` are symbols, and no page has
   asked for other ones.
+
+**D223 A theme names the theme of its other mode (2026-12-24, order of entaxis-org after a page on the installed package
+showed one mode; tests: `writers/ui-web/tests/tokens.rs`, the page `past` of `task writers:pages`).** *Cause.* The writer
+looked for the other mode among all themes, by the name. Spec gives the writer of a project on the installed package the
+declarations that its pages lead to. Nothing led from `nightTheme` to `nightLightTheme`, so a page of the mode System
+showed the dark mode alone, and nobody was told.
+
+- **`Theme.other` names it.** `nightTheme` and `nightLightTheme` name each other. The theme that is named has the same
+  name and the other scheme, else the page is refused by name.
+- **A theme that names none** finds the other mode by its name, as before: a page of an IR without the field gives the
+  same style sheet.
+- **The mode System needs both.** A page of that mode whose theme has one mode is refused by name. This changes what a
+  page gets that has the mode System and is built on an installed package without the field: it was written in one mode
+  and is refused now. The digest of a package with the field, or the mode Dark or Light, takes the refusal away.
+- *Not chosen.* A pair of themes at the page (`Page.dark`, `Page.light`): each page would have to name both. A list of all
+  themes that a page always reaches: a unit would get themes that it does not use.

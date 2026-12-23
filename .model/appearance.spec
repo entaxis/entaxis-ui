@@ -74,7 +74,10 @@ enum ThemeMode { Light, Dark, System }
 // per name. Two themes of one name are the two modes of one theme: they name
 // the same tokens, and those of kind Spacing, Typography, Radius, Border,
 // Motion and Measure hold the same values in both (one geometry in both
-// modes, as 0.6.x ThemePair has).
+// modes, as 0.6.x ThemePair has). `other` names the theme of the other mode, so a
+// page that takes one of them has both: a project that depends on this package
+// gets the declarations its pages refer to and no other. Without it a page finds
+// the other mode by the name of the theme alone.
 // Open: the pairs of foreground and background colors meet the contrast
 // floor (kit_palette: ink on background and surface, accent on
 // background and surface, on-accent on accent). Relative luminance needs
@@ -94,6 +97,7 @@ struct Theme {
     #[default(ColorScheme.Light)]
     scheme: ColorScheme;
     tokens: List<Token>;
+    other: Theme?;
 }
 
 // A branding overlay (entaxis-ui.md §7: a layer over the theme): tokens laid

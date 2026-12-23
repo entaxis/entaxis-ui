@@ -182,9 +182,12 @@ pub const PAGES: &[Page] = &[
 ];
 
 /// The page that is built once more on the installed package: it reads fields
-/// of an answer, and calls a component of the package whose parameter is a
-/// list of records.
+/// of an answer, calls a component of the package whose parameter is a list of
+/// records, and shows both modes of the theme of the package.
 const PACKAGED: &str = "past";
+
+/// The style sheet of every page that shows both modes of the kit's theme.
+const BOTH_MODES: &str = "marks-page/app.css";
 
 /// The manifest of a project that only has units.
 fn units(sources: &[String]) -> Result<String> {
@@ -578,7 +581,11 @@ impl Build {
             .replace("@sources@", &serde_json::to_string(&sources)?)
             .replace("@writer@", &serde_json::to_string(writer)?);
         File::create_new(project.join(".spec"))?.write_all(manifest.as_bytes())?;
-        self.page(page, &project, Some(&dir.join("data")))
+        self.page(page, &project, Some(&dir.join("data")))?;
+        compare(
+            &project.join("out/ui-web/app.css"),
+            &self.root.join(GOLDEN).join(BOTH_MODES),
+        )
     }
 
     /// Build `page` over both protocols, with the packages installed in `data`.

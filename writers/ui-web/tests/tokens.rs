@@ -870,6 +870,85 @@ fn a_page_is_dark_by_default_and_keeps_the_mode_it_sets() {
     }
 }
 
+/// The theme of the other mode is the one the page's theme names (`other`), and
+/// a theme that names none finds it by its own name, as a page of an older IR
+/// does. A page of the mode System whose theme has one mode is refused by name,
+/// and so is an `other` that is no other mode of the theme.
+#[test]
+fn a_page_of_both_modes_takes_the_theme_that_its_theme_names() {
+    let frozen = "writers/fixtures/model-01/";
+    let system = |edit: &dyn Fn(&str, String) -> String| {
+        let m = console(&|n, t| edit(n, page_with(n, t, "mode = System")))
+            .unwrap_or_else(|e| panic!("{e:#?}"));
+        ui_web::render_with(&m, &on_kinds()).map(|files| file(&files, "app.css").to_string())
+    };
+    let css = system(&|_, t| t).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    let light = "@media (prefers-color-scheme: light)";
+    assert!(css.contains(light), "{css}");
+    let theme = |n: &str| n == format!("{frozen}theme.spec");
+    let unpaired = |n: &str, t: String| {
+        if theme(n) {
+            t.replacen("\n    other = nightLightTheme", "", 1).replacen(
+                "\n    other = nightTheme",
+                "",
+                1,
+            )
+        } else if n == format!("{frozen}appearance.spec") {
+            t.replacen("\n    other : Option<Theme>", "", 1)
+        } else {
+            t
+        }
+    };
+    let older = system(&unpaired).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    assert!(
+        older == css,
+        "an IR without the field gives another style sheet"
+    );
+    let single = system(&|n, t| {
+        let t = unpaired(n, t);
+        if theme(n) {
+            let at = t.find("nightLightTheme : Theme").expect("the light theme");
+            let (head, tail) = t.split_at(at);
+            format!("{head}{}", tail.replacen("\"night\"", "\"day\"", 1))
+        } else {
+            t
+        }
+    })
+    .expect_err("a theme of one mode");
+    assert_eq!(single.code, "ui-web-invalid", "{}", single.message);
+    assert!(
+        single
+            .message
+            .contains("the mode System: the theme `night` names no theme of its light mode"),
+        "{}",
+        single.message
+    );
+    for (from, to, why) in [
+        (
+            "    other = nightLightTheme",
+            "    other = nightTheme",
+            "is of the dark mode too",
+        ),
+        (
+            "name = \"night\"",
+            "name = \"day\"",
+            "has another name, `night`",
+        ),
+    ] {
+        let wrong = system(&|n, t| {
+            if theme(n) {
+                assert!(t.contains(from), "{from}");
+                t.replacen(from, to, 1)
+            } else {
+                t
+            }
+        })
+        .expect_err("another theme");
+        assert_eq!(wrong.code, "ui-web-invalid", "{}", wrong.message);
+        assert!(wrong.message.contains(why), "{}", wrong.message);
+    }
+}
+
 /// A theme that lacks a token the fixed style sheet reads is refused,
 /// naming the token: the page would show without that value.
 #[test]

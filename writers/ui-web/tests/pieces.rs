@@ -393,7 +393,7 @@ fn points_without_a_time_or_a_number_are_refused_by_name() {
         })
     };
     let truth = refused(
-        "type Visit {\n    at : Text\n    value : Option<Natural> = absent",
+        "type Visit {\n    at : Text\n    value : Option<Natural>",
         "type Visit {\n    at : Text\n    value : Bool",
     );
     assert!(
@@ -403,8 +403,8 @@ fn points_without_a_time_or_a_number_are_refused_by_name() {
         "{truth}"
     );
     let none = refused(
-        "type Visit {\n    at : Text\n    value : Option<Natural> = absent",
-        "type Visit {\n    day : Text\n    value : Option<Natural> = absent",
+        "type Visit {\n    at : Text\n    value : Option<Natural>",
+        "type Visit {\n    day : Text\n    value : Option<Natural>",
     );
     assert!(
         none.contains("shop::Visit declares no field `at` of ui::Point"),

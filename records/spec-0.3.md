@@ -73,7 +73,12 @@ names a declaration. The owner decides that form (org gap `spec-field-cannot-nam
 Two types need no such form, because the writer names them itself: `ui::Loaded`, the scope of a Query, and
 `ui::Point`, the points that `KpiLine` takes. The writer has their fields (`OWN` in
 `writers/ui-web/src/model.rs`) and refuses a unit whose type of that name has others. `task writers:pages`
-builds the page `past` once more on the installed package and compares it with its golden.
+builds the page `past` once more on the installed package and compares it and its style sheet with their
+goldens.
+
+The same rule holds for an instance that no declaration of the project leads to. A lookup by a name or by a
+type finds it in this repository and not over the installed package. `Theme.other` therefore names the
+theme of the other mode ([D223](console-design.md)).
 
 Until then `task writers:console4` and `task writers:service` hold that refusal by its text: both
 consoles and the three todo profiles of a Spec 0.3 project have to stop with it. A console that

@@ -259,7 +259,7 @@ Two readings of the checker also shaped the units: a machine's state field must 
 
 | 0.6.x | New | Status |
 |---|---|---|
-| struct `KitTheme` | `ui::Theme`, which adds `name` and `scheme` and holds its values as `tokens` (records/console-design.md D85) | mapped |
+| struct `KitTheme` | `ui::Theme`, which adds `name`, `scheme` and `other`, the theme of the other mode (D223), and holds its values as `tokens` (records/console-design.md D85) | mapped |
 | `KitTheme.background`, `.surface`, `.ink`, `.accent`, `.on_accent` | the Color tokens `background`, `surface`, `ink`, `accent`, `on-accent` of `Theme.tokens`, each a `ui::Color` instead of a list of three integers | mapped, 5 fields |
 | `KitTheme.space`, `.radius` | the Spacing token `space-lg` and the Radius token `radius-lg` | mapped, 2 fields |
 

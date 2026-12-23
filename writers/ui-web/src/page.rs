@@ -338,15 +338,47 @@ pub(crate) fn tokens(ir: &Ir, theme: &Obj) -> Result<Tokens, Refusal> {
     })
 }
 
+/// The theme of the other mode of `main`, whose name is `name` and whose scheme
+/// is `scheme`: the one it names (`other`), else the one of its name among the
+/// declarations of the model. A project on an installed package holds the
+/// declarations its pages refer to alone, so there only the first way finds it.
+fn other_mode<'m, 'i>(
+    ir: &'i Ir<'m>,
+    main: &Obj<'m, 'i>,
+    name: &str,
+    scheme: &str,
+) -> Result<Option<Obj<'m, 'i>>, Refusal> {
+    let scheme_of = |o: &Obj| Ok(o.member("scheme")?.unwrap_or("Light").to_string());
+    if let Some(other) = main.reference("other")? {
+        let o = ir.obj(other, "ui::Theme")?;
+        let named = o.req_text("name")?;
+        let why = if named != name {
+            format!("has another name, `{named}`")
+        } else if scheme_of(&o)? == scheme {
+            format!("is of the {} mode too", scheme.to_lowercase())
+        } else {
+            return Ok(Some(o));
+        };
+        return Err(main.invalid(format!(
+            "`{other}` is no other mode of the theme `{name}`: it {why}"
+        )));
+    }
+    for o in ir.of_type("ui::Theme") {
+        if o.name() != main.name() && o.req_text("name")? == name && scheme_of(&o)? != scheme {
+            return Ok(Some(o));
+        }
+    }
+    Ok(None)
+}
+
 /// The themes `app.css` writes for a page of the theme `theme` in the mode
 /// `mode` (`ui::ThemeMode`, records/console-design.md D86): in the mode
-/// System, the page's theme by default and, when the model has one, the
-/// theme of the same name for the other scheme, which the reader's
-/// preferred color scheme selects; in the mode Light or Dark, the theme of
-/// that scheme alone, the page's or the other of its name. Each holds every
-/// token `style` reads and meets the contrast floor; two modes name the same
-/// tokens and give those of the geometry, the type and the motion the same
-/// values.
+/// System, the page's theme by default and the theme of its other mode, which
+/// the reader's preferred color scheme selects; in the mode Light or Dark, the
+/// theme of that scheme alone. A mode without a theme is refused by name. Each
+/// theme holds every token `style` reads and meets the contrast floor; two modes
+/// name the same tokens and give those of the geometry, the type and the motion
+/// the same values.
 pub(crate) fn themes(
     ir: &Ir,
     theme: &str,
@@ -357,16 +389,7 @@ pub(crate) fn themes(
     let main = ir.obj(theme, "ui::Theme")?;
     let name = main.req_text("name")?;
     let scheme = main.member("scheme")?.unwrap_or("Light");
-    let mut other = None;
-    for o in ir.of_type("ui::Theme") {
-        if o.name() != main.name()
-            && o.req_text("name")? == name
-            && o.member("scheme")?.unwrap_or("Light") != scheme
-        {
-            other = Some(o);
-            break;
-        }
-    }
+    let other = other_mode(ir, &main, name, scheme)?;
     let mut first = tokens(ir, &main)?;
     let mut second = match &other {
         Some(o) => {
@@ -390,7 +413,13 @@ pub(crate) fn themes(
         ("System", Some(second)) => {
             vec![(first, &main), (second, other.as_ref().expect("its theme"))]
         }
-        ("System", None) => vec![(first, &main)],
+        ("System", None) => {
+            return Err(main.invalid(format!(
+                "the mode System: the theme `{name}` names no theme of its {} mode (`other`), and \
+                 a page of this mode shows both",
+                if scheme == "Dark" { "light" } else { "dark" }
+            )));
+        }
         (m, _) if m == scheme => vec![(first, &main)],
         ("Light" | "Dark", Some(second)) => vec![(second, other.as_ref().expect("its theme"))],
         (m @ ("Light" | "Dark"), None) => {
