@@ -194,6 +194,14 @@ tasks:
         vars:
           DIR: '{{.ROOT_DIR}}/build/demo/todo'
 
+  files:
+    desc: Refuse a file that the rules of the maintainers do not let this repository track, a Python file first, with the program whose workspace FORMATS_SOURCE names; the gate before a push runs it, and task check works without it
+    requires:
+      vars: [FORMATS_SOURCE]
+    cmds:
+      - cargo install --quiet --locked --path {{print .FORMATS_SOURCE "/git" | shellQuote}} --target-dir build/files-tool/target --root build/files-tool
+      - build/files-tool/bin/git-observer files --repository entaxis-ui {{.REVISION | default "HEAD" | shellQuote}}
+
   check:
     desc: Run every check
     cmds:
