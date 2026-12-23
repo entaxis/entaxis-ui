@@ -1912,3 +1912,20 @@ form `Record` names such an instance, and a path of the page reads its values as
 - **A page has no form for some values** and refuses each by its kind: a number below 0, a `Number`, a `Time`, a map, a
   member with a payload and a secret. A secret never reaches the page, not even its mask.
 - **Protocol 3 stays as it is.** Its request carries no evaluated value, and its refusal names the protocol that does.
+
+**D216 A page names the address its data is read from (extends D67 and D104).** A page asks for its data below the
+root directory of its site, which it reaches from its own folder. A site served below a folder of a server whose
+service answers at another address, such as a page at `/ui-web/parcels.html` over a route `/api/parcels`, asked
+`/ui-web/api/parcels` and got no answer. The writer option `data` names the address on the server that the paths of
+the requests start from: `/`, or segments between slashes such as `/svc/`.
+
+- **An option of the build, not a field of `ui::Page`.** Where a site is served is not part of its screens. A context
+  block amends the option per profile, and the digest of no model moves.
+- **The address of the data, not of the page.** The links of the page, its style sheet and its runtime lie beside it and
+  stay relative. The address of the page would not say where a service below another prefix answers.
+- **The same server only.** The address begins with one `/` and has no scheme, no host and no way up. The writer refuses
+  another value by name, and the runtime refuses it in a program.
+- **A page without the option is written as before**, and so is a page that sends no request: it calls nothing, or it
+  shows recorded answers (D211). A use whose base is a listener of a run in the page keeps that base.
+- **A page of one file may name it.** D104 refuses a live page as `single-file` because a file opened from a disk has no
+  service. A build that names the address says that a server serves the file.

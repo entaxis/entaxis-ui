@@ -468,17 +468,22 @@ function member(name, members, what) {
 /** A way up to the site's root directory: "" or "../" once per directory. */
 const ROOT = /^(\.\.\/)*$/
 
+/** An address on the page's server, "/" or whole segments between slashes: no other host, no way up. */
+const ADDRESS = /^\/((?!\.{1,2}\/)[A-Za-z0-9._~-]+\/)*$/
+
 /** The scheme of an absolute URL (RFC 3986 §3.1), which a relative path never begins with. */
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/
 
 /**
- * GET and POST on relative paths, `root` (a way up, "../" per directory) before each; each answers
- * the parsed JSON of a 2xx answer. `options` may add `headers` and an abort `signal`. A path that
- * is no relative reference, a rooted one, another host's or one with a scheme, is refused: the page
- * calls only its own origin.
+ * GET and POST on relative paths, `root` before each: a way up, "../" per directory, or an address
+ * on the page's server (records/console-design.md D216). Each answers the parsed JSON of a 2xx answer.
+ * `options` may add `headers` and an abort `signal`. A path that is no relative reference, a rooted
+ * one, another host's or one with a scheme, is refused: the page calls only its own origin.
  */
 export function client(fetch, root = "") {
-  if (typeof root !== "string" || !ROOT.test(root)) throw new ValueError(`${show(root)} is no way up to the site's root directory`)
+  if (typeof root !== "string" || !(ROOT.test(root) || ADDRESS.test(root))) {
+    throw new ValueError(`${show(root)} is no way up to the site's root directory and no address on its server`)
+  }
   async function call(method, relative, body, options = {}) {
     if (typeof relative !== "string" || relative === "" || relative.startsWith("/") || SCHEME.test(relative)) {
       throw new ValueError(`${show(relative)} is no relative path`)
@@ -3785,7 +3790,13 @@ export function mount(program, root, io) {
   if (program?.schema !== SCHEMA) throw new ValueError(`the program is no ${SCHEMA}: ${show(program?.schema)}`)
   const up = program.root ?? ""
   if (typeof up !== "string" || !ROOT.test(up)) throw new ValueError(`the program's root ${show(up)} is no way up to the site's root directory`)
-  const api = program.recorded ? client(recordedFetch(program.recorded)) : client(io.fetch, up)
+  // Its requests start at the address the page names for its data (records/console-design.md D216), else
+  // where its files lie.
+  const data = program.data ?? up
+  if (program.data !== undefined && (typeof data !== "string" || !ADDRESS.test(data))) {
+    throw new ValueError(`the address of the program's data ${show(data)} is no address on the page's server`)
+  }
+  const api = program.recorded ? client(recordedFetch(program.recorded)) : client(io.fetch, data)
   const send = sender(api, io)
   const loader = {fetch: io.fetch, import: io.import, subtle: io.subtle}
   const runs = (program.runs ?? []).map(spec => runHandle(spec, {

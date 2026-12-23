@@ -104,7 +104,10 @@ test("a rooted path, another host's or one with a scheme is refused before any r
     await assert.rejects(api.get(path), /is no relative path/)
   }
   assert.equal(calls.length, 0)
-  for (const root of ["/", "..", "../x/", 7]) assert.throws(() => client(fetch, root), /no way up/)
+  for (const root of ["..", "../x/", "/svc", "//host/", "/../", "/a/./b/", "/a b/", "https://example.org/", 7]) {
+    assert.throws(() => client(fetch, root), e => e instanceof ValueError &&
+      e.message.endsWith("is no way up to the site's root directory and no address on its server"), String(root))
+  }
 })
 
 // The page calls any relative path its uses name, none under api/ assumed (records/console-design.md
@@ -117,6 +120,14 @@ test("any relative path is called, from a page below the site's root up first", 
   await assert.rejects(client(fetch, "../../").get("_/studio/types"),
     e => e instanceof HttpError && e.path === "../../_/studio/types" && e.status === 500)
   assert.deepEqual(calls.map(c => c.path), ["_/studio/types", "_/studio/sim/todo%3A%3ATask", "todos", "../../_/studio/types"])
+})
+
+// A page served below a folder names the address its data is read from (records/console-design.md D216).
+test("a path is called from the address the page names for its data", async () => {
+  const {fetch, calls} = fakeFetch([[200, "[]"], [200, "{}"]])
+  await client(fetch, "/").get("api/parcels")
+  await client(fetch, "/svc/v1.2/").post("api/parcels/close", "{}")
+  assert.deepEqual(calls.map(c => c.path), ["/api/parcels", "/svc/v1.2/api/parcels/close"])
 })
 
 test("a recorded answer is given for its method and path, and a request without one was never sent", async () => {

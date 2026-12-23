@@ -484,29 +484,39 @@ fn a_filter_chooses_rows_by_the_texts_they_show() {
     );
 }
 
-/// The page of `piece` written as a single file (D104) with the recording
-/// `recorded`, held byte for byte to tests/golden/single-file/, whose files
-/// the browser tests open from a file:// URL.
-fn held_as_a_single_file(piece: &str, recorded: Option<&str>) -> String {
+/// The options of a build that names `given`, with the resources of `m`.
+fn options_of(m: &Model, given: &[(&str, &str)]) -> Options {
+    let given = given
+        .iter()
+        .map(|(name, value)| (name.to_string(), value.to_string()))
+        .collect();
+    Options {
+        resources: common::resources(m),
+        ..Options::of(&given).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
+    }
+}
+
+/// The page of `piece` written as a single file (D104) with the options
+/// `given`, held byte for byte to the file `name` of
+/// tests/golden/single-file/, whose files the browser tests open.
+fn held_as_a_single_file(piece: &str, name: &str, given: &[(&str, &str)]) -> String {
     let m = model(piece, &same);
     let options = Options {
-        resources: common::resources(&m),
         output: ui_web::Output::SingleFile,
-        recorded: recorded.map(String::from),
-        ..Options::default()
+        ..options_of(&m, given)
     };
     let files =
         ui_web::render_with(&m, &options).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
-    let name = format!("{piece}.html");
+    let page = format!("{piece}.html");
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
-    assert_eq!(paths, [name.as_str()]);
-    let single = file(&files, &name);
+    assert_eq!(paths, [page.as_str()]);
+    let single = file(&files, &page);
     let out = root().join("build/writers/ui-web/single-file");
     std::fs::create_dir_all(&out).expect("the review directory");
-    std::fs::write(out.join(&name), single).expect("a file written for review");
+    std::fs::write(out.join(name), single).expect("a file written for review");
     let golden = root()
         .join("writers/ui-web/tests/golden/single-file")
-        .join(&name);
+        .join(name);
     if std::env::var_os("UI_WEB_BLESS").is_some() {
         std::fs::write(&golden, single).expect("the golden file");
     }
@@ -522,7 +532,7 @@ fn held_as_a_single_file(piece: &str, recorded: Option<&str>) -> String {
 /// only live parts they are is written as a single file.
 #[test]
 fn a_page_with_filters_is_written_as_a_single_file() {
-    let single = held_as_a_single_file("filter", None);
+    let single = held_as_a_single_file("filter", "filter.html", &[]);
     assert_eq!(live(&single), live(&page_of("filter", &same)));
 }
 
@@ -531,7 +541,8 @@ fn a_page_with_filters_is_written_as_a_single_file() {
 /// each by the method and the path of its request.
 #[test]
 fn a_page_with_recorded_answers_is_written_as_a_single_file() {
-    let single = held_as_a_single_file("recorded", Some("recorded::parcelAnswers"));
+    let recording = [("recorded", "recorded::parcelAnswers")];
+    let single = held_as_a_single_file("recorded", "recorded.html", &recording);
     let mut program = live(&single);
     let answers = program["recorded"].take();
     let requests: Vec<&String> = answers.as_object().expect("the answers").keys().collect();
@@ -548,6 +559,76 @@ fn a_page_with_recorded_answers_is_written_as_a_single_file() {
     let mut site = live(&page_of("recorded", &same));
     site["recorded"] = serde_json::Value::Null;
     assert_eq!(program, site);
+}
+
+/// The page of `piece` with the options `given`, written as a site.
+fn page_with(piece: &str, given: &[(&str, &str)]) -> String {
+    let m = model(piece, &same);
+    let files = ui_web::render_with(&m, &options_of(&m, given))
+        .unwrap_or_else(|r| panic!("{piece}: {}: {}", r.code, r.message));
+    file(&files, &format!("{piece}.html")).to_string()
+}
+
+/// A page served below a folder names the address its data is read from
+/// (D216): its live program holds the address and nothing else of the page
+/// changes. A page of one file does the same, which the browser test
+/// recorded.spec.mjs serves. A page that sends no request holds no address.
+#[test]
+fn a_page_names_the_address_its_data_is_read_from() {
+    let without = page_with("recorded", &[]);
+    assert!(live(&without).get("data").is_none());
+    for address in ["/", "/svc/", "/a-b/v1.2/~me_/"] {
+        let named = page_with("recorded", &[("data", address)]);
+        let stated = format!("\"data\":\"{address}\",");
+        assert_eq!(named.matches(&stated).count(), 1, "{address}");
+        assert_eq!(named.replacen(&stated, "", 1), without, "{address}");
+    }
+    let single = held_as_a_single_file("recorded", "below.html", &[("data", "/")]);
+    let mut site = live(&without);
+    site["data"] = "/".into();
+    assert_eq!(live(&single), site);
+    let recording = ("recorded", "recorded::parcelAnswers");
+    for (piece, given) in [("filter", vec![]), ("recorded", vec![recording])] {
+        let mut named = given.clone();
+        named.push(("data", "/"));
+        assert_eq!(
+            page_with(piece, &named),
+            page_with(piece, &given),
+            "{piece}"
+        );
+    }
+}
+
+/// The address is one of the server that serves the page, whole segments
+/// from its root on: another server's, a relative one and one that goes up
+/// are refused by name.
+#[test]
+fn an_address_of_the_data_that_is_none_of_the_pages_server_is_refused_by_name() {
+    for address in [
+        "",
+        "api/",
+        "../",
+        "/svc",
+        "//host/",
+        "https://example.org/",
+        "/a/../b/",
+        "/./",
+        "/a//b/",
+        "/a b/",
+        "/a%2Fb/",
+        "/a/?b/",
+    ] {
+        let given = [("data".to_string(), address.to_string())].into();
+        let refused = Options::of(&given).expect_err(address);
+        assert_eq!(refused.code, "ui-web-invalid");
+        assert!(
+            refused.message.contains(&format!(
+                "the option `data` is `{address}`: it is an address on the server of the page"
+            )),
+            "{address}: {}",
+            refused.message
+        );
+    }
 }
 
 /// The page answers the query of its own times (D212) by itself, so nothing
