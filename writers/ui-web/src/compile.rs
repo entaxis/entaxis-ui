@@ -1050,6 +1050,14 @@ impl<'m, 'i> Compiler<'m, 'i> {
             )));
         };
         let mut taken = records::instances(self.ir, &record_ty, &args);
+        if let Some(record) = records::of_an_installed_package(self.ir, &taken) {
+            return Err(arg.unsupported(format!(
+                "argument `{name}` of the page `{}`: `{record}` is a record of an installed \
+                 package, and spec gives a page only those of its records that the project leads \
+                 to, so a list of every {record_ty} can lack some",
+                page.name()
+            )));
+        }
         let ty = TypeRef::Named {
             name: record_ty,
             args,

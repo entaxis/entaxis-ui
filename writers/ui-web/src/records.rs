@@ -75,6 +75,29 @@ pub(crate) fn instances(ir: &Ir<'_>, ty: &str, args: &[TypeRef]) -> Vec<PVal> {
         .collect()
 }
 
+/// The first of `records` that an installed package declares: its file lies in
+/// the install location, `spec/packages/<name>/sha256-<hex>/` (spec
+/// docs/manifest.md §11). The model has no other mark of such a package.
+pub(crate) fn of_an_installed_package<'r>(ir: &Ir<'_>, records: &'r [PVal]) -> Option<&'r str> {
+    records.iter().find_map(|r| match r {
+        PVal::Instance(name) => ir
+            .span(name)
+            .is_some_and(|s| installed(&s.file))
+            .then_some(&**name),
+        _ => None,
+    })
+}
+
+fn installed(file: &str) -> bool {
+    let parts: Vec<&str> = file.split('/').collect();
+    parts.windows(4).any(|w| {
+        w[..2] == ["spec", "packages"]
+            && w[3]
+                .strip_prefix("sha256-")
+                .is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+    })
+}
+
 /// The field `field` as the type `ty`, declared by `decl`, declares it,
 /// when a record of the type stores a value for it that a page reads; else
 /// why a page reads none: the type declares no such name, or it is a query,

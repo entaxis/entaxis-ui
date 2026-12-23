@@ -80,6 +80,14 @@ The same rule holds for an instance that no declaration of the project leads to.
 type finds it in this repository and not over the installed package. `Theme.other` therefore names the
 theme of the other mode ([D223](console-design.md)).
 
+An argument of form `Instances` lists the records of a type. It is refused by name when one of them is a record of an
+installed package, because others can be missing ([D224](console-design.md)). When the project leads to no record of the
+package at all, the list holds only the records of the project, and nothing says that the package has others.
+
+A document names nothing of `ui`. Once the documents of the catalog are in Spec 0.3, the writer refuses such a project on
+the installed package with a text that says the IR is missing (`lower` in `writers/ui-web/src/lowering.rs`). The text has
+to name this cause then.
+
 Until then `task writers:console4` and `task writers:service` hold that refusal by its text: both
 consoles and the three todo profiles of a Spec 0.3 project have to stop with it. A console that
 builds turns both tasks red, and so does another refusal. The gap is closed when the five builds

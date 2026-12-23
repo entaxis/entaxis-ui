@@ -453,6 +453,35 @@ fn filtered(expression: &'static str) -> impl Fn(&str, String) -> String {
     }
 }
 
+/// A list of every record of a type is refused by name when a record in it
+/// stands in an installed package (records/console-design.md D224): spec gives
+/// the writer only those of its records that the project leads to. The project's
+/// own records of an installed type are all there, so their list is written.
+#[test]
+fn a_list_of_the_records_of_an_installed_package_is_refused_by_name() {
+    let hex = "0123456789abcdef".repeat(4);
+    let installed = format!("/home/a/.local/share/spec/packages/gov/sha256-{hex}/gov/model.spec");
+    let placed = |node: &str| {
+        let mut m = model(&|_, t| t);
+        let span = m.spans.get_mut(node).expect("the place of a declaration");
+        span.file.clone_from(&installed);
+        m
+    };
+    let own = ui_web::render(&placed("type:gov::Gap"))
+        .unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
+    assert!(page(&own) == page(&render()), "the page differs");
+    let (code, message) = refusal(&placed("instance:gov::loops"));
+    assert_eq!(code, "ui-web-unsupported", "{message}");
+    assert!(
+        message.ends_with(
+            "argument `gaps` of the page `records::boardPage`: `gov::loops` is a record of an \
+             installed package, and spec gives a page only those of its records that the \
+             project leads to, so a list of every gov::Gap can lack some"
+        ),
+        "{message}"
+    );
+}
+
 /// An argument of form Instances with a filter takes the records it is true
 /// for, in the model's order (records/console-design.md D185); the other
 /// arguments keep theirs.
