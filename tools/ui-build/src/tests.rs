@@ -321,7 +321,9 @@ fn playwright_receives_the_checked_spec_and_every_site_and_service() {
             "test",
             "--config",
             "playwright.service.config.mjs",
-            "--workers=1"
+            "--workers=1",
+            "service.spec",
+            "site.spec"
         ]
     );
     assert_eq!(setting(&browser, "UI_WEB_SPEC"), ui.spec);
@@ -470,4 +472,38 @@ fn written_units_are_the_active_ones() {
     assert!(pages::compare_units(&written, &active).is_err());
     unit(&written, "other.spec", "added");
     pages::compare_units(&written, &active).unwrap();
+}
+
+#[test]
+fn a_report_holds_the_cases_of_this_repository() {
+    let case = |file: &str, outcome: &str| serde_json::json!({"case": "a/b", "file": file, "outcome": outcome});
+    let report = |cases: &[serde_json::Value]| serde_json::json!({"projects": [{"cases": cases}]});
+    let catalog = case("../../build/catalog/specs/std/brand.spec", "refused");
+    let own = |outcome| case("shelf-desk.spec", outcome);
+    let failed = |cases: &[serde_json::Value]| served::failed(&report(cases));
+    assert!(failed(&[catalog.clone(), own("pass")]).unwrap().is_empty());
+    for outcome in ["fail", "refused", "waiting"] {
+        let bad = failed(&[own("pass"), own(outcome)]).unwrap();
+        assert_eq!(bad, [own(outcome).to_string()]);
+    }
+    assert!(failed(&[catalog]).is_err());
+    assert!(failed(&[]).is_err());
+}
+
+#[test]
+fn a_trace_gives_the_files_of_a_page_and_the_address_of_a_service() {
+    let line = |set: serde_json::Value| serde_json::json!({"step": 1, "set": set}).to_string();
+    let page = r#"{"app.css": "", "app.js": "x", "app.json": "{}", "index.html": "<p>"}"#;
+    let files = served::files(&line(serde_json::json!({"files": page}))).unwrap();
+    assert_eq!(files[1], ("app.js".into(), "x".into()));
+    let other = r#"{"../app.js": "x"}"#;
+    assert!(served::files(&line(serde_json::json!({"files": other}))).is_err());
+    let refused = r#"{"outcome": "refused", "data": {"problems": "reserve has no route"}}"#;
+    let problem = served::files(refused).unwrap_err().to_string();
+    assert!(problem.contains("reserve has no route"), "{problem}");
+    assert!(served::files("").is_err());
+
+    let listen = line(serde_json::json!({"bound": "\"127.0.0.1:4711\""}));
+    assert_eq!(served::address(&listen).unwrap(), "127.0.0.1:4711");
+    assert!(served::address(refused).is_err());
 }

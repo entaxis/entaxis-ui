@@ -1873,3 +1873,25 @@ render of another answer and after its load event.
   and `timeout` on the query of the times.
 - **A recorded answer is read once and after a command.** A page with recorded answers (D211) reads on no timer,
   so `refresh` starts no render there and the number of renders stands still while nobody acts.
+
+**D213 A served app is written from its route table (org's answers of 2026-12-23).** `http_app_script` of UI 0.6.x takes
+the names of two declarations and reads a route from each. The package `served/entaxis-ui-http-web.spec` takes the app
+as a value, `browser-app::DeclaredApp` of the catalog, and the table that `spec routes --json` prints for the build that
+serves the app's placed system.
+
+- **The table is an input (option A).** A page reads no `Route` of another unit: a route is an instance of Spec 0.3,
+  and a function of `systems 2` sees none. The table is typed after `spec-routes` (Spec's `docs/routes.md` §7.1). The
+  task that writes the page exports the table first, in one step.
+- **The page names its table.** `body[data-routes]` holds the digest. A test compares it with the digest of the service
+  and names both when they differ.
+- **The plain form of the requests (option W1).** `served/entaxis-ui-http.spec` holds the contract: a command is a
+  `POST`, a query a `GET`, an answer is JSON, a refusal another status with `{"reason"}`. It is the contract of UI 0.6.x
+  without its sessions, so a present service keeps its wire. It is not `spec-service/2`.
+- **What a route may hold.** `status`, `body` and `header`. The inputs of `header` come from a gateway, and the page
+  never sends one. `query`, `unsafe`, `wholeBody`, `media`, `omit`, `errors` and `answer`, a method other than `GET`
+  and `POST`, and an operation of a part are refused by name.
+- **No credential.** `include` and `bearer` are refused by name until the owner has answered who holds the credential of
+  an app.
+- **The service of the test is Spec** (org adr-0309). `served/fixtures/door` reads HTTP from a listener of
+  `std::boundary` and runs on `entaxis-host-run`. The catalog comes from its repository at a pinned revision, and only
+  the 50 files the page reaches are its sources.

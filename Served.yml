@@ -1,0 +1,27 @@
+version: "3"
+
+vars:
+  CATALOG_REV: 870aad7fdeede5107ff29d39aa901232c2cde683
+  HOST_REV: b117cdf1a1bc5e212c3ef80c9f94e8f5a417c516
+  HOST_TOOLS: 'build/host/{{.HOST_REV}}'
+
+tasks:
+  default:
+    desc: Test the page that served/entaxis-ui-http-web.spec writes from the route table of served/fixtures in a browser against a service in Spec on entaxis-host-run
+    deps: [":spec-cli", ":writers:browser:tools", catalog, runner]
+    cmds:
+      - cargo run --quiet --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build -- served {{.SPEC | shellQuote}} {{.HOST_TOOLS}}/bin/entaxis-host-run
+
+  catalog:
+    desc: Check out the catalog revision CATALOG_REV into build/catalog, whose package browser-app the page is written over
+    run: once
+    cmds:
+      - git init --quiet build/catalog
+      - git -C build/catalog fetch --quiet --depth 1 https://github.com/entaxis/systems.git {{.CATALOG_REV}}
+      - git -C build/catalog checkout --quiet --detach {{.CATALOG_REV}}
+
+  runner:
+    desc: Install the runner entaxis-host-run of the entaxis-host revision HOST_REV, the one Spec builds a served module for at SPEC_REV, into build/host/<revision>
+    run: once
+    cmds:
+      - cargo install --git https://github.com/entaxis/entaxis-host.git --rev {{.HOST_REV}} --locked --root "{{.HOST_TOOLS}}" entaxis-host-wasm

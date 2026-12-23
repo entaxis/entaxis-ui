@@ -3,6 +3,7 @@ version: "3"
 includes:
   layout: ./Layout.yml
   run-host: ./RunHost.yml
+  served: ./Served.yml
 
 vars:
   SPEC_REV: 81573681137232595213fb6fbd8e4297cb9d2d26
@@ -171,3 +172,4 @@ tasks:
       - task: layout:cir:test
       - task: layout:wasm
       - task: run-host:test
+      - task: served

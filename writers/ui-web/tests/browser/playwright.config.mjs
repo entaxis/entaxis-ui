@@ -7,7 +7,7 @@ import {defineConfig} from "playwright/test"
 export default defineConfig({
   testDir: ".",
   testMatch: "*.spec.mjs",
-  testIgnore: ["service.spec.mjs", "site.spec.mjs"],
+  testIgnore: ["served.spec.mjs", "service.spec.mjs", "site.spec.mjs"],
   outputDir: "../../../../build/writers/ui-web/browser-results",
   reporter: "list",
   timeout: 30000,

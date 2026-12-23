@@ -127,6 +127,7 @@ fn ui_bound_source(path: String) -> Bool {
                     "ui-proof/writers",
                     "ui-proof/console",
                     "ui-proof/jsx_kit",
+                    "ui-proof/served",
                 ],
                 owner,
             ),
@@ -267,7 +268,7 @@ system Boundary {
 
     /// entaxis:systems/1 is deprecated and frozen here (records/migration.md). A fix changes an
     /// existing file; no new source file joins the old format. The Entaxis Spec units under
-    /// .model/, writers/, console/ and kit/ also end in .spec and are not counted.
+    /// .model/, writers/, console/, kit/ and served/ also end in .spec and are not counted.
     #[better(lower)]
     measure spec_files = len(
             filter(
@@ -275,7 +276,8 @@ system Boundary {
                 |f| f.ext == "spec" && !startswith(f.path, ".model/")
                     && !startswith(f.path, "writers/")
                     && !startswith(f.path, "console/")
-                    && !startswith(f.path, "kit/"),
+                    && !startswith(f.path, "kit/")
+                    && !startswith(f.path, "served/"),
             ),
         );
 
@@ -726,6 +728,12 @@ file-set console {
 file-set jsx_kit {
     kind: "ui-owner";
     paths: ["kit/**"];
+}
+
+/// The page of a served app over a route table, in the active Spec.
+file-set served {
+    kind: "ui-owner";
+    paths: ["served/**"];
 }
 
 /// Existing review records.
