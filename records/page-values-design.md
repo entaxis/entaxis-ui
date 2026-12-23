@@ -639,9 +639,13 @@ filter and the order of an `Instances` argument (D185, D189) stay for stored fie
 | 5 | The unit of the screen `Progress.jsx`: a figure, a table over rows, a ranked list, a value that may be absent, and a let that calls a function. | `writers/fixtures/jsx/computed/`, `task writers:values` (D202) |
 
 `task writers:values` compares every value in the page, in its order, with what `spec sim --v2 --step
---initial` prints for the unit, and the page with its golden file. The values are in the HTML, so the
-page shows them with scripts off. `spec test` cannot hold that comparison: it runs no plugin of a
-build, and a scenario reads no file that a build wrote. `values.rs` stays until it can.
+--initial` prints for the unit, and the page with its golden file. It also builds the page of
+`jsx/stamp` in Spec 0.3 over the draft and holds its digest to the one `spec check --json --phase build`
+prints. That page is a tracked file of its project (`Build.tracked`), and `spec build --check` refuses
+it by name once the file or a record of the model has changed: the check of §4.1. The values are in the
+HTML: `tests/browser/records.spec.mjs` reads them with scripts off, from the page of a site and from a
+single file. `spec test` cannot hold that comparison: it runs no plugin of a build, and a scenario reads
+no file that a build wrote. `values.rs` stays until it can.
 
 ### 9.5 The points of §8
 

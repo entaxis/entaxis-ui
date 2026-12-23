@@ -24,7 +24,10 @@ const UNITS: [&str; 4] = [
     "writers/fixtures/jsx/computed",
     "writers/fixtures/computed",
 ];
+const MODEL: &str = "writers/fixtures/jsx/computed/model.spec";
+const SCREEN: &str = "writers/fixtures/computed/Progress.spec";
 const GOLDEN: &str = "writers/ui-web/tests/golden/computed-page/progress.html";
+const SINGLE: &str = "writers/ui-web/tests/golden/single-file/progress.html";
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -109,10 +112,14 @@ fn state() -> Json {
     })
 }
 
-fn answer(model: v2::Model, state: Json) -> WriterAnswer {
+fn request(model: v2::Model, state: Json) -> WriterRequest {
     let mut request = WriterRequest::new("ui-web", model);
     request.state = serde_json::from_value(state).expect("the state of a request");
-    v4::write(&request)
+    request
+}
+
+fn answer(model: v2::Model, state: Json) -> WriterAnswer {
+    v4::write(&request(model, state))
 }
 
 fn page(answer: &WriterAnswer) -> &str {
@@ -160,6 +167,98 @@ fn a_page_shows_what_the_unit_computes() {
     assert!(place("progress.next.tables.gap") < place("progress.next.loops.gap"));
     let problems = spec_protocol::v4::coverage_problems(&answer, &model(&|_, text| text));
     assert!(problems.is_empty(), "{problems:#?}");
+}
+
+/// The page binds nothing live, so a single file holds it, with the elements
+/// and the values of the page of a site. The browser test opens both.
+#[test]
+fn the_page_as_a_single_file_holds_the_same_values() {
+    let mut request = request(model(&|_, text| text), state());
+    request
+        .options
+        .insert("output".into(), "single-file".into());
+    let answer = v4::write(&request);
+    let single = page(&answer);
+    assert_eq!(answer.files.len(), 1, "a single file");
+    assert!(single.contains("\"bindings\":[]"));
+    let golden = root().join(SINGLE);
+    if std::env::var_os("UI_WEB_BLESS").is_some() {
+        std::fs::write(&golden, single).expect("the golden file");
+    }
+    let expected = std::fs::read_to_string(&golden).expect("the golden file");
+    assert!(single == expected, "the page differs from {SINGLE}");
+    let site = std::fs::read_to_string(root().join(GOLDEN)).expect("the golden page");
+    let main = |page: &str| {
+        let (_, rest) = page.split_once("<main id=\"ui-root\">").expect("a main");
+        rest.split_once("</main>").expect("its end").0.to_owned()
+    };
+    assert_eq!(main(single), main(&site));
+}
+
+/// A page of the unit takes the digest of its request, the one of the model
+/// in Spec 0.3, and another value of the unit is another digest.
+#[test]
+fn a_page_shows_the_digest_of_the_unit() {
+    let shown = |edit: &dyn Fn(&str, String) -> String| {
+        let request = request(
+            model(&|name, text| edit(name, stamped(name, text))),
+            state(),
+        );
+        assert_eq!(request.digest, request.model.digest());
+        let answer = v4::write(&request);
+        let title = format!(
+            "id=\"progress.title\" class=\"kit-heading\">{}<",
+            request.digest
+        );
+        assert!(page(&answer).contains(&title), "{title}");
+        request.digest
+    };
+    let first = shown(&|_, text| text);
+    let changed = shown(&|name, text| match name {
+        MODEL => replaced(&text, "title: \"Loops over a list\"", "title: \"Loops\""),
+        _ => text,
+    });
+    assert_ne!(first, changed);
+}
+
+/// The screen with the digest of the model for its title.
+fn stamped(name: &str, text: String) -> String {
+    if name != SCREEN {
+        return text;
+    }
+    let parameters = "parameters: [progress_p_progress,";
+    let text = replaced(
+        &text,
+        parameters,
+        "parameters: [progress_p_model, progress_p_progress,",
+    );
+    let text = text.replace("\"progress.title\"", "\"model.digest\"");
+    text + "\nParameter progress_p_model { name: \"model\"; valueType: \"ui::Model\"; }\n"
+}
+
+fn replaced(text: &str, from: &str, to: &str) -> String {
+    assert_eq!(text.matches(from).count(), 1, "{from}");
+    text.replace(from, to)
+}
+
+/// The request carries no answer of a query, so a page that reads one is
+/// refused by its name, as over the published protocol (tests/records.rs).
+#[test]
+fn a_page_that_reads_an_answer_is_refused_by_the_missing_answer() {
+    let model = model(&|name, text| match name {
+        MODEL => {
+            let own = "let blocked: Gap? = null;";
+            let query = "query leader() -> String { params.title }";
+            replaced(&text, own, &format!("{own} {query}"))
+        }
+        SCREEN => text.replace("\"progress.title\"", "\"progress.leader\""),
+        _ => text,
+    });
+    let refused = message(&answer(model, state()));
+    let expected = "`progress.leader` on the page `computed::progressPage`: the field `leader` \
+                    of gov::Progress is a query, and a page shows only the values a model \
+                    stores: no evaluated answer of a query reaches the writer yet";
+    assert!(refused.ends_with(expected), "{refused}");
 }
 
 #[test]
@@ -224,7 +323,12 @@ fn a_value_that_is_not_known_refuses_the_page() {
     for (edit, expected) in cases {
         let refused = refusal(edit);
         assert!(refused.contains(expected), "{refused}\nlacks: {expected}");
-        assert!(refused.contains("computed::progressPage"), "{refused}");
+        // The path stands before the page.
+        let at = refused
+            .split("` on the page `computed::progressPage`: ")
+            .next();
+        let path = at.and_then(|text| text.rsplit('`').next());
+        assert!(path.is_some_and(|p| p.contains("progress.")), "{refused}");
     }
 }
 
@@ -244,10 +348,9 @@ fn another_let_that_stops_leaves_the_page() {
 #[test]
 fn a_name_of_a_param_and_a_state_field_is_refused() {
     let model = model(&|name, text| match name {
-        "writers/fixtures/jsx/computed/model.spec" => {
+        MODEL => {
             let own = "frozen: Bool = false;";
-            assert!(text.contains(own));
-            text.replace(own, "frozen: Bool = false; share: Bool = true;")
+            replaced(&text, own, &format!("{own} share: Bool = true;"))
         }
         _ => text,
     });

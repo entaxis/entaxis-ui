@@ -1917,6 +1917,23 @@ Taken for the pages of the old packages on 2026-12-23 (D215). Order of org for `
 
 - **D215 A list item and the details of a term hold kit elements; a term keeps its text.** *Cause.* Of the 554 HTML elements of the old packages' components that call them for whole pages, 8 are a `li` that holds a block, 5 a `ul` or `ol` of such items and 3 a `dd` that holds a block ([html-map.md](html-map.md), What has no kind). ListItem and DescriptionDetails held runs alone, as a data cell did before D143. *The model.* ListItem and DescriptionDetails leave the kinds whose children are empty, in `ui::Element` and in the resolved `ui::Instance`. They hold runs or children, not both, as a Cell does. The rule of `ui::Instance` still refused the children of a Cell, which D143 had missed; it takes them now. *The reader.* The portable kinds ListItem and DescriptionDetails hold nodes, so the slot `children` of the kit's Item, PropertyValue, PropertyNote and PropertyChip is a Block. A call of them reads as before, so no unit of a screen changes. A DescriptionTerm keeps its runs. *ui-web.* The children lie in the `li` or the `dd`. A list in an item is a list of its own: the structure of the outer one ends at the item. Bare text runs that are all such an element holds stand in it without the `span` that keeps them one node beside others, so an item of an emphasis or a link is written as it was. A ListItem or a DescriptionDetails of both is refused by name. *The terminal* lays out the children of both kinds already (`2-tui/rows.spec`, and `nested` in `2-tui/cases/edges.spec`).
 
+**D216 A page names the address its data is read from (extends D67 and D104).** A page asks for its data below the
+root directory of its site, which it reaches from its own folder. A site served below a folder of a server whose
+service answers at another address, such as a page at `/ui-web/parcels.html` over a route `/api/parcels`, asked
+`/ui-web/api/parcels` and got no answer. The writer option `data` names the address on the server that the paths of
+the requests start from: `/`, or segments between slashes such as `/svc/`.
+
+- **An option of the build, not a field of `ui::Page`.** Where a site is served is not part of its screens. A context
+  block amends the option per profile, and the digest of no model moves.
+- **The address of the data, not of the page.** The links of the page, its style sheet and its runtime lie beside it and
+  stay relative. The address of the page would not say where a service below another prefix answers.
+- **The same server only.** The address begins with one `/` and has no scheme, no host and no way up. The writer refuses
+  another value by name, and the runtime refuses it in a program.
+- **A page without the option is written as before**, and so is a page that sends no request: it calls nothing, or it
+  shows recorded answers (D211). A use whose base is a listener of a run in the page keeps that base.
+- **A page of one file may name it.** D104 refuses a live page as `single-file` because a file opened from a disk has no
+  service. A build that names the address says that a server serves the file.
+
 **D217 The reader takes the component files of UI 0.6.x and parts what they compute from what they draw (2026-12-23,
 `entaxis-ui-old-page-packages-have-no-route`).** An old component calls functions and builds texts in the markup itself.
 A screen of this line reads paths. `spec read jsx` on old files writes the screens in Spec 0.3 and one unit of

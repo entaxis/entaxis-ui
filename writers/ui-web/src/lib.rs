@@ -51,13 +51,16 @@
 //! serves it (`routes`, spec docs/routes.md, records/console-design.md D67):
 //! any path of routes.md's grammar but the paths it holds for health, the
 //! dev controls and the front end's own files; a page below the site's root
-//! goes up first. A writer's request carries the route
-//! table of the build the pages call (`WriterRequest.routes`, routes.md
-//! §7.4, D160): a console's Build names the served build in `routesOf`. The
-//! site holds that table as `routes.json` beside `app.css` (routes.md §7.1,
-//! §8.4), no route of it may take a file or a directory the writer writes
-//! (`front-end-route`), and a served build of the table whose model holds
-//! no page is written as nothing, with a note. Nothing is laid out by the
+//! goes up first. A site served below a folder names the address on its
+//! server that the paths start from with the option `data` (D216), and a
+//! page of one file with live bindings is written with it too. A writer's
+//! request carries the route table of the build the pages call
+//! (`WriterRequest.routes`, routes.md §7.4, D160): a console's Build names
+//! the served build in `routesOf`. The site holds that table as
+//! `routes.json` beside `app.css` (routes.md §7.1, §8.4), no route of it may
+//! take a file or a directory the writer writes (`front-end-route`), and a
+//! served build of the table whose model holds no page is written as nothing,
+//! with a note. Nothing is laid out by the
 //! writer: until the layout library's built-ins exist (org adr-0040), the
 //! page flows in the browser. The one exception is a Graph's drawing
 //! ([`diagram`], records/console-design.md D121 to D123), whose positions
@@ -296,6 +299,10 @@ impl Refusal {
     }
 }
 
+/// The option that names the address the data of the pages is read from,
+/// [`DataAddress`] (records/console-design.md D216).
+pub const DATA: &str = "data";
+
 /// The option that says how the pages are written, [`Output`]
 /// (records/console-design.md D104).
 pub const OUTPUT: &str = "output";
@@ -314,9 +321,47 @@ pub const SERVING: &str = "serving";
 
 /// The options the writer reads, of its plugin's declaration
 /// (`std::plugin::Plugin.options`, spec `docs/plugins.md` §6.1), which a
-/// context block amends per profile: [`OUTPUT`], [`OVERLAY`], [`RECORDED`]
-/// and [`SERVING`].
-pub const OPTIONS: [&str; 4] = [OUTPUT, OVERLAY, RECORDED, SERVING];
+/// context block amends per profile: [`DATA`], [`OUTPUT`], [`OVERLAY`],
+/// [`RECORDED`] and [`SERVING`].
+pub const OPTIONS: [&str; 5] = [DATA, OUTPUT, OVERLAY, RECORDED, SERVING];
+
+/// The address on the server of the pages that the paths of their requests
+/// start from (records/console-design.md D216), such as `/` or `/svc/`: the
+/// page calls the server that serves it and no other, so it begins with one
+/// `/` and has no host. Without one a page asks below the site's root
+/// directory, which it reaches from its own folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DataAddress(String);
+
+impl DataAddress {
+    /// The address the option `data` names: `/`, or path-safe segments each
+    /// followed by `/`, none of them `.` or `..`; another value is refused
+    /// by name.
+    pub fn of(value: &str) -> Result<DataAddress, Refusal> {
+        let safe = |segment: &str| {
+            !matches!(segment, "" | "." | "..")
+                && segment
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "._~-".contains(c))
+        };
+        let holds = value == "/"
+            || value
+                .strip_prefix('/')
+                .and_then(|rest| rest.strip_suffix('/'))
+                .is_some_and(|path| path.split('/').all(safe));
+        if !holds {
+            return Err(Refusal::invalid(
+                format!(
+                    "the option `{DATA}` is `{value}`: it is an address on the server of the \
+                     page, `/` or segments of letters, digits, `.`, `_`, `~` and `-` between \
+                     slashes, such as `/svc/`"
+                ),
+                None,
+            ));
+        }
+        Ok(DataAddress(value.to_string()))
+    }
+}
 
 /// How a site is served (records/run-host-design.md §6): by a host that
 /// sends no response header of its own (`static`, the default: GitHub
@@ -383,6 +428,9 @@ impl Output {
 /// What a build asks of the writer beside its model.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Options {
+    /// The address the data of the pages is read from, the option `data`
+    /// (records/console-design.md D216).
+    pub data: Option<DataAddress>,
     /// How the pages are written, the option `output`
     /// (records/console-design.md D104).
     pub output: Output,
@@ -435,15 +483,19 @@ impl Options {
         if !unknown.is_empty() {
             return Err(Refusal::invalid(
                 format!(
-                    "the writer ui-web reads the options `{OUTPUT}` (`site` or `single-file`), \
-                     `{OVERLAY}`, `{RECORDED}` and `{SERVING}` (`static` or `isolated`) alone; \
-                     given: {}",
+                    "the writer ui-web reads the options `{DATA}`, `{OUTPUT}` (`site` or \
+                     `single-file`), `{OVERLAY}`, `{RECORDED}` and `{SERVING}` (`static` or \
+                     `isolated`) alone; given: {}",
                     unknown.join(", ")
                 ),
                 None,
             ));
         }
         Ok(Options {
+            data: options
+                .get(DATA)
+                .map(|address| DataAddress::of(address))
+                .transpose()?,
             output: Output::of(options.get(OUTPUT).map(String::as_str))?,
             serving: Serving::of(options.get(SERVING).map(String::as_str))?,
             overlay: options.get(OVERLAY).cloned(),
@@ -1057,10 +1109,16 @@ fn render_pages(
         }
         // A single file opened from file:// is a static report with no API;
         // a page that talks to an API is served same-origin by the service
-        // at `/` (records/console-design.md D104, org adr-0028 and adr-0029).
-        // What the page does with the values it shows needs no service.
+        // at `/` (records/console-design.md D104, org adr-0028 and adr-0029),
+        // or names the address of its data on the server that serves it
+        // (D216). What the page does with the values it shows needs no
+        // service.
         let served = written.bindings.iter().filter(|b| !of_the_page(b)).count();
-        if options.output == Output::SingleFile && served > 0 && recorded.is_none() {
+        if options.output == Output::SingleFile
+            && served > 0
+            && recorded.is_none()
+            && options.data.is_none()
+        {
             let calls = if program.uses.is_empty() {
                 String::new()
             } else {
@@ -1071,7 +1129,8 @@ fn render_pages(
                 "the page `{file}` has {served} live bindings{calls}, and output = single-file writes \
                  a static report, opened from file:// with no API: a page with live bindings is \
                  served same-origin by the service at `/` (output = site), or shows the answers \
-                 the option `{RECORDED}` names"
+                 the option `{RECORDED}` names, or reads its data from the address on its server \
+                 that the option `{DATA}` names"
             )));
         }
         let mut live = json!({
@@ -1083,10 +1142,14 @@ fn render_pages(
         if !root.is_empty() {
             live["root"] = json!(root);
         }
-        if let Some(answers) = &recorded
-            && !program.uses.is_empty()
-        {
-            live["recorded"] = answers.clone();
+        // A page that shows recorded answers or calls nothing sends no
+        // request, so it holds no address.
+        if !program.uses.is_empty() {
+            if let Some(answers) = &recorded {
+                live["recorded"] = answers.clone();
+            } else if let Some(DataAddress(address)) = &options.data {
+                live["data"] = json!(address);
+            }
         }
         if let Some(host) = host {
             live["runs"] = json!(program.runs);

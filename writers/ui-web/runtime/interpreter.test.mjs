@@ -1467,6 +1467,13 @@ test("a program's root is a way up to the site's root directory, or it is refuse
   }
 })
 
+test("the address of a program's data lies on the page's server, or it is refused before anything is bound", () => {
+  for (const data of ["", "../", "svc/", "/svc", "//host/", "/a/../b/", "https://example.org/", 1]) {
+    assert.throws(() => mount({schema: SCHEMA, data, bindings: []}, null, {}),
+      e => e instanceof ValueError && e.message.startsWith("the address of the program's data") && e.message.endsWith("is no address on the page's server"), String(data))
+  }
+})
+
 // The marks of a state graph (records/console-design.md D121): each live binding evaluated in the
 // scope, the enabled transitions and the taken one as decimal texts, which the runtime compares with
 // the indices an edge holds (data-transitions); an absent value or a mark without a binding marks
