@@ -239,9 +239,11 @@ the native library.
 - **The host puts the terminal back** at every end of the run: `terminal_close`, the exit, a refusal, a trap, a panic
   and a signal. A program that failed cannot do it itself.
 - **Ctrl-C** is a key: the byte 3 arrives in `data`, and an action may take it (§4, A conversation). A program without
-  such an action ends. So that a program that hangs in its own work can be stopped, the host ends it when the next
-  Ctrl-C comes before the program has read the last one. `stop:0` stays the end that another process asks for. This
-  changes the earlier text of this page, in which Ctrl-C was the signal. Ctrl-Z does nothing.
+  such an action ends. So that a program that hangs in its own work can be stopped, the host ends it on a Ctrl-C when an
+  earlier one has stayed unread for at least one second. The earlier one is then the proof that the program does not
+  read. Two quick presses end nothing, so a program that is busy with one step loses no draft. `stop:0` stays the end
+  that another process asks for. This changes the earlier text of this page, in which Ctrl-C was the signal. Ctrl-Z does
+  nothing.
 - **`terminal_write`** takes the whole frame or fails; the host writes the rest of a short write itself.
 
 **What a record of a run keeps (adr-0326, decided by the owner on 2026-12-23).** Bytes of the keyboard can be a
