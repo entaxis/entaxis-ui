@@ -119,6 +119,10 @@ protocols by the service protocol of its model: that of `spec-model/2` speaks `s
 The request of the draft also holds the values Spec evaluated for the systems of the unit
 ([D214](console-design.md)).
 
+Since Spec `74d1c57e` a duration and a time of `spec-model/2` may lie below 0. The runtime shows them with the texts of
+the trace, `-2.5s` and `-16000ms`. A page that shows such a value of the unit when it is built refuses it by its name, as
+before: `spec-model/1` has none.
+
 ## Integration on 21 December 2026
 
 The [writers](../writers/Cargo.toml) pinned Spec `c8f30e4f` on that day. The plugin

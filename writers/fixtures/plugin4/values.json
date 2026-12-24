@@ -301,6 +301,20 @@
    }
   },
   {
+   "text": "-2.5s",
+   "value": {
+    "kind": "duration",
+    "seconds": "-2.5"
+   }
+  },
+  {
+   "text": "-16000ms",
+   "value": {
+    "kind": "time",
+    "ms": -16000
+   }
+  },
+  {
    "text": "9223372036854775807",
    "value": {
     "kind": "int",
@@ -461,9 +475,9 @@
   {
    "value": {
     "kind": "time",
-    "ms": -1
+    "ms": -9223372036854775808
    },
-   "why": "a time before 1970"
+   "why": "a time below the range"
   },
   {
    "value": {

@@ -103,7 +103,7 @@ fn pressing(k: Key, tree: ui::Instance, seen: View) -> Change {
     let typing = k.name == "text";
     let name = if typing { slice(k.text, 0, 1) } else { k.name };
     let rest = if typing { slice(k.text, 1, len(k.text)) } else { "" };
-    let action = find(offers(tree, v), |a| a.stroke == name);
+    let action = find(offered(tree, v), |a| a.stroke == name);
     let done = if stop != null && typed(stop.node) && edits(k, stop.node) {
         edited(k, stop, v)
     } else if name == "tab" || name == "backtab" {
@@ -350,7 +350,7 @@ fn style(s: Span, focus: String) -> String {
 }
 
 /// A row as the terminal takes it, from the plain look and back to it.
-fn drawn(l: Line, focus: String) -> String {
+fn lineText(l: Line, focus: String) -> String {
     let start: Drawing = Drawing {text: "", look: "0"};
     let all = fold(
         l.spans,
@@ -456,7 +456,7 @@ system Screen {
     };
     let window = windowOf(lines, state.height);
     let top = topOf(lines, window, seen.focus, state.top, state.follow, state.show);
-    let next = map(view(lines, window, top, state.height), |l| drawn(l, seen.focus));
+    let next = map(view(lines, window, top, state.height), |l| lineText(l, seen.focus));
 
     invariant let.refused == [];
 

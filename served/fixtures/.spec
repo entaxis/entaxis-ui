@@ -20,6 +20,7 @@ Project project {
         "../../build/catalog/specs/pillars/computer-science.spec",
         "../../build/catalog/specs/pillars/computer-science/caches-logs.spec",
         "../../build/catalog/specs/pillars/computer-science/computability.spec",
+        "../../build/catalog/specs/pillars/computer-science/computation.spec",
         "../../build/catalog/specs/pillars/computer-science/contracts.spec",
         "../../build/catalog/specs/pillars/computer-science/maps.spec",
         "../../build/catalog/specs/pillars/computer-science/programs.spec",

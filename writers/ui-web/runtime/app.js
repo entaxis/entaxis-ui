@@ -302,7 +302,7 @@ function value2(value, what) {
     case "duration":
       if (typeof value.seconds !== "string" || !NUMERAL2.test(value.seconds)) throw new ValueError(`${what}: ${show(value)} holds no numeral of seconds`)
       break
-    case "time": whole(value.ms, what, 0n, MAX_INT); break
+    case "time": whole(value.ms, what, -MAX_INT, MAX_INT); break
     case "member":
       if (!name(value.type) || !name(value.name)) throw new ValueError(`${what}: ${show(value)} names no enum and member`)
       if (value.payload !== undefined) value2(value.payload, `${what} payload`)

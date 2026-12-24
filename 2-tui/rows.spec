@@ -120,10 +120,10 @@ fn stops(n: ui::Instance, v: View, outer: ui::ResolvedAction?) -> List<Stop> {
 }
 
 /// The actions of everything that shows.
-fn offers(n: ui::Instance, v: View) -> List<ui::ResolvedAction> {
+fn offered(n: ui::Instance, v: View) -> List<ui::ResolvedAction> {
     flatten([
         if n.available { n.actions } else { [] },
-        flatten(map(showing(n, v), |c| offers(c, v))),
+        flatten(map(showing(n, v), |c| offered(c, v))),
     ])
 }
 

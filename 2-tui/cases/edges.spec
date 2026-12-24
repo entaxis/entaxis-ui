@@ -11,7 +11,7 @@ fn fresh() -> View {
 
 /// An element as a person reads it on a screen of that width.
 fn rowsOf(n: ui::Instance, width: Int) -> List<String> {
-    readable(map(rows(n, width, fresh(), null), |l| drawn(l, "")))
+    readable(map(rows(n, width, fresh(), null), |l| lineText(l, "")))
 }
 
 /// Lists in lists, `levels` deep.
