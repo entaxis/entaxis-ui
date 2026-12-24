@@ -256,7 +256,7 @@ pub(crate) fn read(src: &str, refusals: &mut Vec<Refusal>) -> Result<Header, Ref
             "let" => refusals.push(Refusal::new(
                 "expression:inexpressible",
                 Class::Inexpressible,
-                "spec 0.1 has no local binding (docs/grammar.md)",
+                "spec 0.1 has no local binding",
                 start,
                 end,
             )),

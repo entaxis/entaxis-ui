@@ -1703,8 +1703,7 @@ fn an_option_of_an_option_or_of_a_record_is_refused_by_its_part() {
                 "`text`",
                 "Option<Option<Text>>",
                 "its part `value` of type Option<Text>",
-                "absent is no kind",
-                "D77",
+                "no tagged value when it is absent",
             ][..],
         ),
         (
@@ -1772,7 +1771,7 @@ fn forms_the_writer_does_not_render_are_refused_by_name() {
                 ),
             ),
             "ui-web-unsupported",
-            "adr-0040",
+            "the layout library",
         ),
         (
             "a host leaf",

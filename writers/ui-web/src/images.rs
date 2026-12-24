@@ -175,7 +175,7 @@ pub(crate) fn shipped<'m, 'r>(
     if r.member("placement")?.unwrap_or("Product") != "Product" {
         return Err(at.invalid(format!(
             "{what} is of placement Host, read on the host when the system runs: {kind} is a \
-             resource of placement Product, whose bytes the build ships (spec docs/resources.md)"
+             resource of placement Product, whose bytes the build ships"
         )));
     }
     let path = r

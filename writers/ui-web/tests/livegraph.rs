@@ -361,9 +361,7 @@ fn without_the_layout_module_a_live_graph_is_refused() {
         assert!(
             r.message.contains("graph.wasm")
                 && r.message.contains("graph.mjs")
-                && r.message.contains("spec-ui builds them in")
-                && r.message.contains("D125")
-                && r.message.contains("D165"),
+                && r.message.contains("spec-ui builds them in"),
             "{}",
             r.message
         );

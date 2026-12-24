@@ -74,7 +74,7 @@ pub(crate) fn template(path: &str) -> Result<Vec<Segment>, String> {
     if path.starts_with('/') {
         return Err(
             "it is rooted: the page calls the paths of its routes relative, without \
-             their leading `/`, from the origin that serves it (spec docs/routes.md §8.4)"
+             their leading `/`, from the origin that serves it"
                 .into(),
         );
     }
@@ -229,17 +229,14 @@ pub(crate) fn held(
                 format!(
                     "the path `{shown}` begins with a segment known only at run time, so it \
                      takes /health, which is held for health probes: begin the path with a \
-                     name (spec docs/routes.md §3.1)"
+                     name"
                 ),
             ));
         }
         Some(name) if HEALTH.contains(&name.as_str()) => {
             return Some((
                 RESERVED_ROUTE,
-                format!(
-                    "the path `{shown}` takes /{name}, which is held for health probes (spec \
-                     docs/routes.md §3.1)"
-                ),
+                format!("the path `{shown}` takes /{name}, which is held for health probes"),
             ));
         }
         Some(_) => {}
@@ -249,10 +246,7 @@ pub(crate) fn held(
             Some(name) if name == "_dev" => {
                 return Some((
                     DEV_ROUTE,
-                    format!(
-                        "the path `{shown}` takes /api/_dev, the dev controls' path (spec \
-                         docs/routes.md §3.1)"
-                    ),
+                    format!("the path `{shown}` takes /api/_dev, the dev controls' path"),
                 ));
             }
             None => {
@@ -260,7 +254,7 @@ pub(crate) fn held(
                     DEV_ROUTE,
                     format!(
                         "the path `{shown}` takes /api/_dev, the dev controls' path, by its \
-                         second segment, known only at run time (spec docs/routes.md §3.1)"
+                         second segment, known only at run time"
                     ),
                 ));
             }
@@ -272,7 +266,7 @@ pub(crate) fn held(
             FRONT_END_ROUTE,
             format!(
                 "the path `{shown}` {how} of the front end ui-web writes: move the route or the \
-                 page (spec docs/routes.md §3.1)"
+                 page"
             ),
         )
     })

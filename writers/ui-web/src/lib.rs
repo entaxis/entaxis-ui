@@ -1050,7 +1050,7 @@ fn render_pages(
                     code: routes::FRONT_END_ROUTE,
                     message: format!(
                         "the route {} ({} {} {}) of the table of build {} {reason}: move the \
-                         route or the page (spec docs/routes.md §3.1, §8.4)",
+                         route or the page",
                         r.route, r.method, r.path, r.target, t.build
                     ),
                     span: None,

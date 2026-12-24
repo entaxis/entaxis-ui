@@ -210,7 +210,7 @@ pub fn default_table(view: &ServiceView, model: &v2::Model) -> Result<RouteTable
         return Err(Refusal::invalid(
             "an entry argument of type ui::Service binds the service the model serves, and the \
              model serves no type: it declares no std::build::Api, which gives each type it serves \
-             its collection (docs/contracts.md §1, Service collections), or its Api serves the \
+             its collection, or its Api serves the \
              IR's own types only",
             None,
         ));

@@ -66,7 +66,7 @@ pub(crate) fn service_types<'v>(
             Refusal::invalid(
                 format!(
                     "the route {} of the table of build {build} has the target `{}`, which is no \
-                     `<action> <type>` (spec docs/routes.md §4)",
+                     `<action> <type>`",
                     route.route, route.target
                 ),
                 None,
@@ -77,7 +77,7 @@ pub(crate) fn service_types<'v>(
                 format!(
                     "the route {} of the table of build {build} names {}, which is no type of the \
                      model: a console's Build holds the sources of the build it names in \
-                     routesOf (spec docs/routes.md §2)",
+                     routesOf",
                     route.route, target.ty
                 ),
                 None,
@@ -99,8 +99,7 @@ pub(crate) fn service_types<'v>(
             return Err(Refusal::invalid(
                 format!(
                     "the service type {} has no `list` route in the table of build {build}: the \
-                     console reads its instances from the first `list {}` route (spec \
-                     docs/routes.md §8.4)",
+                     console reads its instances from the first `list {}` route",
                     t.name, t.name
                 ),
                 None,
@@ -152,8 +151,7 @@ pub(crate) fn service_value(
         return Err(Refusal::invalid(
             "an entry argument of type ui::Service binds the types the service serves on the \
              paths of its route table, and the writer's request carries none: name the served \
-             build in the routesOf of the console's Build, whose unit declares std::build::Api \
-             (spec docs/routes.md §2, §8.4)",
+             build in the routesOf of the console's Build, whose unit declares std::build::Api",
             None,
         ));
     };
@@ -202,7 +200,7 @@ fn service_type(
                 format!(
                     "the event {} of {} has no route in the table of build {} that fires it, \
                      neither `fire {}.{}` nor `fire {}`: the console sends each event to the first \
-                     route that fires it (spec docs/routes.md §4, §8.4)",
+                     route that fires it",
                     e.name, t.name, table.build, t.name, e.name, t.name
                 ),
                 None,
@@ -368,8 +366,7 @@ fn input(
         "Optional" if part => {
             return Err(format!(
                 "its part `{name}` of type {} is an Option inside another value, which has no \
-                 tagged value when it is absent (docs/contracts.md §1: absent is no kind; \
-                 records/console-design.md D77)",
+                 tagged value when it is absent",
                 type_text(ty)
             ));
         }

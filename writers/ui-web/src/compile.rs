@@ -3319,7 +3319,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                             INVALID_ROUTE,
                             format!(
                                 "the path `{text}`, which {} gives the whole path `{whole}`: \
-                                 {problem} (spec docs/routes.md §3)",
+                                 {problem}",
                                 called(at)
                             ),
                         )
@@ -3459,10 +3459,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
             Staged::Live(_) if !self.front.serves(crate::LAYOUT_WASM) => {
                 return Err(d.unsupported(format!(
                     "a state graph known only at run time: the runtime places it with ui-layout's \
-                     wasm module, {} and its glue {} beside app.js (the owner's decision A, \
-                     records/console-design.md D125), which this writer does not carry: spec-ui \
-                     builds them in (task layout:wasm, D165), and a single file is the page \
-                     alone; a graph known when the page is built is drawn",
+                     wasm module, {} and its glue {} beside app.js, which this writer does not \
+                     carry: spec-ui builds them in, and a single file is the page alone; a graph known when the page is built is drawn",
                     crate::LAYOUT_WASM,
                     crate::LAYOUT_MODULE
                 )));
@@ -3745,7 +3743,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         let kind = el.req_member("kind")?;
         if el.has("layout") {
             return Err(el.unsupported(
-                "a layout request: layout is computed by the layout library (org adr-0040), whose \
+                "a layout request: layout is computed by the layout library, whose \
                  built-ins the writer does not have yet; the page flows in the browser",
             ));
         }
@@ -6450,12 +6448,8 @@ fn wrap_items(nodes: Vec<Json>) -> Vec<Json> {
 /// path, `{field...}`, has no parts of its own: each call gives them (D160).
 fn route_path(route: &Obj, fields: &[&str]) -> Result<(Option<Json>, Vec<Segment>), Refusal> {
     let path = route.req_text("path")?;
-    let segments = routes::template(path).map_err(|problem| {
-        route.refuse(
-            INVALID_ROUTE,
-            format!("the path `{path}`: {problem} (spec docs/routes.md §3)"),
-        )
-    })?;
+    let segments = routes::template(path)
+        .map_err(|problem| route.refuse(INVALID_ROUTE, format!("the path `{path}`: {problem}")))?;
     let mut parts = Vec::new();
     for (i, segment) in segments.iter().enumerate() {
         if i > 0 {

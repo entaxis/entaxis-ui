@@ -229,7 +229,7 @@ fn program(
     if res.member("placement")?.unwrap_or("Product") != "Product" {
         return Err(r.invalid(format!(
             "{what}: its program `{resource}` is a resource of placement Host, a file of the \
-             machine the system runs on, which is how a secret is bound (adr-0028): a page run \
+             machine the system runs on, which is how a secret is bound: a page run \
              receives none, and its program is a Product resource the site ships"
         )));
     }
@@ -257,7 +257,7 @@ fn program(
         ))),
         Form::Interpreted if !cir_document(&bytes) => Err(r.invalid(format!(
             "{what}: its program `{path}` is no cir/1 document, one JSON object whose first key \
-             is `format` with the value `cir/1` (cir docs/cir.md §0.1), which the form \
+             is `format` with the value `cir/1`, which the form \
              Interpreted runs"
         ))),
         _ => Ok((path.to_string(), bytes)),
@@ -314,8 +314,7 @@ fn grant_of<'m>(g: &Obj<'m, '_>, what: &str) -> Result<(Json, Vec<&'m str>), Ref
     if !records.is_empty() {
         return Err(g.unsupported(format!(
             "{what} is granted the record collections {}: no host in a page provides a \
-             RecordStore (entaxis-host-web's first stage refuses `records`, unknown-provider; \
-             records/run-host-design.md §10.2, HOST-4)",
+             RecordStore (entaxis-host-web's first stage refuses `records`, unknown-provider)",
             records.join(", ")
         )));
     }

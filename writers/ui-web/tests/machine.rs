@@ -293,9 +293,7 @@ fn a_live_graph_is_refused_by_name() {
     assert_eq!(r.code, ui_web::UNSUPPORTED);
     assert!(
         r.message.contains("a state graph known only at run time")
-            && r.message.contains("graph.wasm")
-            && r.message.contains("D125")
-            && r.message.contains("D165"),
+            && r.message.contains("graph.wasm"),
         "{}",
         r.message
     );

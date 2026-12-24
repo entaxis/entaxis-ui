@@ -265,11 +265,6 @@ fn a_path_on_a_held_path_is_refused_by_its_class() {
             "{what}: {}",
             r.message
         );
-        assert!(
-            r.message.contains("spec docs/routes.md §3.1"),
-            "{what}: {}",
-            r.message
-        );
         assert!(r.span.is_some(), "{what}: no span");
     }
     // Beside them, any other path is the studio's to take.

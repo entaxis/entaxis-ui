@@ -354,8 +354,8 @@ fn read_with(
                         "jsx-model",
                         format!(
                             "model: {what} resolves against the model the units join, and the \
-                             request carries none (ReaderRequest.model, spec docs/plugins.md \
-                             §6.5): read with --with .model and the sources the inputs name"
+                             request carries none (ReaderRequest.model): read with --with .model and the \
+                             sources the inputs name"
                         ),
                         Some(spec_protocol::Span {
                             file: input.file.to_string(),
@@ -435,7 +435,7 @@ fn package_of<'o>(
                 format!(
                     "option: the reader jsx needs the option `{PACKAGE}`, the package every unit \
                      declares (`--option {PACKAGE}=<name>`): spec install refuses a unit without \
-                     one (root-package, spec docs/manifest.md §11)"
+                     one (root-package)"
                 ),
                 None,
             ));

@@ -390,7 +390,7 @@ fn inexpressible(span: Span, what: &str) -> Refusal {
     Refusal {
         kind: "expression:inexpressible".into(),
         class: Class::Inexpressible,
-        reason: format!("spec 0.1 has no {what} (docs/grammar.md)"),
+        reason: format!("spec 0.1 has no {what}"),
         span,
     }
 }
