@@ -200,6 +200,9 @@ console package of step 2.
    spec read jsx screens --with build/ui/.model --with build/kit --option package=app --out build/screens
    ```
 
+   A screen that calls a service names the `HttpUse` of the call, which you declare in a file of your
+   own. Pass that file to `spec read` with one more `--with`.
+
 4. Build. The pages, `app.css` and `app.js` go to `out/ui-web/`, and for a console
    `routes.json`, the route table it calls.
 
@@ -207,6 +210,44 @@ console package of step 2.
    spec check
    spec build --target ui-web
    ```
+
+5. Write a page as one file, if you want to mail or archive it. With the option `output` of the
+   plugin `ui-web` set to `single-file`, each page holds its styles and its program and opens from
+   disk. A page that calls a service also needs the answers it is to show. Declare them as a
+   `Recording` beside your `Page`:
+
+   ```spec
+   Recording exampleAnswers {
+       reads: [twoBooks];
+   }
+
+   RecordedAnswer twoBooks {
+       path: "api/books";
+       body: "[{\"id\": \"1\", \"title\": \"Solaris\"}, {\"id\": \"2\", \"title\": \"Roadside Picnic\"}]";
+   }
+   ```
+
+   Then name it in the option `recorded` of the plugin:
+
+   ```spec
+   Plugin uiWeb {
+       name: "ui-web";
+       version: "0.1.0";
+       protocol: 3;
+       contributes: [Contribution.Writer];
+       program: "spec-ui";
+       options: {["output"]: "single-file", ["recorded"]: "exampleAnswers"};
+   }
+   ```
+
+   `reads` holds the answers to GET requests and `commands` those to POST requests, one for each
+   path. A path is relative to the site and has the values of its placeholders filled in, such as
+   `api/books/1/note`. An answer has the `status` 200 unless you give another one.
+
+   With `recorded`, the page never calls the service, whatever `output` is. A request without a
+   recorded answer fails, and the page shows the message it has for a service it cannot reach. A
+   command changes no later answer. Everyone who has the page can read the answers in it, so record
+   nothing secret. A page that runs a program cannot be written as one file.
 
 ## Build a page
 
