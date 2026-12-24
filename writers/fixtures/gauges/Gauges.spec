@@ -4,7 +4,7 @@ package gauges;
 
 use ui;
 
-// What a program that Spec serves computes, each gauge with its last value and the readings behind it, and the share of each in the sum; the program answers no shares where it cannot divide.
+// What a program that Spec serves computes, each gauge with its last value and the readings behind it, the share of each in the sum, and the readings of one gauge by its name; the program answers no shares where it cannot divide.
 Component gauges {
     symbol: "Gauges";
     body: gauges_n0;
@@ -154,7 +154,7 @@ Argument gauges_n2_a_id {
 
 SlotFill gauges_n2_children {
     slot: "children";
-    content: [gauges_n3, gauges_n9, gauges_n10, gauges_n11, gauges_n19, gauges_n22];
+    content: [gauges_n3, gauges_n9, gauges_n10, gauges_n11, gauges_n19, gauges_n22, gauges_n25];
 }
 
 Body gauges_n3 {
@@ -846,4 +846,162 @@ Run gauges_n24_r0 {
 Binding gauges_n24_r0_v {
     expression: "share.name";
     dependencies: ["share.name"];
+}
+
+Body gauges_n25 {
+    form: ui::BodyForm.Call;
+    call: gauges_n25_call;
+}
+
+Call gauges_n25_call {
+    component: ui::kit::kitKpiRow;
+    arguments: [gauges_n25_a_id];
+    slots: [gauges_n25_children];
+}
+
+Argument gauges_n25_a_id {
+    parameter: "id";
+    form: ui::ArgumentForm.Literal;
+    literal: "entry";
+}
+
+SlotFill gauges_n25_children {
+    slot: "children";
+    content: [gauges_n26];
+}
+
+Body gauges_n26 {
+    form: ui::BodyForm.Call;
+    call: gauges_n26_call;
+}
+
+Call gauges_n26_call {
+    component: ui::kit::kitKpi;
+    arguments: [gauges_n26_a_id];
+    slots: [gauges_n26_children];
+}
+
+Argument gauges_n26_a_id {
+    parameter: "id";
+    form: ui::ArgumentForm.Literal;
+    literal: "north";
+}
+
+SlotFill gauges_n26_children {
+    slot: "children";
+    content: [gauges_n27, gauges_n28, gauges_n29];
+}
+
+Body gauges_n27 {
+    form: ui::BodyForm.Call;
+    call: gauges_n27_call;
+}
+
+Call gauges_n27_call {
+    component: ui::kit::kitKpiValue;
+    arguments: [gauges_n27_a_id];
+    slots: [gauges_n27_children];
+}
+
+Argument gauges_n27_a_id {
+    parameter: "id";
+    form: ui::ArgumentForm.Literal;
+    literal: "value";
+}
+
+SlotFill gauges_n27_children {
+    slot: "children";
+    content: [gauges_n27_text];
+}
+
+Body gauges_n27_text {
+    form: ui::BodyForm.TextRuns;
+    runs: gauges_n27_runs;
+}
+
+TextRuns gauges_n27_runs {
+    runs: [gauges_n27_r0];
+}
+
+Run gauges_n27_r0 {
+    form: ui::RunForm.Binding;
+    binding: gauges_n27_r0_v;
+}
+
+Binding gauges_n27_r0_v {
+    expression: "count(station.data.readings.north)";
+    dependencies: ["station.data.readings.north"];
+}
+
+Body gauges_n28 {
+    form: ui::BodyForm.Call;
+    call: gauges_n28_call;
+}
+
+Call gauges_n28_call {
+    component: ui::kit::kitKpiLabel;
+    arguments: [gauges_n28_a_id];
+    slots: [gauges_n28_children];
+}
+
+Argument gauges_n28_a_id {
+    parameter: "id";
+    form: ui::ArgumentForm.Literal;
+    literal: "label";
+}
+
+SlotFill gauges_n28_children {
+    slot: "children";
+    content: [gauges_n28_text];
+}
+
+Body gauges_n28_text {
+    form: ui::BodyForm.TextRuns;
+    runs: gauges_n28_runs;
+}
+
+TextRuns gauges_n28_runs {
+    runs: [gauges_n28_r0, gauges_n28_r1];
+}
+
+Run gauges_n28_r0 {
+    form: ui::RunForm.Literal;
+    literal: "readings of north, one gauge of ";
+}
+
+Run gauges_n28_r1 {
+    form: ui::RunForm.Binding;
+    binding: gauges_n28_r1_v;
+}
+
+Binding gauges_n28_r1_v {
+    expression: "count(station.data.readings)";
+    dependencies: ["station.data.readings"];
+}
+
+Body gauges_n29 {
+    form: ui::BodyForm.Call;
+    call: gauges_n29_call;
+}
+
+Call gauges_n29_call {
+    component: ui::kit::kitKpiLine;
+    arguments: [gauges_n29_a_id, gauges_n29_a_points];
+}
+
+Argument gauges_n29_a_id {
+    parameter: "id";
+    form: ui::ArgumentForm.Literal;
+    literal: "line";
+}
+
+Argument gauges_n29_a_points {
+    parameter: "points";
+    form: ui::ArgumentForm.Binding;
+    value: gauges_n29_a_points_v;
+}
+
+Binding gauges_n29_a_points_v {
+    expression: "station.data.readings.north";
+    dependencies: ["station.data.readings.north"];
 }

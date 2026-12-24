@@ -1,5 +1,5 @@
 ---
-summary: What a program that Spec serves computes, each gauge with its last value and the readings behind it, and the share of each in the sum; the program answers no shares where it cannot divide.
+summary: What a program that Spec serves computes, each gauge with its last value and the readings behind it, the share of each in the sum, and the readings of one gauge by its name; the program answers no shares where it cannot divide.
 ---
 <Stack id="gauges">
   <Query source="stationRead" id="meters::station" as="station" httpMessage="HTTP {status}: {code}: {error}" httpTextMessage="HTTP {status}: {text}" httpEmptyMessage="HTTP {status}" networkMessage="network: {reason}" answerMessage="bad answer: {detail}" inputMessage="bad input: {detail}">
@@ -37,6 +37,13 @@ summary: What a program that Spec serves computes, each gauge with its last valu
           <RingSlice id="slice" value={share.percent}>{share.name}</RingSlice>
         </Each>
       </RingChart>
+      <KpiRow id="entry">
+        <Kpi id="north">
+          <KpiValue id="value">{count(station.data.readings.north)}</KpiValue>
+          <KpiLabel id="label">readings of north, one gauge of {count(station.data.readings)}</KpiLabel>
+          <KpiLine id="line" points={station.data.readings.north}/>
+        </Kpi>
+      </KpiRow>
     </Stack>
   </Query>
 </Stack>

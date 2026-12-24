@@ -102,8 +102,20 @@ pub(crate) fn record<'m>(ir: &Ir<'m>, ty: &TypeRef) -> Option<(&'m TypeDecl, Vec
     }
 }
 
-/// The type of the field `field` of a value of type `ty`.
+/// The type of the values of a `Map`, also inside an `Option`.
+fn entry(ty: &TypeRef) -> Option<&TypeRef> {
+    match unwrap_option(ty) {
+        TypeRef::Named { name, args } if name == "Map" && args.len() == 2 => Some(&args[1]),
+        _ => None,
+    }
+}
+
+/// The type of the field `field` of a value of type `ty`; of a map, that of
+/// the entry with this key.
 pub(crate) fn field(ir: &Ir<'_>, ty: &TypeRef, field: &str) -> Option<TypeRef> {
+    if let Some(value) = entry(ty) {
+        return Some(value.clone());
+    }
     let (decl, args) = record(ir, ty)?;
     let f = decl.field(field)?;
     if f.ty.signature().is_some() || decl.params.len() != args.len() {
@@ -136,8 +148,7 @@ pub(crate) fn undeclared(
                 "`{read}` is a {shown}, which is no record, so it has no field `{name}`"
             ));
         }
-        let (decl, _) = record(ir, &ty)?;
-        if decl.field(name).is_none() {
+        if entry(&ty).is_none() && record(ir, &ty)?.0.field(name).is_none() {
             return Some(format!(
                 "`{read}` is a {shown}, which declares no field `{name}`"
             ));

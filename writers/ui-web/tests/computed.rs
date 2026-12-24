@@ -550,7 +550,7 @@ fn gauges(file: &str, from: &str, to: &str) -> WriterAnswer {
 }
 
 /// The page describes of the system what it reads and nothing else: neither
-/// the operation, nor the state field and the sum that no binding names.
+/// the operation nor the sum that no binding names.
 #[test]
 fn a_page_reads_the_lets_of_a_served_program() {
     let answer = gauges(PROGRAM, "", "");
@@ -566,56 +566,41 @@ fn a_page_reads_the_lets_of_a_served_program() {
     let fields = system["fields"].as_array().expect("its fields");
     let names: Vec<_> = fields.iter().map(|f| (&f["name"], &f["of"])).collect();
     assert_eq!(system["system"], json!(true));
-    let lets = ["gauges", "shares", "mean", "begun"].map(|name| (json!(name), json!("lets")));
-    assert_eq!(names, lets.each_ref().map(|(name, of)| (name, of)));
+    let read = [
+        ("readings", "state"),
+        ("gauges", "lets"),
+        ("shares", "lets"),
+        ("mean", "lets"),
+        ("begun", "lets"),
+    ]
+    .map(|(name, of)| (json!(name), json!(of)));
+    assert_eq!(names, read.each_ref().map(|(name, of)| (name, of)));
     let expected = std::fs::read_to_string(&golden).expect("the golden page");
     assert!(page == expected, "the page differs from {GAUGES_PAGE}");
 }
 
 /// The package of the program may have a hyphen in its name: the page is the
-/// same but for that name, with a field of a record, the items of a list and
-/// the number of the entries of a map. A type that the model does not declare
-/// is refused as before.
+/// same but for that name, with the fields of a record, the items of a list and
+/// one entry of a map. A type that the model does not declare is refused as
+/// before.
 #[test]
 fn a_page_reads_a_program_of_a_package_with_a_hyphen() {
-    let hyphen = |screen: &dyn Fn(String) -> String, transport: (&str, &str)| {
+    let hyphen = |station: &str| {
         let edit = |name: &str, text: String| match name {
             PROGRAM => replaced(&text, "package meters;", "package meters-live;"),
-            TRANSPORT => {
-                let text = replaced(&text, "\"meters::Station\"", "\"meters-live::Station\"");
-                text.replace(transport.0, transport.1)
-            }
-            GAUGES_SCREEN => screen(text),
+            TRANSPORT => replaced(&text, "meters::Station", station),
             _ => text,
         };
         answer(unit(GAUGES, &edit), json!({}))
     };
-    let same = hyphen(&|text| text, ("", ""));
-    let golden = std::fs::read_to_string(root().join(GAUGES_PAGE)).expect("the golden page");
-    let types = page_named(&same, "gauges.html").replace("meters-live::", "meters::");
-    assert!(types == golden, "the page differs in more than the package");
+    let live = hyphen("meters-live::Station");
+    let page = page_named(&live, "gauges.html");
+    assert!(page.contains("\"name\":\"meters-live::Reading\""));
+    let plain = gauges(PROGRAM, "", "");
+    let same = page.replace("meters-live::", "meters::") == page_named(&plain, "gauges.html");
+    assert!(same, "the page differs in more than the package");
 
-    let mean = "gauges_n9_r0_v {\n    expression: \"station.data.mean\";\n    \
-                dependencies: [\"station.data.mean\"];";
-    let entries = mean.replace(
-        "\"station.data.mean\";",
-        "\"count(station.data.readings)\";",
-    );
-    let entries = entries.replace("[\"station.data.mean\"]", "[\"station.data.readings\"]");
-    let map = hyphen(&|text| replaced(&text, mean, &entries), ("", ""));
-    let page = page_named(&map, "gauges.html");
-    let (_, rest) = page
-        .split_once("\"meters-live::Station\":")
-        .expect("the system");
-    let mut read = serde_json::Deserializer::from_str(rest).into_iter::<Json>();
-    let system = read.next().expect("its type").expect("JSON");
-    let fields = system["fields"].as_array().expect("its fields");
-    let readings = fields.iter().find(|f| f["name"] == "readings");
-    let of = &readings.expect("the map")["type"]["args"][1]["args"][0]["name"];
-    assert_eq!(of, "meters-live::Reading");
-
-    let undeclared = ("meters-live::Station", "meters-live::Statio");
-    let refused = message(&hyphen(&|text| text, undeclared));
+    let refused = message(&hyphen("meters-live::Statio"));
     let expected = "the answer type meters-live::Statio: the runtime decodes a record type";
     assert!(refused.contains(expected), "{refused}\nlacks: {expected}");
 }
@@ -665,6 +650,12 @@ fn a_page_that_a_served_program_cannot_answer_is_refused_by_name() {
             "\"station.data.shares\"",
             "\"station.data.parts\"",
             "`station.data` is a meters::Station, which declares no field `parts`",
+        ),
+        (
+            GAUGES_SCREEN,
+            "\"station.data.shares\"",
+            "\"station.data.readings.north\"",
+            "`share` is a meters::Reading, which declares no field `name`",
         ),
         (
             TRANSPORT,

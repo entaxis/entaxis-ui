@@ -479,10 +479,15 @@ test("a page draws lines and a table from the lets of a served program, and says
     const figure = name => page.locator("[id$=\".gauge\"]").filter({has: page.getByText(name, {exact: true})})
     const row = name => shares.getByRole("row").filter({has: page.getByRole("cell", {name, exact: true})})
     const line = name => figure(name).locator("svg path")
+    const entry = part => page.locator(`[id$=".entry.north${part}"]`)
 
-    // Without a gauge the shares are an empty list, and the mean has no value.
+    // Without a gauge the shares are an empty list, and the mean has no value. The map of the readings
+    // is known and has no entry of north: its number is empty, and it has no line.
     await expect(empty).toBeVisible()
     await expect(unknown).toHaveText(["unknown"])
+    await expect(entry(".value")).toHaveText("")
+    await expect(entry(".label")).toHaveText("readings of north, one gauge of 0")
+    await expect(entry(".line")).toBeHidden()
     await expect(page.getByRole("meter")).toHaveCount(0)
 
     // While no gauge reads above 0 the division of the shares stops: the program knows no list, which
@@ -504,6 +509,9 @@ test("a page draws lines and a table from the lets of a served program, and says
     await expect(row("south").getByRole("cell").nth(1)).toHaveText("25\u202f%")
     await expect(line("north")).toHaveAttribute("d", /^M/)
     await expect(line("south")).toHaveAttribute("d", /^M/)
+    await expect(entry(".value")).toHaveText("2")
+    await expect(entry(".label")).toHaveText("readings of north, one gauge of 2")
+    await expect(entry(".line").locator("path")).toHaveAttribute("d", /^M/)
     await expect(page.getByRole("meter")).toHaveAttribute("value", "2")
     await page.screenshot({path: `${SHOTS}gauges.png`, fullPage: true})
 

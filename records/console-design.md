@@ -2138,6 +2138,11 @@ between the service and the page.
   `spec-plugin/4`, also of a let that writes none. The IR has no new field.
 - **A path names the param, the state field or the let**: `station.data.gauges`. A name that the system or a struct of it
   does not have is refused at the build (D226). A param and a state field of one name are refused.
+- **An entry of a map is read by its key**, `station.data.readings.north`, where the key is a name. The type of the entry
+  goes on to what reads it, so a line takes the list of an entry, and a field below it that its type does not have is
+  refused at the build. The map is known where a key is not in it, so the entry is absent and not unknown: its text is
+  empty, and it has no line. A repetition takes no map, and no form reads a key that is no name or one known at run time
+  only (`writers/ui-reader/src/resolve.rs`).
 - **The page describes what it reads.** A let that no path names may be of any type: it is neither checked nor decoded.
 - **A value keeps its digits.** An Int may be below 0, and one of 2^53 or more is held as a whole number without a loss.
 - **Unknown is not empty.** A let that stopped or has no value, and a let or a field that the answer lacks, are unknown: the
