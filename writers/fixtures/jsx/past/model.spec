@@ -3,7 +3,8 @@ spec 0.1
 # The records the synthetic screen Past.jsx reads (records/console-design.md
 # D219): the requests of a day, none where nothing was measured; a balance,
 # whose numbers below 0 a page holds as texts; and the answer of a service
-# with a figure and its past.
+# with a figure and its past, and the pages it counts. The record of a page has
+# the name of a type of the IR, ui::Loaded: the package tells the two apart.
 
 package shop
 
@@ -22,9 +23,17 @@ type Visit {
     value : Option<Natural>
 }
 
+type Loaded {
+    name : Text
+    visits : Natural
+
+    check identity(name)
+}
+
 type Visits {
     now : Natural
     past : List<Visit> = []
+    pages : List<Loaded> = []
 }
 
 type Report {

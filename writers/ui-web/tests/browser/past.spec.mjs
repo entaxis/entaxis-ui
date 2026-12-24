@@ -35,7 +35,7 @@ const drawn = (page, figure) => line(page, figure).locator("path").getAttribute(
 for (const scheme of ["dark", "light"]) {
   test(`the texts of a figure stand on the line of its past at 4.5:1 in the ${scheme} mode`, async ({browser}) => {
     const {page, errors, close} = await open(browser, scheme, {now: {now: 58, past: points([31, 44, 40, 58])}})
-    await expect(line(page, "live.visits")).toBeVisible()
+    await expect(line(page, "live.figures.visits")).toBeVisible()
     for (const figure of ["load", "gaps", "single", "level", "balance"]) {
       const tile = page.locator(`[id="past.known.${figure}"]`)
       const seen = await tile.evaluate(el => {
@@ -77,10 +77,10 @@ for (const scheme of ["dark", "light"]) {
 test("a figure the page reads draws its line again when the answer changes", async ({browser}) => {
   const answer = {now: {now: 3, past: points([1, 3])}}
   const {page, errors, close} = await open(browser, "dark", answer)
-  const visits = line(page, "live.visits")
-  const number = page.locator('[id="past.live.visits.value"]')
+  const visits = line(page, "live.figures.visits")
+  const number = page.locator('[id="past.live.figures.visits.value"]')
   await expect(visits).toHaveAttribute("aria-label", "First 1, last 3, lowest 1, highest 3")
-  expect(await drawn(page, "live.visits")).toBe("M0 1000L200 0")
+  expect(await drawn(page, "live.figures.visits")).toBe("M0 1000L200 0")
   const next = async now => {
     answer.now = now
     await page.clock.runFor(2000)
@@ -89,7 +89,7 @@ test("a figure the page reads draws its line again when the answer changes", asy
   // A gap ends the line; it is not drawn as 0.
   await next({now: 4, past: points([2, 6, null, null, 4])})
   await expect(visits).toHaveAttribute("aria-label", "First 2, last 4, lowest 2, highest 6")
-  expect(await drawn(page, "live.visits")).toBe("M0 1000L50 0M194 500h6")
+  expect(await drawn(page, "live.figures.visits")).toBe("M0 1000L50 0M194 500h6")
   // No value of the past: the number alone.
   await next({now: 5, past: []})
   await expect(visits).toBeHidden()
@@ -99,7 +99,7 @@ test("a figure the page reads draws its line again when the answer changes", asy
   const minute = i => new Date(Date.UTC(2026, 2, 1, 0, i)).toISOString()
   await next({now: 7, past: Array.from({length: 1000}, (_, i) => ({at: minute(i), value: i * 7919 % 1000}))})
   await expect(visits).toHaveAttribute("aria-label", "First 0, last 81, lowest 0, highest 999")
-  expect((await drawn(page, "live.visits")).match(/[ML]/g).length).toBeLessThanOrEqual(804)
+  expect((await drawn(page, "live.figures.visits")).match(/[ML]/g).length).toBeLessThanOrEqual(804)
   expect(errors).toEqual([])
   await close()
 })

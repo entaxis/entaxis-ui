@@ -2794,10 +2794,17 @@ impl<'m, 'i> Compiler<'m, 'i> {
         path_type(path, scope, self.ir)
     }
 
-    /// The declared type of a binding that is a field path.
+    /// The declared type of a binding that is a field path. A path that the
+    /// declared types do not have is refused by name ([`undeclared`]).
     fn binding_type(&self, binding: &str, scope: &Scope) -> Result<Option<TypeRef>, Refusal> {
         let b = self.ir.obj(binding, "ui::Binding")?;
-        Ok(self.path_of(&b)?.and_then(|p| self.path_type(&p, scope)))
+        let Some(path) = self.path_of(&b)? else {
+            return Ok(None);
+        };
+        if let Some(why) = undeclared(&path, scope, self.ir, false) {
+            return Err(b.invalid(format!("`{}`: {why}", b.req_text("expression")?)));
+        }
+        Ok(self.path_type(&path, scope))
     }
 
     /// Holds a key by identity to what the model declares (`.model/ir.spec`,
@@ -6685,6 +6692,16 @@ fn path_type(path: &[String], scope: &Scope, ir: &Ir) -> Option<TypeRef> {
     Some(ty)
 }
 
+/// Why the live field path `path` names a field that the declared types do not
+/// have (records/console-design.md D226): the runtime would read nothing there
+/// and show an empty text. A path into a value known when the page is built is
+/// judged where the value is read ([`read_fields`]).
+fn undeclared(path: &[String], scope: &Scope, ir: &Ir, counted: bool) -> Option<String> {
+    let (root, fields) = path.split_first()?;
+    let at = frame(&scope.env, root).filter(|f| matches!(f.bound, Bound::Live(_)))?;
+    types::undeclared(ir, at.ty.as_ref()?, root, fields, counted)
+}
+
 /// The kind of an operand of a comparison known when the page is built, as
 /// a refusal names it (D148): a constant's, else a field path's by its
 /// declared type, a count's (`Natural`) and a comparison's (`Bool`); none
@@ -7001,46 +7018,46 @@ fn items(path: &[String], scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> 
             Staged::Const(_) => {}
         }
     }
-    resolve(&Ast::Path(path.to_vec()), scope, ir)
+    read_path(path, scope, ir, true)
+}
+
+/// The value or the live path that the field path `path` names in `scope`. A
+/// live path that the declared types do not have is refused by name
+/// ([`undeclared`]); `counted` is set where a count reads through lists.
+fn read_path(path: &[String], scope: &Scope, ir: &Ir, counted: bool) -> Result<Staged, Unresolved> {
+    let root = &path[0];
+    match scope.read(root) {
+        None => Err(format!("`{root}` names nothing in scope in {}", scope.component).into()),
+        Some(Bound::Value(v)) => read_fields(v.clone(), path, 1, ir).map(Staged::Const),
+        Some(Bound::Live(e)) => {
+            if let Some(why) = undeclared(path, scope, ir, counted) {
+                return Err(why.into());
+            }
+            if path.len() == 1 {
+                Ok(Staged::Live(e.clone()))
+            } else if let Some(Json::Array(p)) = e.get("p") {
+                let mut p = p.clone();
+                p.extend(path[1..].iter().map(|f| json!(f)));
+                Ok(Staged::Live(json!({ "p": p })))
+            } else {
+                Err(format!("`{root}` is bound to an expression without fields").into())
+            }
+        }
+        // A message the runtime fills (D146) is a text to show.
+        Some(Bound::Parts(_)) => Err(format!(
+            "`{root}` holds a message whose placeholders are filled at run time: it stands alone \
+             as a text run, an accessible name or an argument of a call, and is no value to \
+             compare, count or send"
+        )
+        .into()),
+    }
 }
 
 /// A parsed expression resolved in `scope`: a constant where every operand
 /// is known at build time, else an expression of the program.
 fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
     Ok(match ast {
-        Ast::Path(path) => {
-            let root = &path[0];
-            match scope.read(root) {
-                None => {
-                    return Err(
-                        format!("`{root}` names nothing in scope in {}", scope.component).into(),
-                    );
-                }
-                Some(Bound::Value(v)) => Staged::Const(read_fields(v.clone(), path, 1, ir)?),
-                Some(Bound::Live(e)) => {
-                    if path.len() == 1 {
-                        Staged::Live(e.clone())
-                    } else if let Some(Json::Array(p)) = e.get("p") {
-                        let mut p = p.clone();
-                        p.extend(path[1..].iter().map(|f| json!(f)));
-                        Staged::Live(json!({ "p": p }))
-                    } else {
-                        return Err(
-                            format!("`{root}` is bound to an expression without fields").into()
-                        );
-                    }
-                }
-                // A message the runtime fills (D146) is a text to show.
-                Some(Bound::Parts(_)) => {
-                    return Err(format!(
-                        "`{root}` holds a message whose placeholders are filled at run time: it \
-                         stands alone as a text run, an accessible name or an argument of a call, \
-                         and is no value to compare, count or send"
-                    )
-                    .into());
-                }
-            }
-        }
+        Ast::Path(path) => read_path(path, scope, ir, false)?,
         Ast::Text(s) => Staged::Const(PVal::text(s)),
         Ast::Nat(n) => Staged::Const(PVal::Nat(*n)),
         Ast::Decimal(units) => Staged::Const(PVal::Decimal((*units).into())),

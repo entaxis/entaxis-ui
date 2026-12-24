@@ -1,5 +1,5 @@
 ---
-summary: Figures with their past behind them; six known when the page is built, one of them without a point, and one that the page reads from its service.
+summary: Figures with their past behind them; six known when the page is built, one of them without a point, and one that the page reads from its service, with the pages of the site in a table from another list of the same answer.
 args:
   report: shop::Report
 ---
@@ -39,12 +39,30 @@ args:
     </Kpi>
   </KpiRow>
   <Query source="visitPast" as="visits" httpMessage="HTTP {status}: {code}: {error}" httpTextMessage="HTTP {status}: {text}" httpEmptyMessage="HTTP {status}" networkMessage="network: {reason}" answerMessage="bad answer: {detail}" inputMessage="bad input: {detail}">
-    <KpiRow id="live">
-      <Kpi id="visits">
-        <KpiValue id="value">{visits.data.now}</KpiValue>
-        <KpiLabel id="label">Visits</KpiLabel>
-        <KpiLine id="line" points={visits.data.past}/>
-      </Kpi>
-    </KpiRow>
+    <Stack id="live">
+      <KpiRow id="figures">
+        <Kpi id="visits">
+          <KpiValue id="value">{visits.data.now}</KpiValue>
+          <KpiLabel id="label">Visits</KpiLabel>
+          <KpiLine id="line" points={visits.data.past}/>
+        </Kpi>
+      </KpiRow>
+      <DataTable id="pages">
+        <TableRow id="head">
+          <SortHeader id="name">Page</SortHeader>
+          <SortHeader id="visits">Visits</SortHeader>
+        </TableRow>
+        <Each of={visits.data.pages} as="page">
+          <TableRow id="page" key={page.name}>
+            <TableCell id="name">{page.name}</TableCell>
+            <FigureCell id="visits" number={page.visits}/>
+          </TableRow>
+        </Each>
+        <TableRow id="total">
+          <TableHeader id="name">Total</TableHeader>
+          <SumCell id="visits"/>
+        </TableRow>
+      </DataTable>
+    </Stack>
   </Query>
 </Stack>

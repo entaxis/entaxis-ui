@@ -380,6 +380,65 @@ fn the_types_the_writer_names_itself_need_no_declaration() {
     }
 }
 
+/// A path that the declared type of an answer does not have is refused with
+/// the path, the type and the name it lacks: the page would show an empty text
+/// in its place, draw no line or hold no row (records/console-design.md D226).
+#[test]
+fn a_path_that_the_answer_does_not_have_is_refused_by_name() {
+    for (from, to, why) in [
+        (
+            "visits.data.now",
+            "visits.data.later",
+            "`visits.data` is a shop::Visits, which declares no field `later`",
+        ),
+        (
+            "visits.data.past",
+            "visits.data.gone",
+            "`visits.data` is a shop::Visits, which declares no field `gone`",
+        ),
+        (
+            "visits.data.pages",
+            "visits.data.sites",
+            "`visits.data` is a shop::Visits, which declares no field `sites`",
+        ),
+        (
+            "page.visits",
+            "page.reads",
+            "`page` is a shop::Loaded, which declares no field `reads`",
+        ),
+        (
+            "page.visits",
+            "page.visits.first",
+            "`page.visits` is a Natural, which is no record, so it has no field `first`",
+        ),
+        (
+            "visits.data.now",
+            "visits.data.pages.visits",
+            "`visits.data.pages` is a List<shop::Loaded>, which is no record, so it has no field \
+             `visits`",
+        ),
+        (
+            "visits.data.now",
+            "visits.answer",
+            "`visits` is a ui::Loaded<shop::Visits>, which declares no field `answer`",
+        ),
+    ] {
+        let [from, held] = [from, to].map(|path| format!("\"{path}\""));
+        let refused = refusal("past", &move |name, text| {
+            if name == "Past.spec" {
+                assert!(text.contains(&from), "{from}");
+                text.replace(&from, &held)
+            } else {
+                text
+            }
+        });
+        assert!(
+            refused.contains(&format!("`{to}`: {why}")) && refused.starts_with("ui-web-invalid"),
+            "{refused}"
+        );
+    }
+}
+
 /// Points of a type no line can be drawn of are refused by the field.
 #[test]
 fn points_without_a_time_or_a_number_are_refused_by_name() {

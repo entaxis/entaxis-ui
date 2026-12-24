@@ -2111,3 +2111,16 @@ looked like a page that had failed to load.
 - **What has a row or an entry that is known when the page is built** does not hold the line.
 - *Limits.* A filter that hides every row does not bring the line, for the rows are there: the count of the filter says so.
   The terminal shows the headings alone until its resolver is there (terminal-design.md §7).
+
+**D226 A path that the answer of a service does not have is refused (2026-12-24, for the closing test of
+`entaxis-ui-page-on-the-package-reads-no-field-of-an-answer`; tests: `writers/ui-web/tests/pieces.rs`, the page `past` of
+`task writers:pages`).** *Cause.* A wrong name in a text, a cell or a condition over the answer of a Query was written into
+the page, and its reader saw an empty place. Only the points of a line and the rows of a keyed repetition were refused, and
+the refusal of the line named its argument and not the path.
+
+- **Every live path is judged by the declared types**, from the type of its first name on. The refusal gives the path, the
+  type and the name it lacks: `page` is a shop::Loaded, which declares no field `reads`.
+- **A field of a value that is no record is refused too**: of a text, a number, a member of a closed set or a list. What a
+  count counts still reads a field of a list of each item (D178).
+- **Nothing is judged from the first type on that the model does not declare**, nor in a `Value`, which holds a value of any
+  kind.

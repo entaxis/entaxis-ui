@@ -195,6 +195,10 @@ const LISTED: [&str; 2] = [
     "a list of every ui::Token can lack some",
 ];
 
+/// A field of the answer that the page [`PACKAGED`] reads, and one that the
+/// answer does not have.
+const LACKING: [&str; 2] = ["\"page.visits\"", "\"page.reads\""];
+
 /// The style sheet of every page that shows both modes of the kit's theme.
 const BOTH_MODES: &str = "marks-page/app.css";
 
@@ -597,20 +601,42 @@ impl Build {
             &project.join("out/ui-web/app.css"),
             &self.root.join(GOLDEN).join(BOTH_MODES),
         )?;
+        let refuses =
+            |project: &Path, sources: &[String], texts: &[&str], passes: &str| -> Result<()> {
+                File::create_new(project.join(".spec"))?
+                    .write_all(manifest(sources)?.as_bytes())?;
+                let mut cmd = self.command(project);
+                cmd.env("XDG_DATA_HOME", dir.join("data"));
+                fails(cmd.args(["build", "--target", "ui-web"]), texts, passes)
+            };
         let listed = dir.join("listed");
         fs::create_dir_all(&listed)?;
         let unit = "tokens.spec";
         File::create_new(listed.join(unit))?
             .write_all(include_bytes!("../fixtures/tokens.spec.in"))?;
-        File::create_new(listed.join(".spec"))?
-            .write_all(manifest(&[unit.to_owned()])?.as_bytes())?;
-        let mut cmd = self.command(&listed);
-        cmd.env("XDG_DATA_HOME", dir.join("data"));
-        fails(
-            cmd.args(["build", "--target", "ui-web"]),
+        refuses(
+            &listed,
+            &[unit.to_owned()],
             &LISTED,
             "a page lists the records of an installed package that the project leads to as if \
              they were all",
+        )?;
+        let lacking = dir.join("lacking");
+        for source in &sources {
+            stage(&project.join(source), &lacking.join(source))?;
+        }
+        let unit = lacking.join("past/Past.spec");
+        let held = fs::read_to_string(&unit)?;
+        let [path, other] = LACKING;
+        if !held.contains(path) {
+            return Err(format!("{}: no {path}", unit.display()).into());
+        }
+        fs::write(&unit, held.replace(path, other))?;
+        refuses(
+            &lacking,
+            &sources,
+            &["`page` is a shop::Loaded, which declares no field `reads`"],
+            "a page shows an empty text for a field that its service does not answer",
         )
     }
 

@@ -100,6 +100,68 @@ pub(crate) fn field(ir: &Ir<'_>, ty: &TypeRef, field: &str) -> Option<TypeRef> {
     Some(substitute(&f.ty, &decl.params, &args))
 }
 
+/// Why a value of type `ty`, which a page reads as `read`, has no field path
+/// `fields`: the first name that the declared types do not have. Nothing where
+/// they have it, and nothing from the first type on that the model does not
+/// declare or that holds a value of any kind. What a count counts (`counted`,
+/// records/console-design.md D178) reads a field of a list of each item.
+pub(crate) fn undeclared(
+    ir: &Ir<'_>,
+    ty: &TypeRef,
+    read: &str,
+    fields: &[String],
+    counted: bool,
+) -> Option<String> {
+    let mut ty = ty.clone();
+    let mut read = read.to_string();
+    for name in fields {
+        while let Some(of) = item(&ty).filter(|_| counted) {
+            ty = of;
+        }
+        let shown = text(unwrap_option(&ty));
+        if without_fields(ir, &ty) {
+            return Some(format!(
+                "`{read}` is a {shown}, which is no record, so it has no field `{name}`"
+            ));
+        }
+        let (decl, _) = record(ir, &ty)?;
+        if decl.field(name).is_none() {
+            return Some(format!(
+                "`{read}` is a {shown}, which declares no field `{name}`"
+            ));
+        }
+        ty = field(ir, &ty, name)?;
+        read = format!("{read}.{name}");
+    }
+    None
+}
+
+/// Whether no value of type `ty` has a field: a list, a set, a member of a
+/// closed set, and the plain values of the language.
+fn without_fields(ir: &Ir<'_>, ty: &TypeRef) -> bool {
+    match unwrap_option(ty) {
+        TypeRef::Enum { .. } => true,
+        TypeRef::Named { name, .. } => {
+            matches!(
+                name.as_str(),
+                "Bool"
+                    | "Decimal"
+                    | "Digest"
+                    | "Duration"
+                    | "List"
+                    | "Natural"
+                    | "Number"
+                    | "Path"
+                    | "Set"
+                    | "Text"
+                    | "Time"
+                    | "Url"
+            ) || ir.type_decl(name).is_some_and(|d| !d.closed.is_empty())
+        }
+        TypeRef::Signature { .. } => false,
+    }
+}
+
 fn substitute(ty: &TypeRef, params: &[String], args: &[TypeRef]) -> TypeRef {
     match ty {
         TypeRef::Named { name, args: inner } if inner.is_empty() => params
