@@ -4,11 +4,11 @@ systems 2
 // calls a declared function: the page shows its values and names none of it.
 package work;
 
-fn sum(hours: List<Int>) -> Int { fold(hours, 0, |all, h| all + h) }
+fn hours_in_all(hours: List<Int>) -> Int { fold(hours, 0, |all, h| all + h) }
 
 system Effort {
     params { hours: List<Int>; people: List<String>; }
-    let total: Int = sum(params.hours);
+    let total: Int = hours_in_all(params.hours);
     let names: String = join_with(params.people, ", ");
 }
 
