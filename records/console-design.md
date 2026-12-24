@@ -2233,6 +2233,6 @@ WCAG 2.2 asks for it in 3.1.1, and a page without one gave its author no sign.
 - **What axe cannot decide stands in a list** with page, rule and count. A page with more or with fewer is red, so the
   list is no longer than the truth. All of its entries are contrasts of text over a drawing, a gradient or another
   element. The contrasts of the tokens are held by `contrastHolds` and `writers/ui-web/tests/tokens.rs`.
-- Two tests take the language and the name of a drawing out of a page and see the finding.
+- Three tests take the language, the name of a drawing and the name of a button out of a page and see the one finding.
 - *What it does not prove.* axe reads the rules that a program can decide. Whether a name says the right thing, and whether
   a page can be used by keyboard alone, is for the other browser tests and a person.

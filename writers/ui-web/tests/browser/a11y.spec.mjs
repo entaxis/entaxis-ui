@@ -100,12 +100,13 @@ test("each page with undecided elements is a page of tests/golden", () => {
   expect(Object.keys(UNDECIDED).filter(path => !PAGES.includes(path))).toEqual([])
 })
 
-for (const [what, rule, edit] of [
-  ["its language", "html-has-lang", html => html.replace(/<html lang="[^"]*">/, "<html>")],
-  ["the name of its drawing", "svg-img-alt", html => html.replace(/<svg aria-labelledby="[^"]*"/, "<svg")],
+for (const [what, path, rule, edit] of [
+  ["its language", "machine-page/machines.html", "html-has-lang", html => html.replace(/<html lang="[^"]*">/, "<html>")],
+  ["the name of its drawing", "machine-page/machines.html", "svg-img-alt", html => html.replace(/<svg aria-labelledby="[^"]*"/, "<svg")],
+  ["the name of its button", "recorded-page/recorded.html", "button-name", html => html.replace(/(<button[^>]*>)[^<]*(?=<\/button>)/, "$1")],
 ]) {
   test(`a page without ${what} is a finding`, async ({browser, api}) => {
-    const {findings} = await scan(browser, api, "machine-page/machines.html", LOOKS[0], edit)
+    const {findings} = await scan(browser, api, path, LOOKS[0], edit)
     expect(findings).toHaveLength(1)
     expect(findings[0]).toContain(`${rule}: `)
   })
