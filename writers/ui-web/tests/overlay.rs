@@ -1004,7 +1004,8 @@ fn an_unfit_font_file_or_icon_is_refused_by_name() {
             "    fonts = [plain]".to_string(),
             blocks("plain", "", ttf),
             "ui::FontFile `probe::plain`: the family `Example Blocks` is named by no face of the \
-             page's tokens",
+             page's tokens: a token of the overlay names it, `face: \"Example Blocks, ...\"` \
+             (`face = \"Example Blocks, ...\"` in spec 0.1)",
         ),
         (
             one.clone(),

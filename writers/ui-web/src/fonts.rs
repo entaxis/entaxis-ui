@@ -168,8 +168,8 @@ pub(crate) fn rules(fonts: &[Font], tokens: &Tokens, single: bool) -> Result<Str
             return Err(Refusal {
                 message: format!(
                     "{}the family `{}` is named by no face of the page's tokens: a token of the \
-                     overlay names it, `face = \"{}, ...\"`",
-                    f.at.message, f.family, f.family
+                     overlay names it, `face: \"{}, ...\"` (`face = \"{}, ...\"` in spec 0.1)",
+                    f.at.message, f.family, f.family, f.family
                 ),
                 ..f.at.clone()
             });
