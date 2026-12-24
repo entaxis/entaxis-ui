@@ -9,6 +9,8 @@
 //! tone the IR does not know, and one known only at run time, are refused
 //! by name.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
@@ -97,19 +99,7 @@ fn the_figures_page_is_its_golden_page() {
         page(&files) == expected,
         "figures.html differs from tests/golden/figures-page; see build/writers/ui-web/figures-page"
     );
-    let css =
-        std::fs::read_to_string(root().join("writers/ui-web/tests/golden/console-kinds/app.css"))
-            .expect("the console's app.css");
-    let written = files
-        .iter()
-        .find(|f| f.path() == "app.css")
-        .expect("app.css")
-        .text()
-        .expect("a text file");
-    assert_eq!(
-        written, &css,
-        "one app.css for every page of the kit's theme"
-    );
+    common::holds_style(&files, "console-kinds");
 }
 
 /// The text of `page` between `open` and the next `close`.

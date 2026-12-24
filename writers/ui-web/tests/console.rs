@@ -355,9 +355,7 @@ fn the_console_of_the_todo_docker_service_is_its_golden_page() {
             "{name} differs from tests/golden/todo-docker; see build/writers/ui-web/todo-docker"
         );
     }
-    let css = std::fs::read_to_string(golden.join("../console-kinds/app.css"))
-        .expect("the console's app.css");
-    assert_eq!(file(&files, "app.css"), css);
+    common::holds_style(&files, "console-kinds");
     assert_eq!(file(&files, "app.js"), ui_web::RUNTIME);
     let p = live(file(&files, "index.html"));
     let reads: Vec<&serde_json::Value> = p["bindings"]

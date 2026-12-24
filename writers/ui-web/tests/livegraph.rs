@@ -209,10 +209,7 @@ fn the_live_page_is_written_with_the_layout_module_beside_it() {
         );
     }
     // The browser test serves the console's app.css beside this page.
-    let css =
-        std::fs::read_to_string(root().join("writers/ui-web/tests/golden/console-kinds/app.css"))
-            .expect("the console's app.css");
-    assert_eq!(file(&files, "app.css"), css);
+    common::holds_style(&files, "console-kinds");
     assert_eq!(file(&files, "app.js"), ui_web::RUNTIME);
 }
 

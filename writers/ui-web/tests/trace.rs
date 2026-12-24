@@ -8,6 +8,8 @@
 //! build/writers/ui-web/trace-page/ for review; the browser test serves it
 //! beside the console. `UI_WEB_BLESS=1` writes the golden file anew.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
@@ -109,10 +111,7 @@ fn the_trace_page_renders_its_list_keyed_by_position() {
         "trace.html differs from tests/golden/trace-page; see build/writers/ui-web/trace-page"
     );
     // The browser test serves the console's app.css beside this page.
-    let css =
-        std::fs::read_to_string(root().join("writers/ui-web/tests/golden/console-kinds/app.css"))
-            .expect("the console's app.css");
-    assert_eq!(file(&files, "app.css"), css);
+    common::holds_style(&files, "console-kinds");
     assert_eq!(file(&files, "app.js"), ui_web::RUNTIME);
 }
 

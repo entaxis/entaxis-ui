@@ -51,6 +51,8 @@
 //! page by name; it is never read as a member. A call keyed by an absent
 //! value takes the segment of an empty text.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
@@ -181,19 +183,7 @@ fn assert_golden(files: &[WrittenFile], name: &str) {
 fn the_board_page_is_its_golden_page() {
     let files = render();
     assert_golden(&files, "board.html");
-    let css =
-        std::fs::read_to_string(root().join("writers/ui-web/tests/golden/console-kinds/app.css"))
-            .expect("the console's app.css");
-    let written = files
-        .iter()
-        .find(|f| f.path() == "app.css")
-        .expect("app.css")
-        .text()
-        .expect("a text file");
-    assert_eq!(
-        written, &css,
-        "one app.css for every page of the kit's theme"
-    );
+    common::holds_style(&files, "console-kinds");
 }
 
 /// The page shows the model's stored values: a field of the record its

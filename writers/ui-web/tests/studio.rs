@@ -10,6 +10,8 @@
 //! build/writers/ui-web/studio-page/ for review; the browser test serves it
 //! beside the console. `UI_WEB_BLESS=1` writes the golden file anew.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
@@ -140,10 +142,7 @@ fn the_studio_page_renders_with_its_routes_under_the_studio() {
         "studio.html differs from tests/golden/studio-page; see build/writers/ui-web/studio-page"
     );
     // The browser test serves the console's app.css beside this page.
-    let css =
-        std::fs::read_to_string(root().join("writers/ui-web/tests/golden/console-kinds/app.css"))
-            .expect("the console's app.css");
-    assert_eq!(file(&files, "app.css"), css);
+    common::holds_style(&files, "console-kinds");
     assert_eq!(file(&files, "app.js"), ui_web::RUNTIME);
 }
 

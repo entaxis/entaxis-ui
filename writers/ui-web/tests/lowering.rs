@@ -15,6 +15,8 @@
 //! test serves the golden pages. Every refusal class has its case: the
 //! lowering refuses by name, at the instance's span, and writes nothing.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
@@ -257,8 +259,7 @@ fn hold_to_golden(files: &[WrittenFile], golden: &str, pages: &[&str]) {
             "{page} differs from tests/golden/{golden}; see build/writers/ui-web/{golden}"
         );
     }
-    let css = text(&root().join("writers/ui-web/tests/golden/console-kinds/app.css"));
-    assert_eq!(file(files, "app.css"), css);
+    common::holds_style(files, "console-kinds");
     assert_eq!(file(files, "app.js"), ui_web::RUNTIME);
 }
 

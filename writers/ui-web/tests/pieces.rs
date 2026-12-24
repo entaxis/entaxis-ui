@@ -135,10 +135,6 @@ fn element<'p>(page: &'p str, id: &str, close: &str) -> &'p str {
 
 #[test]
 fn the_pages_are_their_golden_pages() {
-    let css = |page: &str| {
-        std::fs::read_to_string(root().join(format!("writers/ui-web/tests/golden/{page}/app.css")))
-            .expect("the app.css of a page")
-    };
     let mut differ = Vec::new();
     for piece in PIECES {
         let files = rendered(&model(piece, &same))
@@ -158,16 +154,9 @@ fn the_pages_are_their_golden_pages() {
         if file(&files, &name) != expected {
             differ.push(name);
         }
-        assert_eq!(
-            file(&files, "app.css"),
-            // The pages of `depot` and `past` hold both modes, as the marks page does.
-            css(if ["depot", "past"].contains(&piece) {
-                "marks-page"
-            } else {
-                "console-kinds"
-            }),
-            "{piece}: one app.css for every page"
-        );
+        // The pages of `depot` and `past` hold both modes, as the marks page does.
+        let both = ["depot", "past"].contains(&piece);
+        common::holds_style(&files, if both { "marks-page" } else { "console-kinds" });
     }
     assert_eq!(
         differ,

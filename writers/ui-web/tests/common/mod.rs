@@ -6,7 +6,8 @@
 //! `task writers:service` holds a table of this reading to the one a real
 //! `spec build` writes into `routes.json` (records/console-design.md D160).
 //! And the bytes of a model's resources, as a writer's request carries them
-//! (`WriterRequest.resources`, spec docs/resources.md §6, D161).
+//! (`WriterRequest.resources`, spec docs/resources.md §6, D161). And the one
+//! style sheet of the pages of a theme.
 
 #![allow(dead_code)]
 
@@ -15,7 +16,7 @@ use std::path::Path;
 use sha2::{Digest, Sha256};
 use spec_check::{Options, SourceFile, check_sources_with};
 use spec_protocol::routes::{FORMAT, Method, Route, RouteTable};
-use spec_protocol::{BinaryFile, Model};
+use spec_protocol::{BinaryFile, Model, WrittenFile};
 
 /// The table of the build `build` that the unit of the files `rel`
 /// (relative to the repository's root) declares, with the profiles
@@ -121,4 +122,21 @@ pub fn resources(model: &Model) -> Vec<BinaryFile> {
 /// measure with the measure's value (records/console-design.md D184).
 pub fn fixed_style() -> String {
     ui_web::STYLE.replace("(width < var(--ui-measure-narrow))", "(width < 720px)")
+}
+
+/// The style sheet of `files` is the golden one of the page `of`, whose own
+/// test writes it. While golden files are written (`UI_WEB_BLESS`) nothing is
+/// compared here, for that test may run after this one or beside it.
+pub fn holds_style(files: &[WrittenFile], of: &str) {
+    if std::env::var_os("UI_WEB_BLESS").is_some() {
+        return;
+    }
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden")
+        .join(of)
+        .join("app.css");
+    let golden = std::fs::read_to_string(golden).unwrap_or_else(|e| panic!("{of}/app.css: {e}"));
+    let css = files.iter().find(|f| f.path() == "app.css");
+    let css = css.and_then(|f| f.text()).expect("app.css");
+    assert!(css == golden, "app.css differs from tests/golden/{of}");
 }

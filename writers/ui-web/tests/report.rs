@@ -10,6 +10,8 @@
 //! browser test serves it beside the console. `UI_WEB_BLESS=1` writes the
 //! golden file anew. Each refusal is held on a probe page of its own.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
@@ -179,8 +181,7 @@ fn the_report_page_renders_its_landmarks_meters_and_bars() {
         "report.html differs from tests/golden/report-page; see build/writers/ui-web/report-page"
     );
     // The browser test serves the console's app.css beside this page.
-    let console = text("writers/ui-web/tests/golden/console-kinds/app.css");
-    assert_eq!(file(&files, "app.css"), console);
+    common::holds_style(&files, "console-kinds");
 }
 
 /// The page holds its Main, so its root is a `div` (D106); its banner, its

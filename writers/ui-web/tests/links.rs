@@ -294,14 +294,7 @@ fn the_pages_are_their_golden_pages() {
             assert!(expected.contains(address), "golden {path}: {address}");
         }
     }
-    let css =
-        std::fs::read_to_string(root().join("writers/ui-web/tests/golden/marks-page/app.css"))
-            .expect("the app.css of the marks page");
-    assert_eq!(
-        page(&files, "app.css"),
-        &css,
-        "one app.css for every page of the kit's theme in both modes"
-    );
+    common::holds_style(&files, "marks-page");
 }
 
 /// Each link holds its address: the anchor as it is, beside the table it

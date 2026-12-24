@@ -155,13 +155,7 @@ fn the_workbench_page_is_its_golden_page() {
          build/writers/ui-web/workbench-page"
     );
     // The browser test serves the console's app.css beside this page.
-    let css = files
-        .iter()
-        .find(|f| f.path() == "app.css")
-        .expect("app.css")
-        .text()
-        .expect("a text file");
-    assert!(css == text("writers/ui-web/tests/golden/console-kinds/app.css"));
+    common::holds_style(&files, "console-kinds");
 }
 
 /// The number of the service's types is known when the page is built: the

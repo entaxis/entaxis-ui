@@ -8,6 +8,8 @@
 //! file anew. Small IR probes, one form each, render or refuse what the
 //! screen does not show.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
@@ -144,10 +146,7 @@ fn the_guide_page_renders_its_document_kinds() {
         "{GUIDE} differs from tests/golden/document-page; see build/writers/ui-web/document-page"
     );
     // The browser test serves the console's app.css beside this page.
-    let css =
-        std::fs::read_to_string(root().join("writers/ui-web/tests/golden/console-kinds/app.css"))
-            .expect("the console's app.css");
-    assert_eq!(file(&files, "app.css"), css);
+    common::holds_style(&files, "console-kinds");
     assert_eq!(file(&files, "app.js"), ui_web::RUNTIME);
 }
 
