@@ -382,7 +382,7 @@ fn count(cell: &mut Json, rows: &[&Json], i: usize) {
         Some(units) => said(units, &form),
         None => vec![json!({ "t": filled(&say["unknown"], &[], &[]) })],
     };
-    let mut note = |text: Json| {
+    let mut note = |text: String| {
         kids.push(json!({
             "el": "span", "a": { "class": "ui-figure-note" }, "c": [{ "t": text }],
         }));
