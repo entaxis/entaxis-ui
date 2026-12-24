@@ -13,6 +13,7 @@ use ui::{Argument, Page}
 messagesPage : Page {
     file = "messages.html"
     title = "Meldungen"
+    language = "de"
     entry = messages
     arguments = [messagesPage_title]
 }

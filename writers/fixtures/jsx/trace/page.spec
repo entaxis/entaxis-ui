@@ -13,6 +13,7 @@ use ui::{Argument, Binding, Page}
 tracePage : Page {
     file = "trace.html"
     title = "Session trace"
+    language = "en"
     entry = trace
     arguments = [tracePage_title, tracePage_limit]
 }

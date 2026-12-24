@@ -15,6 +15,7 @@ use ui::{ApiBase, Argument, Page}
 echoPage : Page {
     file = "echo.html"
     title = "Echo"
+    language = "en"
     entry = echo
     arguments = [echoPage_title]
     bases = [itemsHere, addHere]
@@ -41,6 +42,7 @@ addHere : ApiBase {
 actorsPage : Page {
     file = "actors.html"
     title = "Actors"
+    language = "en"
     entry = actors
     bases = [itemsHere, addHere]
 }
@@ -48,6 +50,7 @@ actorsPage : Page {
 pairPage : Page {
     file = "pair.html"
     title = "Pair"
+    language = "en"
     entry = pair
     bases = [itemsHere, addHere, otherItemsThere]
 }
@@ -61,12 +64,14 @@ otherItemsThere : ApiBase {
 narrowPage : Page {
     file = "narrow.html"
     title = "Narrow"
+    language = "en"
     entry = narrow
 }
 
 mirrorPage : Page {
     file = "mirror.html"
     title = "Mirror"
+    language = "en"
     entry = mirror
     bases = [itemsAtMirror, addAtMirror]
 }

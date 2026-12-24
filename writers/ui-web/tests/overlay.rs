@@ -772,7 +772,7 @@ fn the_writer_reads_the_option_overlay_and_refuses_another() {
     assert_eq!(answer.diagnostics[0].code, "ui-web-invalid");
     assert!(
         answer.diagnostics[0].message.contains(
-            "reads the options `data`, `output` (`site` or `single-file`), `overlay`, `recorded` \
+            "reads the options `data`, `language`, `output` (`site` or `single-file`), `overlay`, `recorded` \
                  and `serving` (`static` or `isolated`) alone; given: `brand`"
         ),
         "{}",

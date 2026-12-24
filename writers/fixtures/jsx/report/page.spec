@@ -13,6 +13,7 @@ use ui::{Argument, Page}
 reportPage : Page {
     file = "report.html"
     title = "Nightly run"
+    language = "en"
     entry = report
     arguments = [reportPage_title]
 }

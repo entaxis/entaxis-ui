@@ -17,6 +17,7 @@ use ui::{Argument, Page}
 livePage : Page {
     file = "live.html"
     title = "Live machine"
+    language = "en"
     entry = live
     arguments = [livePage_title]
 }
@@ -30,6 +31,7 @@ livePage_title : Argument {
 currentPage : Page {
     file = "current.html"
     title = "Current state"
+    language = "en"
     entry = current
     arguments = [currentPage_title]
 }

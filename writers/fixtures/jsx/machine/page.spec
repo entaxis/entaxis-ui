@@ -15,6 +15,7 @@ use ui::{Argument, Page}
 machinesPage : Page {
     file = "machines.html"
     title = "Machines"
+    language = "en"
     entry = machines
     arguments = [machinesPage_title]
 }

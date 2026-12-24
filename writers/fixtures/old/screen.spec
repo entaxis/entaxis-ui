@@ -8,6 +8,7 @@ use ui;
 Page shelfFile {
     file: "shelf.html";
     title: "Shelf - The lending shelf";
+    language: "en";
     entry: shelfScreen;
     arguments: [shelfFile_desk];
 }

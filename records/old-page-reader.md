@@ -44,7 +44,7 @@ page got from its call: a system whose local value is the view, and a screen tha
 - An ID that the old file wrote stays on the page as it was, as the fragment of its element (D218). A link that
   people kept, `gaps.html#g-share-expiry`, opens the page at the same place.
 - `body`, `html`, `thead` and `tbody` are frames: what they hold stays. `head` and what it holds goes, because the
-  `Page` declares it.
+  `Page` declares it. The `lang` of `html` goes too: write it as `Page.language`.
 
 ## What is refused
 

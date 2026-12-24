@@ -12,6 +12,7 @@ use ui::{Argument, Page}
 reviewsPage : Page {
     file = "reviews.html"
     title = "Reviews"
+    language = "en"
     entry = reviews
     arguments = [reviewsPage_gaps]
 }

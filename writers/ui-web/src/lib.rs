@@ -266,6 +266,10 @@ pub const UNSUPPORTED: &str = "ui-web-unsupported";
 /// the writer writes nothing (records/console-design.md D160).
 pub const NOTHING: &str = "ui-web-nothing";
 
+/// The code of the warning about a page that names no language
+/// (records/console-design.md D232).
+pub const NO_LANGUAGE: &str = "ui-web-no-language";
+
 /// The file the route table a front end calls is written to, in the site's
 /// root directory (spec docs/routes.md §7.1, §8.4).
 pub const ROUTES: &str = "routes.json";
@@ -306,6 +310,10 @@ impl Refusal {
 /// [`DataAddress`] (records/console-design.md D216).
 pub const DATA: &str = "data";
 
+/// The option that names the language of every page that names none, such as
+/// one written from a document (records/console-design.md D232).
+pub const LANGUAGE: &str = "language";
+
 /// The option that says how the pages are written, [`Output`]
 /// (records/console-design.md D104).
 pub const OUTPUT: &str = "output";
@@ -324,9 +332,9 @@ pub const SERVING: &str = "serving";
 
 /// The options the writer reads, of its plugin's declaration
 /// (`std::plugin::Plugin.options`, spec `docs/plugins.md` §6.1), which a
-/// context block amends per profile: [`DATA`], [`OUTPUT`], [`OVERLAY`],
-/// [`RECORDED`] and [`SERVING`].
-pub const OPTIONS: [&str; 5] = [DATA, OUTPUT, OVERLAY, RECORDED, SERVING];
+/// context block amends per profile: [`DATA`], [`LANGUAGE`], [`OUTPUT`],
+/// [`OVERLAY`], [`RECORDED`] and [`SERVING`].
+pub const OPTIONS: [&str; 6] = [DATA, LANGUAGE, OUTPUT, OVERLAY, RECORDED, SERVING];
 
 /// The address on the server of the pages that the paths of their requests
 /// start from (records/console-design.md D216), such as `/` or `/svc/`: the
@@ -434,6 +442,9 @@ pub struct Options {
     /// The address the data of the pages is read from, the option `data`
     /// (records/console-design.md D216).
     pub data: Option<DataAddress>,
+    /// The language of every page that names none, the option `language`
+    /// (records/console-design.md D232).
+    pub language: Option<String>,
     /// How the pages are written, the option `output`
     /// (records/console-design.md D104).
     pub output: Output,
@@ -486,11 +497,18 @@ impl Options {
         if !unknown.is_empty() {
             return Err(Refusal::invalid(
                 format!(
-                    "the writer ui-web reads the options `{DATA}`, `{OUTPUT}` (`site` or \
-                     `single-file`), `{OVERLAY}`, `{RECORDED}` and `{SERVING}` (`static` or \
-                     `isolated`) alone; given: {}",
+                    "the writer ui-web reads the options `{DATA}`, `{LANGUAGE}`, `{OUTPUT}` \
+                     (`site` or `single-file`), `{OVERLAY}`, `{RECORDED}` and `{SERVING}` \
+                     (`static` or `isolated`) alone; given: {}",
                     unknown.join(", ")
                 ),
+                None,
+            ));
+        }
+        let language = options.get(LANGUAGE).cloned();
+        if let Some(tag) = language.as_deref().filter(|tag| !page_language(tag)) {
+            return Err(Refusal::invalid(
+                format!("the option `{LANGUAGE}` is `{tag}`: {LANGUAGE_FORM}"),
                 None,
             ));
         }
@@ -499,6 +517,7 @@ impl Options {
                 .get(DATA)
                 .map(|address| DataAddress::of(address))
                 .transpose()?,
+            language,
             output: Output::of(options.get(OUTPUT).map(String::as_str))?,
             serving: Serving::of(options.get(SERVING).map(String::as_str))?,
             overlay: options.get(OVERLAY).cloned(),
@@ -548,11 +567,11 @@ pub fn write_carrying(
             run_host,
             ..o
         };
-        render_with(&request.model, &options)
+        rendered(&request.model, &options)
     });
     answer(
         Version::V3,
-        result.map(|files| (files, Vec::new())),
+        result.map(|rendered| (rendered, Vec::new())),
         request.routes.as_ref(),
     )
 }
@@ -562,12 +581,12 @@ pub fn write_carrying(
 /// served build on `routes` holds no page (records/console-design.md D160).
 fn answer(
     version: Version,
-    result: Result<(Vec<WrittenFile>, Vec<CoverageEntry>), Refusal>,
+    result: Result<(Rendered, Vec<CoverageEntry>), Refusal>,
     routes: Option<&RouteTable>,
 ) -> WriterAnswer {
     let mut answer = WriterAnswer::of_version(version, Vec::new());
     match result {
-        Ok((files, _)) if files.is_empty() => {
+        Ok((rendered, _)) if rendered.files.is_empty() => {
             let mut note = Diagnostic::warning(
                 NOTHING,
                 format!(
@@ -581,9 +600,10 @@ fn answer(
             note.severity = Severity::Note;
             answer.diagnostics.push(note);
         }
-        Ok((files, coverage)) => {
-            answer.files = files;
+        Ok((rendered, coverage)) => {
+            answer.files = rendered.files;
             answer.coverage.entries = coverage;
+            answer.diagnostics = rendered.warnings;
         }
         Err(refusal) => answer.diagnostics.push(refusal.diagnostic()),
     }
@@ -634,6 +654,10 @@ fn of_the_page(binding: &serde_json::Value) -> bool {
         })
     })
 }
+
+/// What a page language is, in the words of a refusal.
+const LANGUAGE_FORM: &str =
+    "a page language needs a language code, with an optional script and region";
 
 /// The Page profile of RFC 5646 §2.1 (D175). Validate the same subset
 /// when receiving an already constructed model from a writer request.
@@ -694,6 +718,17 @@ pub fn render(model: &Model) -> Result<Vec<WrittenFile>, Refusal> {
 /// run time alone (D165). It renders on a thread of the writer's own with
 /// its stack of [`STACK`] bytes (D137).
 pub fn render_with(model: &Model, options: &Options) -> Result<Vec<WrittenFile>, Refusal> {
+    rendered(model, options).map(|rendered| rendered.files)
+}
+
+/// The files of the pages and what the writer warns of beside them.
+struct Rendered {
+    files: Vec<WrittenFile>,
+    warnings: Vec<Diagnostic>,
+}
+
+/// The files of [`render_with`] with the warnings of an answer.
+fn rendered(model: &Model, options: &Options) -> Result<Rendered, Refusal> {
     render_with_view(model, None, options, &mut || {
         service::service_value(
             &view_of(ui_model::service_view(model))?,
@@ -729,6 +764,7 @@ pub fn render_with_service(
     render_with_view(ir, None, options, &mut || {
         service::service_value(service, Some(table))
     })
+    .map(|rendered| rendered.files)
 }
 
 /// The files of [`render_with`] for the IR of `ir`, the values of its
@@ -741,7 +777,7 @@ fn render_with_view(
     records: Option<Records<'_>>,
     options: &Options,
     service: &mut (dyn FnMut() -> Result<PVal, Refusal> + Send),
-) -> Result<Vec<WrittenFile>, Refusal> {
+) -> Result<Rendered, Refusal> {
     std::thread::scope(|s| {
         let rendering = std::thread::Builder::new()
             .name(WRITER.into())
@@ -870,13 +906,16 @@ fn render_pages(
     ir: &Ir,
     options: &Options,
     service: &mut dyn FnMut() -> Result<PVal, Refusal>,
-) -> Result<Vec<WrittenFile>, Refusal> {
+) -> Result<Rendered, Refusal> {
     let pages = ir.of_type("ui::Page");
     if pages.is_empty() && options.routes.is_some() {
         // A served build beside its front end (records/console-design.md
         // D160): its model holds the service alone, and none of the IR an
         // overlay would name.
-        return Ok(Vec::new());
+        return Ok(Rendered {
+            files: Vec::new(),
+            warnings: Vec::new(),
+        });
     }
     let overlay = match &options.overlay {
         Some(name) => Some(ir.obj(name, "ui::Overlay")?),
@@ -1022,6 +1061,7 @@ fn render_pages(
     // Each page's file, title, HTML and live program, written once the
     // style sheet is known.
     let mut staged = Vec::new();
+    let mut warnings = Vec::new();
     let mut live_graph = false;
     let mut used_runs: BTreeSet<String> = BTreeSet::new();
     let mut names = BTreeSet::new();
@@ -1060,10 +1100,21 @@ fn render_pages(
             }
         }
         let title = p.req_text("title")?;
-        let language = p.text("language")?;
-        if language.is_some_and(|tag| !page_language(tag)) {
-            return Err(p.invalid(
-                "a page language needs a language code, with an optional script and region",
+        let named = p.text("language")?;
+        if named.is_some_and(|tag| !page_language(tag)) {
+            return Err(p.invalid(LANGUAGE_FORM));
+        }
+        let language = named.or(options.language.as_deref());
+        if language.is_none() {
+            warnings.push(Diagnostic::warning(
+                NO_LANGUAGE,
+                format!(
+                    "the page `{file}` names no language, so a screen reader reads it with its \
+                     default voice (WCAG 2.2, 3.1.1): set `Page.language`, such as `en`; for a page \
+                     written from a document, set the option `{LANGUAGE}` of the writer, which \
+                     every page without a language takes"
+                ),
+                p.span(),
             ));
         }
         // An overlay's brand fills the page's Brand in its own Header, and
@@ -1296,5 +1347,5 @@ fn render_pages(
             }
         }
     }
-    Ok(files)
+    Ok(Rendered { files, warnings })
 }

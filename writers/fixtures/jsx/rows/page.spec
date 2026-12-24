@@ -11,6 +11,7 @@ use ui::{Argument, Page}
 borrowedPage : Page {
     file = "rows.html"
     title = "Borrowed books"
+    language = "en"
     entry = borrowed
     arguments = [borrowedPage_loans]
 }

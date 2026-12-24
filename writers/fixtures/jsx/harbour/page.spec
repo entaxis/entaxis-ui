@@ -11,17 +11,20 @@ use ui::{Page}
 lightsPage : Page {
     file = "harbour.html"
     title = "Harbour"
+    language = "en"
     entry = lights
 }
 
 commandPage : Page {
     file = "command.html"
     title = "Harbour"
+    language = "en"
     entry = command
 }
 
 shipsPage : Page {
     file = "ships.html"
     title = "Harbour"
+    language = "en"
     entry = ships
 }

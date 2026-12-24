@@ -12,6 +12,7 @@ use ui::{Argument, Page}
 depotPage : Page {
     file = "depot.html"
     title = "Depot"
+    language = "en"
     entry = depot
     mode = System
     arguments = [depotPage_parcels, depotPage_scans, depotPage_trips]

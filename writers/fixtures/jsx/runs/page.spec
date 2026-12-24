@@ -12,5 +12,6 @@ use ui::{Page}
 runsPage : Page {
     file = "runs.html"
     title = "Runs"
+    language = "en"
     entry = runs
 }

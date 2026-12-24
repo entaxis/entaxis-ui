@@ -2206,3 +2206,33 @@ around the middle of the target that meets no other.
 - A link before the page's landmarks is a box of 24 px itself.
 - A link inside a sentence stays as high as its line; 2.5.8 excepts it.
 - The test server gives every golden page at `/golden/<path>`, so a test reads a page without an entry of its own.
+
+**D232 A page without a language is written with a warning (2026-12-24, order of entaxis-org; tests:
+`writers/ui-web/tests/records.rs`).** *Cause.* `Page.language` is optional (D175), and 54 of the 61 golden pages had none.
+WCAG 2.2 asks for it in 3.1.1, and a page without one gave its author no sign.
+
+- The answer warns once for each page without a language (`ui-web-no-language`), at the declaration of the page. The
+  warning names the file and `Page.language`. The page is written: a warning stops no build that ran before.
+- **The option `language` of the writer names the language of every page that names none.** A document of
+  `contracts::document` has no field for it, and the contract is Spec's. A page's own `language` holds over the option. A
+  value that is no language is refused.
+- The pages of the fixtures name theirs: `en`, and `de` for the page of the German messages.
+- *Not chosen.* `en` where nothing is said: it is wrong for every page in another language and hides the omission. A
+  refusal: each consumer's build would stop at the next version of the writer.
+
+**D233 axe reads every golden page (2026-12-24, order of entaxis-org; test:
+`writers/ui-web/tests/browser/a11y.spec.mjs`).** The standard is WCAG 2.2, levels A and AA, with the rules of axe-core
+4.14.0. axe-core is a package of the browser tests alone; nothing of it is in what the writer or a release holds.
+
+- The pages are the files below `writers/ui-web/tests/golden`. A new page is read without an entry in a list, and one that
+  does not load is red under its own name.
+- Each page is read at 360 and 1280 px, in the light and the dark look, as the test server gives it. The clock of the page
+  stands until each request has its answer and the HTML stays as it is, because a page that asks again and again never
+  comes to rest.
+- One finding fails the page, with the rule and the element.
+- **What axe cannot decide stands in a list** with page, rule and count. A page with more or with fewer is red, so the
+  list is no longer than the truth. All of its entries are contrasts of text over a drawing, a gradient or another
+  element. The contrasts of the tokens are held by `contrastHolds` and `writers/ui-web/tests/tokens.rs`.
+- Two tests take the language and the name of a drawing out of a page and see the finding.
+- *What it does not prove.* axe reads the rules that a program can decide. Whether a name says the right thing, and whether
+  a page can be used by keyboard alone, is for the other browser tests and a person.

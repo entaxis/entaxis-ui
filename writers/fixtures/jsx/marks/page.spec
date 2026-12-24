@@ -16,6 +16,7 @@ use ui::{Argument, Page}
 marksPage : Page {
     file = "marks.html"
     title = "Marks"
+    language = "en"
     entry = marks
     mode = System
     arguments = [marksPage_title]

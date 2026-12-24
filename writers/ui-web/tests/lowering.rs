@@ -190,8 +190,14 @@ fn report() -> Model {
     checked(&sources, &[Phase::Build]).unwrap_or_else(|errors| panic!("{errors:#?}"))
 }
 
+/// The pages of `model`, whose documents name no language of their own: the
+/// option does (records/console-design.md D232).
 fn render(model: &Model) -> Vec<WrittenFile> {
-    ui_web::render(model).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
+    let options = ui_web::Options {
+        language: Some("en".into()),
+        ..ui_web::Options::default()
+    };
+    ui_web::render_with(model, &options).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message))
 }
 
 fn refused(what: &str, model: &Model) -> Refusal {

@@ -1741,6 +1741,7 @@ use ui::{{{uses}}}
 probePage : Page {{
     file = \"index.html\"
     title = \"Probe\"
+    language = \"en\"
     entry = probe
 }}
 

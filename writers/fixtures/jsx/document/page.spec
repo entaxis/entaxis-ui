@@ -13,5 +13,6 @@ use ui::{Page}
 guidePage : Page {
     file = "docs/guide.html"
     title = "Shop guide"
+    language = "en"
     entry = guide
 }

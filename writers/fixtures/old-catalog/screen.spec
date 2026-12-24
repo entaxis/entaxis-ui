@@ -8,6 +8,7 @@ use ui;
 Page gapsFile {
     file: "gaps.html";
     title: "Gaps · Field Notes";
+    language: "en";
     entry: gapsScreen;
     arguments: [gapsFile_desk];
 }

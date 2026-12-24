@@ -13,6 +13,7 @@ use ui::{Argument, Page}
 studioPage : Page {
     file = "studio.html"
     title = "Studio"
+    language = "en"
     entry = studio
     arguments = [studioPage_title]
 }

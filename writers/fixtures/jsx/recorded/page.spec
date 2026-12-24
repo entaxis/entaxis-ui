@@ -12,6 +12,7 @@ use ui::{Page, RecordedAnswer, Recording}
 recordedPage : Page {
     file = "recorded.html"
     title = "Parcels"
+    language = "en"
     entry = recorded
 }
 

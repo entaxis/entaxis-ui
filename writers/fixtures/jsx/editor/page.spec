@@ -13,6 +13,7 @@ use ui::{Argument, Page}
 editorPage : Page {
     file = "editor.html"
     title = "Editor"
+    language = "en"
     entry = editor
     arguments = [editorPage_title]
 }

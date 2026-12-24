@@ -14,5 +14,6 @@ use ui::{Page}
 labelsPage : Page {
     file = "labels.html"
     title = "Labels"
+    language = "en"
     entry = steps
 }

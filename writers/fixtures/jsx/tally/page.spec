@@ -11,6 +11,7 @@ use ui::{Argument, Page}
 tallyPage : Page {
     file = "tally.html"
     title = "Tally"
+    language = "en"
     entry = tally
     arguments = [tallyPage_parts]
 }

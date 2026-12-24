@@ -11,6 +11,7 @@ use ui::{Argument, Page}
 bookshelfPage : Page {
     file = "filter.html"
     title = "Catalogue"
+    language = "en"
     entry = bookshelf
     arguments = [bookshelfPage_books]
 }

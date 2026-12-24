@@ -12,6 +12,7 @@ use ui::{Argument, Page}
 pastPage : Page {
     file = "past.html"
     title = "Past"
+    language = "en"
     entry = past
     mode = System
     arguments = [pastPage_report]

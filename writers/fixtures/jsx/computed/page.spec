@@ -10,6 +10,7 @@ use ui;
 Page progressPage {
     file: "progress.html";
     title: "Progress";
+    language: "en";
     entry: progress;
     arguments: [progressPage_progress, progressPage_effort];
 }
@@ -29,6 +30,7 @@ Argument progressPage_effort {
 Page notesPage {
     file: "notes.html";
     title: "Notes";
+    language: "en";
     entry: notes;
     arguments: [notesPage_board];
 }

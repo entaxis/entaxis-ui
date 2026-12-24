@@ -11,6 +11,7 @@ use ui::{Argument, Page}
 frontPage : Page {
     file = "site.html"
     title = "Library"
+    language = "en"
     entry = front
     arguments = [frontPage_shelves]
 }

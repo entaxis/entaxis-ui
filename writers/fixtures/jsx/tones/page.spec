@@ -14,5 +14,6 @@ use ui::{Page}
 tonesPage : Page {
     file = "tones.html"
     title = "States"
+    language = "en"
     entry = tones
 }

@@ -28,6 +28,7 @@ issuesFile : Resource {
 linksPage : Page {
     file = "links.html"
     title = "Links"
+    language = "en"
     entry = links
     mode = System
     arguments = [linksPage_issues, linksPage_chapter]
@@ -47,6 +48,7 @@ linksPage_chapter : Argument {
 aboutPage : Page {
     file = "guide/about.html"
     title = "About"
+    language = "en"
     entry = about
     mode = System
 }

@@ -74,6 +74,7 @@ Argument everyToken {
 Page tokensPage {
     file: "index.html";
     title: "Tokens";
+    language: "en";
     entry: tokens;
     arguments: [everyToken];
 }

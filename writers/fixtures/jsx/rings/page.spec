@@ -11,6 +11,7 @@ use ui::{Argument, Page}
 ringsPage : Page {
     file = "rings.html"
     title = "Rings"
+    language = "en"
     entry = rings
     arguments = [ringsPage_parts]
 }

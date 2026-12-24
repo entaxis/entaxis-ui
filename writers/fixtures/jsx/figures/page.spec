@@ -14,5 +14,6 @@ use ui::{Page}
 figuresPage : Page {
     file = "figures.html"
     title = "Figures"
+    language = "en"
     entry = figures
 }

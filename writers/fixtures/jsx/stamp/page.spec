@@ -15,6 +15,7 @@ use ui::{Argument, Page}
 stampPage : Page {
     file = "stamp.html"
     title = "Stamp"
+    language = "en"
     entry = stamp
     arguments = [stampPage_note]
 }

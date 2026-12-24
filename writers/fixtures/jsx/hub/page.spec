@@ -11,6 +11,7 @@ use ui::{Argument, Page}
 dependentsPage : Page {
     file = "hub.html"
     title = "Neighbours"
+    language = "en"
     entry = dependents
     arguments = [dependentsPage_parts]
 }

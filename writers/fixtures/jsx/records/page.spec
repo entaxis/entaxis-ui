@@ -16,6 +16,7 @@ use ui::{Argument, Page}
 boardPage : Page {
     file = "board.html"
     title = "Gaps and roadmap"
+    language = "en"
     entry = board
     arguments = [boardPage_board, boardPage_milestones, boardPage_gaps]
 }

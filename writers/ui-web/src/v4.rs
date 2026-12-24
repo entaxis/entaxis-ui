@@ -30,12 +30,12 @@
 use spec_model::{Model, Span, v2};
 use spec_protocol::routes::{FORMAT, Method, Route, RouteTable};
 use spec_protocol::v4::WriterRequest;
-use spec_protocol::{CoverageEntry, Location, Version, WriterAnswer, WrittenFile};
+use spec_protocol::{CoverageEntry, Location, Version, WriterAnswer};
 use ui_model::ServiceView;
 use ui_model::lifecycle::Lifecycle;
 
 use crate::evaluated::{self, IR_PACKAGE, Records};
-use crate::{LayoutModule, Options, Refusal, RunHost};
+use crate::{LayoutModule, Options, Refusal, Rendered, RunHost};
 
 /// The `protocol` of every message of `spec-plugin/4`.
 pub const PROTOCOL: &str = spec_protocol::v4::PROTOCOL;
@@ -81,7 +81,7 @@ pub fn write_carrying(
 fn render(
     request: &WriterRequest,
     options: &Options,
-) -> Result<(Vec<WrittenFile>, Vec<CoverageEntry>), Refusal> {
+) -> Result<(Rendered, Vec<CoverageEntry>), Refusal> {
     let model = &request.model;
     if model.version != v2::MODEL_VERSION {
         return Err(Refusal::invalid(
@@ -99,7 +99,7 @@ fn render(
         state: &request.state,
     };
     let mut shown: Option<(ServiceView, RouteTable)> = None;
-    let files = crate::render_with_view(&ir, Some(records), options, &mut || {
+    let rendered = crate::render_with_view(&ir, Some(records), options, &mut || {
         let view = service_view(model)?;
         let table = match &options.routes {
             Some(table) => table.clone(),
@@ -109,14 +109,14 @@ fn render(
         shown = Some((view, table));
         Ok(value)
     })?;
-    if files.is_empty() {
-        return Ok((files, Vec::new()));
+    if rendered.files.is_empty() {
+        return Ok((rendered, Vec::new()));
     }
     let mut coverage = pages(&ir, model);
     if let Some((view, table)) = &shown {
         coverage.extend(service(view, table, model)?);
     }
-    Ok((files, coverage))
+    Ok((rendered, coverage))
 }
 
 /// The service view of `model`, its machines from its lifecycle document.

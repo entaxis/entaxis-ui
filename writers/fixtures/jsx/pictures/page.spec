@@ -11,6 +11,7 @@ use ui::{Argument, Page}
 sketchesPage : Page {
     file = "pictures.html"
     title = "Pictures"
+    language = "en"
     entry = sketches
     arguments = [sketchesPage_shapes]
 }

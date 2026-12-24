@@ -24,6 +24,7 @@ mark : Resource {
 imagesPage : Page {
     file = "images.html"
     title = "Pictures"
+    language = "en"
     entry = pictures
 }
 

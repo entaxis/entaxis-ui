@@ -9,5 +9,6 @@ use ui;
 Page gaugesPage {
     file: "gauges.html";
     title: "Gauges";
+    language: "en";
     entry: gauges;
 }

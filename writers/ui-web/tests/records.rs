@@ -57,7 +57,7 @@ use std::path::{Path, PathBuf};
 
 use spec_check::{SourceFile, check_sources};
 use spec_model::{Assignment, Instance, Model, Value};
-use spec_protocol::{WriterRequest, WrittenFile};
+use spec_protocol::{Severity, WriterRequest, WrittenFile};
 
 const UNITS: &str = "writers/fixtures/records";
 const REFUSED_UNITS: &str = "writers/fixtures/records/refused";
@@ -293,10 +293,7 @@ fn the_board_page_as_a_single_file_holds_the_same_values() {
 /// D175. The declaration serves both a linked page and a file opened offline.
 #[test]
 fn each_output_declares_only_the_language_the_page_names() {
-    let board = model(&page_with(
-        "file = \"board.html\"",
-        "file = \"board.html\"\n    language = \"sr-Latn-RS\"",
-    ));
+    let board = model(&page_with("language = \"en\"", "language = \"sr-Latn-RS\""));
     let site = ui_web::render(&board).expect("the site");
     let start = "<!doctype html>\n<html lang=\"sr-Latn-RS\">\n";
     assert!(page(&site).starts_with(start));
@@ -307,8 +304,56 @@ fn each_output_declares_only_the_language_the_page_names() {
     let answer = ui_web::write(&request);
     assert_eq!(answer.diagnostics, vec![]);
     assert!(answer.files[0].text().unwrap().starts_with(start));
-    let unnamed = ui_web::render(&model(&|_, t| t)).expect("the unnamed page");
-    assert!(page(&unnamed).starts_with("<!doctype html>\n<html>\n"));
+}
+
+/// D232. A page without a language is written, and the answer warns of it at the declaration of the
+/// page, with its file and the word that sets it.
+#[test]
+fn a_page_without_a_language_is_written_with_a_warning_that_names_it() {
+    let unnamed = model(&page_with("    language = \"en\"\n", ""));
+    let answer = ui_web::write(&WriterRequest::new("ui-web", unnamed.clone()));
+    let [warning] = &answer.diagnostics[..] else {
+        panic!("{:?}", answer.diagnostics);
+    };
+    assert_eq!(warning.code, ui_web::NO_LANGUAGE);
+    assert_eq!(warning.severity, Severity::Warning);
+    for part in ["`board.html`", "`Page.language`", "the option `language`"] {
+        assert!(
+            warning.message.contains(part),
+            "{part}: {}",
+            warning.message
+        );
+    }
+    let declared = unnamed
+        .spans
+        .get("instance:records::boardPage")
+        .expect("its span");
+    assert_eq!(warning.span.as_ref(), Some(declared));
+    assert!(page(&answer.files).starts_with("<!doctype html>\n<html>\n"));
+}
+
+/// D232. The option names the language of a page that names none and of no other; a value that is no
+/// language is refused.
+#[test]
+fn the_option_names_the_language_of_a_page_that_names_none() {
+    let written = |edit: &dyn Fn(&str, String) -> String, tag: &str| {
+        let mut request = WriterRequest::new("ui-web", model(edit));
+        request.options.insert("language".into(), tag.into());
+        ui_web::write(&request)
+    };
+    let unnamed = written(&page_with("    language = \"en\"\n", ""), "de");
+    assert_eq!(unnamed.diagnostics, vec![]);
+    assert!(page(&unnamed.files).starts_with("<!doctype html>\n<html lang=\"de\">\n"));
+    let named = written(&|_, t| t, "de");
+    assert!(page(&named.files).starts_with("<!doctype html>\n<html lang=\"en\">\n"));
+    let refused = written(&|_, t| t, "German");
+    assert!(refused.files.is_empty());
+    assert_eq!(refused.diagnostics[0].code, ui_web::INVALID);
+    assert!(
+        refused.diagnostics[0]
+            .message
+            .contains("the option `language` is `German`")
+    );
 }
 
 /// `page.spec` with `from` replaced by `to`, once.
