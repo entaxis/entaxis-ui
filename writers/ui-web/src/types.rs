@@ -31,7 +31,7 @@ impl TypeParser {
         while self
             .chars
             .get(self.at)
-            .is_some_and(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == ':')
+            .is_some_and(|c| self.word(self.at) || *c == ':' || (*c == '-' && self.joins(self.at)))
         {
             self.at += 1;
         }
@@ -55,6 +55,18 @@ impl TypeParser {
             }
         }
         Some(TypeRef::Named { name, args })
+    }
+
+    /// Whether the character `at` is a letter, a digit or `_`.
+    fn word(&self, at: usize) -> bool {
+        let c = self.chars.get(at);
+        c.is_some_and(|c| c.is_ascii_alphanumeric() || *c == '_')
+    }
+
+    /// Whether the hyphen `at` joins two words of a name, as in the package
+    /// `meters-live` (spec `docs/grammar.md`, a name with `-`).
+    fn joins(&self, at: usize) -> bool {
+        at > 0 && self.word(at - 1) && self.word(at + 1)
     }
 }
 
@@ -335,7 +347,26 @@ mod tests {
                 ]
             ))
         );
-        for bad in ["", "List<", "List<Text", "A | B", "List<>", "Text>"] {
+        let live = || named("meters-live::Gauge-2", vec![]);
+        assert_eq!(parse("meters-live::Gauge-2"), Some(live()));
+        assert_eq!(
+            parse("Map<Text, meters-live::Gauge-2>"),
+            Some(named("Map", vec![named("Text", vec![]), live()]))
+        );
+        for bad in [
+            "",
+            "List<",
+            "List<Text",
+            "A | B",
+            "List<>",
+            "Text>",
+            "-meters::Gauge",
+            "meters-::Gauge",
+            "meters::-Gauge",
+            "meters::Gauge-",
+            "meters--live::Gauge",
+            "List<meters::Gauge->",
+        ] {
             assert_eq!(parse(bad), None, "{bad}");
         }
     }

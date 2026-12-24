@@ -1177,10 +1177,10 @@ pub(crate) fn parse_type(text: &str) -> Option<TypeRef> {
 fn named(text: &str) -> Option<(TypeRef, &str)> {
     let text = text.trim_start();
     let end = text
-        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == ':'))
+        .find(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | ':' | '-')))
         .unwrap_or(text.len());
     let name = &text[..end];
-    if name.is_empty() || !name.split("::").all(identifier) {
+    if !name.split("::").all(declared_name) {
         return None;
     }
     let mut rest = text[end..].trim_start();
@@ -1206,6 +1206,14 @@ fn named(text: &str) -> Option<(TypeRef, &str)> {
         },
         rest,
     ))
+}
+
+/// Whether `s` is a segment of a type's name: an identifier, or words that
+/// hyphens join, as the package `meters-live` (spec `docs/grammar.md`).
+fn declared_name(s: &str) -> bool {
+    let word = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    let mut words = s.split('-');
+    words.next().is_some_and(identifier) && words.all(word)
 }
 
 fn identifier(s: &str) -> bool {
@@ -1360,6 +1368,13 @@ mod tests {
             ))
         );
         assert_eq!(
+            parse_type("List<meters-live::Gauge-2>"),
+            Some(named_type(
+                "List",
+                vec![TypeRef::named("meters-live::Gauge-2")]
+            ))
+        );
+        assert_eq!(
             parse_type("Low | High"),
             Some(TypeRef::Enum {
                 members: vec!["Low".into(), "High".into()]
@@ -1374,6 +1389,12 @@ mod tests {
             "List<Text>>",
             "1x",
             "A | 2",
+            "-meters::Gauge",
+            "meters-::Gauge",
+            "meters::-Gauge",
+            "meters::Gauge-",
+            "meters--live::Gauge",
+            "List<meters::Gauge->",
         ] {
             assert_eq!(parse_type(bad), None, "{bad}");
         }

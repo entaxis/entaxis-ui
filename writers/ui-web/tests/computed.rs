@@ -572,6 +572,54 @@ fn a_page_reads_the_lets_of_a_served_program() {
     assert!(page == expected, "the page differs from {GAUGES_PAGE}");
 }
 
+/// The package of the program may have a hyphen in its name: the page is the
+/// same but for that name, with a field of a record, the items of a list and
+/// the number of the entries of a map. A type that the model does not declare
+/// is refused as before.
+#[test]
+fn a_page_reads_a_program_of_a_package_with_a_hyphen() {
+    let hyphen = |screen: &dyn Fn(String) -> String, transport: (&str, &str)| {
+        let edit = |name: &str, text: String| match name {
+            PROGRAM => replaced(&text, "package meters;", "package meters-live;"),
+            TRANSPORT => {
+                let text = replaced(&text, "\"meters::Station\"", "\"meters-live::Station\"");
+                text.replace(transport.0, transport.1)
+            }
+            GAUGES_SCREEN => screen(text),
+            _ => text,
+        };
+        answer(unit(GAUGES, &edit), json!({}))
+    };
+    let same = hyphen(&|text| text, ("", ""));
+    let golden = std::fs::read_to_string(root().join(GAUGES_PAGE)).expect("the golden page");
+    let types = page_named(&same, "gauges.html").replace("meters-live::", "meters::");
+    assert!(types == golden, "the page differs in more than the package");
+
+    let mean = "gauges_n9_r0_v {\n    expression: \"station.data.mean\";\n    \
+                dependencies: [\"station.data.mean\"];";
+    let entries = mean.replace(
+        "\"station.data.mean\";",
+        "\"count(station.data.readings)\";",
+    );
+    let entries = entries.replace("[\"station.data.mean\"]", "[\"station.data.readings\"]");
+    let map = hyphen(&|text| replaced(&text, mean, &entries), ("", ""));
+    let page = page_named(&map, "gauges.html");
+    let (_, rest) = page
+        .split_once("\"meters-live::Station\":")
+        .expect("the system");
+    let mut read = serde_json::Deserializer::from_str(rest).into_iter::<Json>();
+    let system = read.next().expect("its type").expect("JSON");
+    let fields = system["fields"].as_array().expect("its fields");
+    let readings = fields.iter().find(|f| f["name"] == "readings");
+    let of = &readings.expect("the map")["type"]["args"][1]["args"][0]["name"];
+    assert_eq!(of, "meters-live::Reading");
+
+    let undeclared = ("meters-live::Station", "meters-live::Statio");
+    let refused = message(&hyphen(&|text| text, undeclared));
+    let expected = "the answer type meters-live::Statio: the runtime decodes a record type";
+    assert!(refused.contains(expected), "{refused}\nlacks: {expected}");
+}
+
 /// What a page does not read of the system leaves the page as it is: a let of a
 /// type that no page decodes, and a param and a state field of one name. Each
 /// refuses a page that reads it.
