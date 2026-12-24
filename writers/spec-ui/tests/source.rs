@@ -133,3 +133,16 @@ fn the_command_takes_one_directory() {
         assert!(message.contains("spec-ui source <directory>"), "{message}");
     }
 }
+
+/// `--help` answers and does not wait for a request.
+#[test]
+fn the_help_lists_the_command() {
+    let help = Command::new(env!("CARGO_BIN_EXE_spec-ui"))
+        .arg("--help")
+        .stdin(Stdio::null())
+        .output()
+        .expect("the program runs");
+    assert!(help.status.success());
+    let text = String::from_utf8_lossy(&help.stdout).into_owned();
+    assert!(text.contains("\nCommands:\n  source  "), "{text}");
+}

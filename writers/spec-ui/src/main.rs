@@ -14,6 +14,25 @@ fn version(commit: Option<&str>, dirty: Option<&str>) -> serde_json::Value {
     })
 }
 
+/// What a person can run. `spec` starts the program without arguments and
+/// writes its request to the standard input.
+const HELP: &str = "\
+Entaxis Spec UI: it writes web pages and reads screens in JSX for Entaxis Spec.
+
+`spec` runs this program as a plugin and gives it a request on the standard input. Declare it as
+a Plugin in the manifest `.spec` of a project.
+
+Usage: spec-ui <command>
+
+Commands:
+  source  Write the unit `ui` and the kit of this program into a new directory:
+          spec-ui source <directory>
+
+Options:
+  --version --json  Print the version and the revision of this program
+  --help            Print this text
+";
+
 fn main() -> ExitCode {
     if std::env::args_os().skip(1).eq(["--version", "--json"]) {
         println!(
@@ -26,6 +45,10 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.as_slice() == ["--help"] {
+        print!("{HELP}");
+        return ExitCode::SUCCESS;
+    }
     if args.first().is_some_and(|a| a == "source") {
         let [_, to] = args.as_slice() else {
             eprintln!(
