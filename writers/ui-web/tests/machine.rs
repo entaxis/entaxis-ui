@@ -195,6 +195,8 @@ fn the_graph_is_drawn_and_its_marks_are_live() {
     assert!(page.contains("aria-label=\"Review to Review: comment\""));
     assert!(page.contains("aria-label=\"Published to Archived: archive, retire\""));
     assert!(page.contains("class=\"ui-graph kit-graph\" role=\"group\""));
+    // The drawing is a document to an assistive technology, named by its region (D230).
+    assert!(page.contains("<svg aria-labelledby=\"machines.Article.type.machine.sim.graph\""));
     assert!(
         !page.contains("ui-current"),
         "no mark is known when the page is built"

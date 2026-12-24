@@ -500,9 +500,11 @@ fn fill(text: &str, values: &[(&'static str, String)]) -> Result<String, String>
 }
 
 /// The attributes of a diagram's SVG: its view box, size, face and role are
-/// the drawing's; the runtime sets the view box and size of a live one.
+/// the drawing's; the runtime sets the view box and size of a live one. The
+/// region that holds it gives it its name (records/console-design.md D230).
 fn svg_attributes() -> Json {
     json!({
+        "aria-labelledby": [{ "path": 0 }],
         "font-size": FONT_SIZE.to_string(),
         "text-anchor": "middle", "dominant-baseline": "central",
         "role": "graphics-document",

@@ -228,6 +228,10 @@ fn the_graph_is_bound_and_its_parts_are_a_template() {
         "{svg}"
     );
     assert!(!svg.contains("viewBox") && !svg.contains("data-node"));
+    assert!(
+        svg.starts_with("<svg aria-labelledby=\"live.sim.graph\""),
+        "{svg}"
+    );
     assert!(page.contains(
         "<template class=\"ui-graph-parts\"><svg><marker markerUnits=\"strokeWidth\" \
          orient=\"auto\" refX=\"10\" refY=\"5\" viewBox=\"0 0 10 10\"><path d=\"M 0 0 L 10 5 L 0 \

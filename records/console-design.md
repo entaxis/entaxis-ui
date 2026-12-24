@@ -2185,3 +2185,13 @@ gap `cir-rust-reader-forms-not-read`).** cir is pinned at 1cc9cece, in `Layout.y
 - **The `Checked` records stay.** The reader reads `Result` too. The records are what the runtime of a page reads of the
   module: a value beside an empty `error`.
 - `graph.wasm` and `graph.mjs` are written by that cir: 147 function bodies read, none refused, 266,330 and 53,829 bytes.
+
+**D230 The drawing of a state graph has the name of its region (2026-12-24, order of entaxis-org; tests:
+`writers/ui-web/tests/machine.rs`, `writers/ui-web/tests/livegraph.rs`).** *Cause.* The SVG of a Graph has the role
+`graphics-document` (D121), so an assistive technology offers it as a document of its own, and that document had no name.
+WCAG 2.2 asks for one in 1.1.1.
+
+- The SVG names its region with `aria-labelledby`. The label stands once in the page, and a label known only at run time
+  names both.
+- *Not chosen.* The label a second time as `aria-label` of the SVG: the runtime would have to keep two texts alike. The SVG
+  without its role: its nodes and edges are symbols of a document.
