@@ -215,6 +215,11 @@ ul.Column { list-style: none; padding: 0; }
    clear of the head and of a first column as wide as the key measure. */
 ol, ul:not(.Column) { padding-inline-start: var(--ui-space-xl); }
 
+/* The room of a target (records/console-design.md D231): the lines of a list whose items are links
+   stand 24 px apart or more, and a link before the page's landmarks is that high itself. */
+li:has(> a:only-child) { padding-block: var(--ui-space-2xs); }
+#ui-root > a { display: inline-block; padding-block: var(--ui-space-2xs); }
+
 blockquote {
   margin: 0;
   padding-inline-start: var(--ui-space-lg);

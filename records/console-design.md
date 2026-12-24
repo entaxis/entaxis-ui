@@ -2195,3 +2195,14 @@ WCAG 2.2 asks for one in 1.1.1.
   names both.
 - *Not chosen.* The label a second time as `aria-label` of the SVG: the runtime would have to keep two texts alike. The SVG
   without its role: its nodes and edges are symbols of a document.
+
+**D231 A link that stands alone has the room of a target (2026-12-24; test: `writers/ui-web/tests/browser/lowered.spec.mjs`).**
+*Cause.* A link in the item of a document's list and the link to the content of a page of the old catalog were 19 px high, and
+their neighbor began less than 24 px from their middle. WCAG 2.2 asks in 2.5.8 for 24 by 24 px, or for a circle of 24 px
+around the middle of the target that meets no other.
+
+- An item of a list whose one element is a link has 2 px above and below its line. The link stays inline, so one that
+  stands beside text breaks with it.
+- A link before the page's landmarks is a box of 24 px itself.
+- A link inside a sentence stays as high as its line; 2.5.8 excepts it.
+- The test server gives every golden page at `/golden/<path>`, so a test reads a page without an entry of its own.

@@ -112,9 +112,12 @@
 // Content-Security-Policy to the pages and to the module, the worker's script; `run.program`
 // replaces the bytes of /echo-api.wasm, a file changed after the build. The runs' requests never
 // reach this server: the page sends them to the program in its worker.
+// Each golden page lies at /golden/<its path below tests/golden> too, without an entry here: the address leads to the
+// page's own address when it has one above, and else gives the file, with the style sheet of its directory or, where
+// that holds none, the one with both looks, and the runtime.
 import {createHash} from "node:crypto"
 import http from "node:http"
-import {readFileSync} from "node:fs"
+import {existsSync, readFileSync} from "node:fs"
 import {MODEL2, canonical, parseJson, stringifyJson} from "../../runtime/app.js"
 
 const golden = new URL("../golden/console-kinds/", import.meta.url)
@@ -332,6 +335,27 @@ const sorted = values => Object.fromEntries(Object.keys(values).sort().map(k => 
 const texts = list => list?.kind === "list" ? list.items.filter(i => i.kind === "text").map(i => i.value) : []
 
 /** Starts a server on a free local port with a fresh copy of the fixture. */
+const GOLDEN = new URL("../golden/", import.meta.url)
+const TYPES = {
+  css: "text/css; charset=utf-8",
+  html: "text/html; charset=utf-8",
+  js: "text/javascript; charset=utf-8",
+  svg: "image/svg+xml",
+  ttf: "font/ttf",
+}
+
+/** Where the address /golden/`rest` leads: the address of a golden page that has one of its own, or a file with its
+    media type, or null. */
+function goldenFile(rest) {
+  const own = new URL(rest, GOLDEN)
+  if (!own.href.startsWith(GOLDEN.href)) return null
+  const named = Object.entries({...FILES, ...RUN_FILES}).find(([, [, file]]) => file.href === own.href)
+  if (rest.endsWith(".html") && named) return {address: named[0]}
+  const shared = {"app.css": new URL("marks-page/app.css", GOLDEN), "app.js": new URL("../../runtime/app.js", import.meta.url)}
+  const file = existsSync(own) ? own : shared[rest.split("/").slice(1).join("/")]
+  return file ? {file, type: TYPES[file.href.split(".").at(-1)]} : null
+}
+
 export async function start() {
   const collections = structuredClone(FIXTURE)
   const collections4 = structuredClone(FIXTURE4)
@@ -427,6 +451,13 @@ export async function start() {
         return
       }
       const parts = path.split("/").slice(1).map(decodeURIComponent)
+      if (parts[0] === "golden") {
+        const found = req.method === "GET" ? goldenFile(parts.slice(1).join("/")) : null
+        if (!found?.type && !found?.address) return noRoute(res, 404)
+        res.writeHead(found.address ? 302 : 200, found.address ? {location: found.address} : {"content-type": found.type})
+        res.end(found.address ? "" : readFileSync(found.file))
+        return
+      }
       if (parts[0] === "_" && parts[1] === "machine") {
         if (req.method !== "GET") return noRoute(res, 405)
         if (parts.length === 4 && parts[3] === "live") {

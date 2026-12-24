@@ -158,6 +158,31 @@ test("without JavaScript links to documents of the site and to an anchor of the 
   expect(api.log.filter(r => r.path.startsWith("/api/"))).toEqual([])
 })
 
+// WCAG 2.2, 2.5.8 (records/console-design.md D231): a target is 24 by 24 px, or a circle of 24 px around its middle
+// meets no other target and no other such circle. A link inside a sentence is as high as its line and is not asked.
+for (const path of ["documents/handbook/index.html", "old-page/shelf.html"]) {
+  test(`every link of ${path} outside a sentence is a target of 24 px or has the room of one`, async ({noScript, api}) => {
+    await noScript.goto(new URL(`golden/${path}`, api.url).href)
+    const crowded = await noScript.locator("a[href]").evaluateAll(all => {
+      const links = all.filter(a => [...a.parentElement.childNodes].every(n => n.nodeType !== Node.TEXT_NODE || n.data.trim() === ""))
+      const boxes = links.map(a => a.getBoundingClientRect())
+      const small = b => b.height < 24 || b.width < 24
+      const middle = b => [b.x + b.width / 2, b.y + b.height / 2]
+      const near = ([x, y], b) => Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom)) < 12
+      const meets = (a, b) => near(middle(a), b) || (small(b) && Math.hypot(middle(a)[0] - middle(b)[0], middle(a)[1] - middle(b)[1]) < 24)
+      return links.filter((_, i) => small(boxes[i]) && boxes.some((b, k) => k !== i && meets(boxes[i], b))).map(a => a.textContent)
+    })
+    expect(crowded).toEqual([])
+  })
+}
+
+test("a link inside a sentence is no higher than its line", async ({noScript, api}) => {
+  await noScript.goto(new URL(RETURNS, api.url).href)
+  const link = noScript.getByRole("link", {name: "the refunds"})
+  expect(await link.evaluate(a => getComputedStyle(a).display)).toBe("inline")
+  expect(await link.evaluate(a => getComputedStyle(a).paddingBlock)).toBe("0px")
+})
+
 // The catalog's tables and lists are the blocks spec-document expands from its Tabled and Listed
 // implementations (records/console-design.md D82): a table per implementation named by its title,
 // a column per field, a row per instance, and a list of the instances' names, after the section's
