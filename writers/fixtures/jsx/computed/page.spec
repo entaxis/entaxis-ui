@@ -1,8 +1,8 @@
 spec 0.3
 
-// The page of the screen Progress.jsx, whose entry takes instances of two
-// systems: `spec build` evaluates their lets and hands them to the writer in
-// a request of spec-plugin/4 (records/page-values-design.md §9.3).
+// The pages of the screens Progress.jsx and Notes.jsx, whose entries take
+// instances of systems: `spec build` evaluates their lets and hands them to the
+// writer in a request of spec-plugin/4 (records/page-values-design.md §9.3).
 package computed;
 
 use ui;
@@ -24,4 +24,17 @@ Argument progressPage_effort {
     parameter: "effort";
     form: ui::ArgumentForm.Record;
     record: "work::effort";
+}
+
+Page notesPage {
+    file: "notes.html";
+    title: "Notes";
+    entry: notes;
+    arguments: [notesPage_board];
+}
+
+Argument notesPage_board {
+    parameter: "board";
+    form: ui::ArgumentForm.Record;
+    record: "board::harbour";
 }

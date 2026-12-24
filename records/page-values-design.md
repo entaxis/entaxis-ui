@@ -657,3 +657,21 @@ no file that a build wrote. `values.rs` stays until it can.
 5. The document holds the instances of systems alone, so its size is the board's and not the page's.
    Not measured on a model of the first consumer's size.
 6. Open until `spec-answers-as-json` closes.
+
+### 9.6 A record that a file of data gives
+
+A file of data holds its records as maps. Where a unit takes such a map from the world of its build
+(`board.spec.world.spec`) and puts it unchanged into a field whose type is a struct, the run keeps the
+map, and so does the request: the value at the place of a `Note` is a `map`, not a `record`. The writer
+refused it as a Map, and the message named the let of the system and not the field below it that held
+the value.
+
+- **The declared type of the place decides.** A map at a struct is that struct: each of its fields by
+  the key of its name, a field left out takes its default, and one that may be absent is absent.
+- **It is held to the struct by name.** A field without a default that is missing and a key that is no
+  field refuse the page, and so does a text where a closed set is declared: a text is no member.
+- **The message names the whole path**, `view.notes[1]`, for a record, a list and a map alike.
+- A map where a `Map` is declared stays one, which a page does not show.
+
+The screen `Notes.jsx` shows both words of `notes.yaml`. `task writers:values` compares them with the
+file, `writers/ui-web/tests/computed.rs` holds the defaults and the refusals.

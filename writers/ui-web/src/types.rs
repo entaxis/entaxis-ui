@@ -136,30 +136,40 @@ pub(crate) fn undeclared(
     None
 }
 
+/// Whether the values of type `ty` are the members of a closed set or of an
+/// inline enum.
+pub(crate) fn is_closed(ir: &Ir<'_>, ty: &TypeRef) -> bool {
+    match unwrap_option(ty) {
+        TypeRef::Enum { .. } => true,
+        TypeRef::Named { name, .. } => ir.type_decl(name).is_some_and(|d| !d.closed.is_empty()),
+        TypeRef::Signature { .. } => false,
+    }
+}
+
 /// Whether no value of type `ty` has a field: a list, a set, a member of a
 /// closed set, and the plain values of the language.
 fn without_fields(ir: &Ir<'_>, ty: &TypeRef) -> bool {
-    match unwrap_option(ty) {
-        TypeRef::Enum { .. } => true,
-        TypeRef::Named { name, .. } => {
-            matches!(
-                name.as_str(),
-                "Bool"
-                    | "Decimal"
-                    | "Digest"
-                    | "Duration"
-                    | "List"
-                    | "Natural"
-                    | "Number"
-                    | "Path"
-                    | "Set"
-                    | "Text"
-                    | "Time"
-                    | "Url"
-            ) || ir.type_decl(name).is_some_and(|d| !d.closed.is_empty())
-        }
-        TypeRef::Signature { .. } => false,
+    if is_closed(ir, ty) {
+        return true;
     }
+    let TypeRef::Named { name, .. } = unwrap_option(ty) else {
+        return false;
+    };
+    matches!(
+        name.as_str(),
+        "Bool"
+            | "Decimal"
+            | "Digest"
+            | "Duration"
+            | "List"
+            | "Natural"
+            | "Number"
+            | "Path"
+            | "Set"
+            | "Text"
+            | "Time"
+            | "Url"
+    )
 }
 
 fn substitute(ty: &TypeRef, params: &[String], args: &[TypeRef]) -> TypeRef {

@@ -335,13 +335,18 @@ impl Records<'_> {
         };
         let of = inst.ty.as_str();
         let held = |v: &v2::Value| {
-            page_value(ir, v, ty).map_err(|kind| {
-                Unread::Unsupported(format!(
-                    "the field `{field}` of {of} holds a {kind}, which a page does not show: a \
-                     value of a model's record is a text, a number from 0, a Boolean, a \
-                     duration, a member, an absent option, a record or a list of these"
-                ))
-            })
+            self.page_value(ir, v, ty)
+                .map_err(|NotShown { at, why }| match why {
+                    Why::Kind(kind) => Unread::Unsupported(format!(
+                        "the field `{field}{at}` of {of} holds a {kind}, which a page does not \
+                         show: a value of a model's record is a text, a number from 0, a \
+                         Boolean, a duration, a member, an absent option, a record or a list \
+                         of these"
+                    )),
+                    Why::Other(why) => {
+                        Unread::Invalid(format!("the field `{field}{at}` of {of} {why}"))
+                    }
+                })
         };
         if self.model.systems.named(of).is_some() {
             let value = self.evaluated(instance, of, field)?;
@@ -438,61 +443,187 @@ fn unknown(value: &Json, at: &str) -> Option<String> {
                 unknown(&f["value"], &format!("{at}.{name}"))
             })
         })
+        .or_else(|| {
+            list("entries").find_map(|(_, e)| {
+                let key = e["key"]["value"].as_str().unwrap_or_default();
+                unknown(&e["value"], &format!("{at}.{key}"))
+            })
+        })
 }
 
-/// The value `v`, of the declared type `ty`, as a page reads it, or the kind
-/// of a value a page does not show.
-fn page_value(ir: &Ir<'_>, v: &v2::Value, ty: &TypeRef) -> Result<PVal, String> {
-    let ty = types::unwrap_option(ty);
-    if let TypeRef::Named { name, .. } = ty
-        && matches!(name.as_str(), "Map" | "Value")
-    {
-        return Err(name.clone());
+/// A value of the model that a page does not show: the way to it from the
+/// field that holds it, and why.
+struct NotShown {
+    at: String,
+    why: Why,
+}
+
+enum Why {
+    /// The kind of a value that has no form on a page.
+    Kind(String),
+    /// A value that is none of the type declared at its place.
+    Other(String),
+}
+
+impl NotShown {
+    fn kind(kind: impl Into<String>) -> Self {
+        NotShown {
+            at: String::new(),
+            why: Why::Kind(kind.into()),
+        }
     }
-    let unnamed = || TypeRef::named("");
-    let kind = match v {
-        v2::Value::Null => return Ok(PVal::StoredAbsent),
-        v2::Value::List { items } => {
-            let item = types::item(ty).unwrap_or_else(unnamed);
-            let items = items.iter().map(|i| page_value(ir, i, &item));
-            return Ok(PVal::list(items.collect::<Result<_, _>>()?));
+
+    fn other(why: String) -> Self {
+        NotShown {
+            at: String::new(),
+            why: Why::Other(why),
         }
-        v2::Value::Record { ty: name, fields } => {
-            let of = match ty {
-                TypeRef::Named { name: declared, .. } if declared == name => ty.clone(),
-                _ => TypeRef::named(name),
-            };
-            let mut record = Vec::new();
-            for f in fields {
-                let ty = types::field(ir, &of, &f.field).unwrap_or_else(unnamed);
-                record.push((f.field.as_str(), page_value(ir, &f.value, &ty)?));
+    }
+
+    /// The same value, seen from what holds it at `step`.
+    fn below(self, step: &str) -> Self {
+        NotShown {
+            at: format!("{step}{}", self.at),
+            why: self.why,
+        }
+    }
+}
+
+impl Records<'_> {
+    /// The value `v`, of the declared type `ty`, as a page reads it, or the
+    /// place and the reason of a value a page does not show.
+    fn page_value(&self, ir: &Ir<'_>, v: &v2::Value, ty: &TypeRef) -> Result<PVal, NotShown> {
+        let ty = types::unwrap_option(ty);
+        if let TypeRef::Named { name, .. } = ty
+            && matches!(name.as_str(), "Map" | "Value")
+        {
+            return Err(NotShown::kind(name.clone()));
+        }
+        let unnamed = || TypeRef::named("");
+        let kind = match v {
+            v2::Value::Null => return Ok(PVal::StoredAbsent),
+            v2::Value::List { items } => {
+                let item = types::item(ty).unwrap_or_else(unnamed);
+                let items = items.iter().enumerate().map(|(i, v)| {
+                    self.page_value(ir, v, &item)
+                        .map_err(|e| e.below(&format!("[{i}]")))
+                });
+                return Ok(PVal::list(items.collect::<Result<_, _>>()?));
             }
-            return Ok(PVal::record(record));
+            v2::Value::Record { ty: name, fields } => {
+                let of = match ty {
+                    TypeRef::Named { name: declared, .. } if declared == name => ty.clone(),
+                    _ => TypeRef::named(name),
+                };
+                let mut record = Vec::new();
+                for f in fields {
+                    let ty = types::field(ir, &of, &f.field).unwrap_or_else(unnamed);
+                    let value = self.page_value(ir, &f.value, &ty);
+                    let value = value.map_err(|e| e.below(&format!(".{}", f.field)))?;
+                    record.push((f.field.as_str(), value));
+                }
+                return Ok(PVal::record(record));
+            }
+            v2::Value::Map { entries } => match self.a_struct(ty) {
+                Some(decl) => return self.of_entries(ir, entries, ty, decl),
+                None => "Map",
+            },
+            v2::Value::Decimal { value } => match Numeral::written(value) {
+                Some(n) => return Ok(PVal::Decimal(n)),
+                None if value.starts_with('-') => "decimal below 0",
+                None => {
+                    "decimal with more than nine digits after its point or a greater whole part"
+                }
+            },
+            v2::Value::Int { .. } => "whole number below 0",
+            v2::Value::Number { .. } => "Number",
+            v2::Value::Duration { .. } => "duration that is no whole number of milliseconds from 0",
+            v2::Value::Time { .. } => "Time",
+            v2::Value::Member { .. } => "member with a payload",
+            v2::Value::Secret { .. } => "Secret",
+            v2::Value::Bool { .. }
+            | v2::Value::String { .. }
+            | v2::Value::Octets { .. }
+            | v2::Value::Ref { .. } => "value",
+        };
+        Ok(match v2::step_value_of_v1(v) {
+            Ok(Value::Bool { value }) => PVal::Bool(value),
+            Ok(Value::Nat { value }) => PVal::Nat(value),
+            Ok(Value::Duration { ms }) => PVal::Duration(ms),
+            Ok(Value::Text { value }) => PVal::text(value),
+            Ok(Value::Member { name }) => PVal::Member(name),
+            Ok(Value::Ref { name }) => PVal::Instance(name.as_str().into()),
+            _ => return Err(NotShown::kind(kind)),
+        })
+    }
+
+    /// The declaration of the struct that `ty` names.
+    fn a_struct(&self, ty: &TypeRef) -> Option<&v2::Type> {
+        let TypeRef::Named { name, .. } = ty else {
+            return None;
+        };
+        let decl = self.model.types.named(name)?;
+        (decl.kind == v2::TypeKind::Struct).then_some(decl)
+    }
+
+    /// The record of the struct `decl`, the declared type `ty`, whose fields a
+    /// map holds as its entries. A file of data gives a record so, and the run
+    /// keeps it as it is where the unit puts it unchanged into another record
+    /// (records/page-values-design.md §9.6).
+    fn of_entries(
+        &self,
+        ir: &Ir<'_>,
+        entries: &v2::Entries,
+        ty: &TypeRef,
+        decl: &v2::Type,
+    ) -> Result<PVal, NotShown> {
+        let of = &decl.name;
+        let named = |e: &v2::MapEntry| match &e.key {
+            v2::Value::String { value } => Some(value.clone()),
+            _ => None,
+        };
+        let declared = |name: &str| decl.fields.iter().any(|f| f.name == name);
+        if let Some(e) = entries
+            .iter()
+            .find(|e| !named(e).is_some_and(|n| declared(&n)))
+        {
+            let fields: Vec<&str> = decl.fields.iter().map(|f| f.name.as_str()).collect();
+            return Err(NotShown::other(format!(
+                "holds the entry `{}`, which is no field of {of}: it has {}",
+                named(e).unwrap_or_else(|| e.key.canonical()),
+                fields.join(", ")
+            )));
         }
-        v2::Value::Decimal { value } => match Numeral::written(value) {
-            Some(n) => return Ok(PVal::Decimal(n)),
-            None if value.starts_with('-') => "decimal below 0",
-            None => "decimal with more than nine digits after its point or a greater whole part",
-        },
-        v2::Value::Int { .. } => "whole number below 0",
-        v2::Value::Number { .. } => "Number",
-        v2::Value::Duration { .. } => "duration that is no whole number of milliseconds from 0",
-        v2::Value::Time { .. } => "Time",
-        v2::Value::Member { .. } => "member with a payload",
-        v2::Value::Map { .. } => "Map",
-        v2::Value::Secret { .. } => "Secret",
-        v2::Value::Bool { .. }
-        | v2::Value::String { .. }
-        | v2::Value::Octets { .. }
-        | v2::Value::Ref { .. } => "value",
-    };
-    Ok(match v2::step_value_of_v1(v) {
-        Ok(Value::Bool { value }) => PVal::Bool(value),
-        Ok(Value::Nat { value }) => PVal::Nat(value),
-        Ok(Value::Duration { ms }) => PVal::Duration(ms),
-        Ok(Value::Text { value }) => PVal::text(value),
-        Ok(Value::Member { name }) => PVal::Member(name),
-        Ok(Value::Ref { name }) => PVal::Instance(name.as_str().into()),
-        _ => return Err(kind.to_string()),
-    })
+        let mut record = Vec::new();
+        for f in &decl.fields {
+            let value = match (entries.named(&f.name), &f.default) {
+                (Some(v), _) | (None, Some(v2::Expr::Lit { value: v })) => v,
+                (None, None) if self.model.null_by_option(&f.ty) => &v2::Value::Null,
+                (None, _) => {
+                    return Err(NotShown::other(format!(
+                        "lacks the field `{}` of {of}",
+                        f.name
+                    )));
+                }
+            };
+            let ty = types::field(ir, ty, &f.name).unwrap_or_else(|| TypeRef::named(""));
+            let below = |e: NotShown| e.below(&format!(".{}", f.name));
+            // The run compares a text of the file with no member of a closed
+            // set, so a page that took it for one would show another branch.
+            if let v2::Value::String { value } = value
+                && types::is_closed(ir, &ty)
+            {
+                return Err(below(NotShown::other(format!(
+                    "holds the text {value:?} where {} is declared, and a text is none of its \
+                     members",
+                    types::text(types::unwrap_option(&ty))
+                ))));
+            }
+            record.push((
+                f.name.as_str(),
+                self.page_value(ir, value, &ty).map_err(below)?,
+            ));
+        }
+        Ok(PVal::record(record))
+    }
 }

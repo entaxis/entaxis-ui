@@ -534,6 +534,7 @@ fn the_console_package_holds_the_units_of_its_components() {
                 KIT,
                 "writers/fixtures/jsx/computed/model.spec",
                 "writers/fixtures/jsx/computed/effort.spec",
+                "writers/fixtures/jsx/computed/board.spec",
             ][..],
             "writers/fixtures/computed",
         ),

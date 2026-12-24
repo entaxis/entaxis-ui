@@ -242,6 +242,23 @@ fn replaced(text: &str, from: &str, to: &str) -> Result<String> {
     }
 }
 
+/// The page of the notes shows each word of their file of data, in its order.
+fn noted(page: &str, data: &str) -> Result<()> {
+    let words = data
+        .lines()
+        .filter_map(|line| line.strip_prefix("- word: "));
+    let words: Vec<_> = words
+        .map(|word| word.trim_matches('"').to_owned())
+        .collect();
+    let mut texts: Vec<_> = shown(page);
+    texts.retain(|(id, _)| id.ends_with(".word"));
+    let texts: Vec<_> = texts.into_iter().map(|(_, text)| text).collect();
+    if words.is_empty() || texts != words {
+        return Err(format!("the page shows {texts:?}, its file of data holds {words:?}").into());
+    }
+    Ok(())
+}
+
 impl Build {
     fn print(&self, dir: &Path, args: &[&str], units: &[impl AsRef<OsStr>]) -> Result<Value> {
         let mut cmd = self.command(dir);
@@ -355,8 +372,9 @@ impl Build {
         Ok(())
     }
 
-    /// The page of what a unit in Spec 0.3 computes, over the draft 4. A
-    /// request of the published protocol carries no evaluated value.
+    /// The pages of what a unit in Spec 0.3 computes and of what it reads from
+    /// a file of data, over the draft 4. A request of the published protocol
+    /// carries no evaluated value.
     fn computed(&self, dir: &Path, writer: &Path) -> Result<()> {
         fs::create_dir(dir)?;
         let sources = COMPUTED.map(|unit| format!("../../../../{unit}"));
@@ -380,8 +398,12 @@ impl Build {
         if texts.len() != spec.len() {
             return Err(format!("{} texts, spec gives {}", texts.len(), spec.len()).into());
         }
-        let golden = self.root.join(GOLDEN).join("computed-page/progress.html");
-        same(&page, &golden)
+        let golden = self.root.join(GOLDEN).join("computed-page");
+        same(&page, &golden.join("progress.html"))?;
+        let page = dir.join("out/ui-web/notes.html");
+        let data = self.root.join("writers/fixtures/jsx/computed/notes.yaml");
+        noted(&fs::read_to_string(&page)?, &fs::read_to_string(data)?)?;
+        same(&page, &golden.join("notes.html"))
     }
 }
 
@@ -389,6 +411,16 @@ impl Build {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_page_without_a_word_of_its_file_differs() {
+        let page = r#"<main id="ui-root"><p id="board.notes.1.word">Tides</p>
+            <p id="board.notes.2.word">Lanterns</p></main>"#;
+        let data = "- word: \"Tides\"\n- word: \"Lanterns\"\n";
+        noted(page, data).unwrap();
+        noted(&page.replace(">Tides<", "><"), data).unwrap_err();
+        noted(page, "").unwrap_err();
+    }
 
     #[test]
     fn a_page_differs_from_the_state_by_a_value_or_an_element() {

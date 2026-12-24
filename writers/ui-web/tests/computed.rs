@@ -4,7 +4,9 @@
 //! `spec-plugin/4` carries as spec evaluated them. The states here are what
 //! `spec sim --v2 --step --initial` prints for the unit; `task writers:values`
 //! holds the page of a build to that command itself. The unit is no
-//! `spec-model/1`: it has aliases, closures, an `Int` and a function.
+//! `spec-model/1`: it has aliases, closures, an `Int` and a function. The
+//! screen Notes.jsx beside it shows a record whose items a file of data gives
+//! as maps (§9.6).
 //!
 //! A value that is not known refuses the page by name, as a stored one does
 //! (tests/records.rs): the instance, the field and what is missing.
@@ -27,6 +29,7 @@ const UNITS: [&str; 4] = [
 const MODEL: &str = "writers/fixtures/jsx/computed/model.spec";
 const SCREEN: &str = "writers/fixtures/computed/Progress.spec";
 const GOLDEN: &str = "writers/ui-web/tests/golden/computed-page/progress.html";
+const NOTES: &str = "writers/ui-web/tests/golden/computed-page/notes.html";
 const SINGLE: &str = "writers/ui-web/tests/golden/single-file/progress.html";
 
 fn root() -> PathBuf {
@@ -44,7 +47,8 @@ fn unit(dirs: [&str; 4], edit: &dyn Fn(&str, String) -> String) -> v2::Model {
         let entries = std::fs::read_dir(root().join(dir)).unwrap_or_else(|e| panic!("{dir}: {e}"));
         for path in entries.map(|e| e.expect("an entry").path()) {
             let file = path.file_name().expect("a name").to_str().expect("UTF-8");
-            if file.ends_with(".spec") && !file.starts_with('.') {
+            let unit = !file.starts_with('.') && !file.ends_with(".world.spec");
+            if unit && file.ends_with(".spec") {
                 let text = std::fs::read_to_string(&path).expect("a unit");
                 let name = format!("{dir}/{file}");
                 sources.push(SourceFile {
@@ -81,8 +85,29 @@ fn row(gap: &str, ready: bool) -> Json {
     ]})
 }
 
+/// A note as the file of data gives it: a map with a text for each key.
+fn note(entries: &[(&str, &str)]) -> Json {
+    let entries = entries
+        .iter()
+        .map(|(key, value)| json!({"key": string(key), "value": string(value)}));
+    json!({"kind": "map", "entries": entries.collect::<Vec<_>>()})
+}
+
 fn state() -> Json {
     json!({
+        "board::harbour": {
+            "params": {},
+            "state": {},
+            "lets": {
+                "view": {"kind": "record", "type": "board::BoardView", "fields": [
+                    {"field": "name", "value": string("Harbour")},
+                    {"field": "notes", "value": {"kind": "list", "items": [
+                        note(&[("word", "Tides")]),
+                        note(&[("word", "Lanterns")]),
+                    ]}},
+                ]},
+            },
+        },
         "gov::progress": {
             "params": {
                 "title": string("Progress of the gaps"),
@@ -187,7 +212,12 @@ fn the_page_as_a_single_file_holds_the_same_values() {
         .insert("output".into(), "single-file".into());
     let answer = v4::write(&request);
     let single = page(&answer);
-    assert_eq!(answer.files.len(), 1, "a single file");
+    let files: Vec<&str> = answer.files.iter().map(|f| f.path()).collect();
+    assert_eq!(
+        files,
+        ["progress.html", "notes.html"],
+        "a file for each page"
+    );
     assert!(single.contains("\"bindings\":[]"));
     let golden = root().join(SINGLE);
     if std::env::var_os("UI_WEB_BLESS").is_some() {
@@ -367,6 +397,112 @@ fn a_name_of_a_param_and_a_state_field_is_refused() {
     let refused = message(&answer(model, state));
     let expected = "`share` names a param and a state field of gov::Progress";
     assert!(refused.contains(expected), "{refused}");
+}
+
+/// The board with the notes `items`, and the notes of the type `note`, beside
+/// what `gov` adds to the model in Spec 0.3.
+fn noted(note: &str, gov: &str, items: &[Json]) -> WriterAnswer {
+    const BOARD: &str = "writers/fixtures/jsx/computed/board.spec";
+    let model = model(&|name, text| match name {
+        BOARD => replaced(&text, "struct Note { word: String }", note),
+        MODEL => text + gov,
+        _ => text,
+    });
+    let mut state = state();
+    let view = &mut state["board::harbour"]["lets"]["view"];
+    view["fields"][1]["value"]["items"] = json!(items);
+    answer(model, state)
+}
+
+/// A file of data gives its records as maps, and the run keeps them so where
+/// the unit puts them unchanged into a record. The page reads each by the
+/// struct declared at its place.
+#[test]
+fn a_map_is_the_record_that_its_place_declares() {
+    let answer = answer(model(&|_, text| text), state());
+    let page = page_named(&answer, "notes.html");
+    let golden = root().join(NOTES);
+    if std::env::var_os("UI_WEB_BLESS").is_some() {
+        std::fs::write(&golden, page).expect("the golden page");
+    }
+    for shown in [">Harbour<", ">Tides<", ">Lanterns<"] {
+        assert!(page.contains(shown), "{shown}");
+    }
+    let expected = std::fs::read_to_string(&golden).expect("the golden page");
+    assert!(page == expected, "the page differs from {NOTES}");
+}
+
+/// A field that may be absent and one with a default may be missing in the
+/// map, as in a record that the unit writes.
+#[test]
+fn a_map_takes_the_defaults_of_its_struct() {
+    let of = "type Note = gov::Note;";
+    let gov = "\nstruct Note { at: String?, #[default(\"Tides\")] word: String }\n";
+    let answer = noted(of, gov, &[note(&[]), note(&[("word", "Lanterns")])]);
+    let page = page_named(&answer, "notes.html");
+    assert!(page.contains(">Tides<") && page.contains(">Lanterns<"));
+}
+
+/// A map that is no record of the struct refuses the page. The message names
+/// the field that holds the map, and not only the let of the system.
+#[test]
+fn a_map_that_is_not_its_record_is_refused_by_name() {
+    let own = "struct Note { word: String }";
+    let moods = "enum Mood { Calm, Loud } struct Note { word: String, mood: Mood }";
+    let tides = || note(&[("word", "Tides")]);
+    let mut unknown = tides();
+    unknown["entries"][0]["value"] = Json::Null;
+    let mut numbered = tides();
+    numbered["entries"][0]["key"] = json!({"kind": "int", "value": 1, "natural": true});
+    let mut nested = tides();
+    nested["entries"][0]["value"] = tides();
+    let cases = [
+        (
+            own,
+            note(&[]),
+            "the field `view.notes[1]` of board::Board lacks the field `word` of board::Note",
+        ),
+        (
+            own,
+            note(&[("word", "Lanterns"), ("wrod", "Lanterns")]),
+            "the field `view.notes[1]` of board::Board holds the entry `wrod`, which is no field \
+             of board::Note: it has word",
+        ),
+        (
+            own,
+            numbered,
+            "the field `view.notes[1]` of board::Board holds the entry `1`, which is no field of \
+             board::Note: it has word",
+        ),
+        (
+            own,
+            nested,
+            "the field `view.notes[1].word` of board::Board holds a Map, which a page does not \
+             show",
+        ),
+        (
+            own,
+            unknown,
+            "`view.notes[1].word` of `board::harbour` is unknown when the unit starts",
+        ),
+        (
+            moods,
+            note(&[("word", "Lanterns"), ("mood", "Calm")]),
+            "the field `view.notes[1].mood` of board::Board holds the text \"Calm\" where \
+             board::Mood is declared, and a text is none of its members",
+        ),
+    ];
+    for (declared, item, expected) in cases {
+        let first = match declared == own {
+            true => tides(),
+            false => json!({"kind": "record", "type": "board::Note", "fields": [
+                {"field": "word", "value": string("Tides")},
+                {"field": "mood", "value": {"kind": "member", "type": "board::Mood", "name": "Calm"}},
+            ]}),
+        };
+        let refused = message(&noted(declared, "", &[first, item]));
+        assert!(refused.contains(expected), "{refused}\nlacks: {expected}");
+    }
 }
 
 /// A page that reads an instance of a system from the service that Spec builds
