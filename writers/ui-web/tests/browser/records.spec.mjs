@@ -38,7 +38,7 @@ const test = base.extend({
 test.describe.configure({mode: "parallel"})
 
 /** The text of each cell of each body row of `table`. */
-const cells = table => table.locator("tbody:not(.ui-table-empty) > tr").evaluateAll(rows => rows.map(row => [...row.cells].map(cell => cell.textContent.trim())))
+const cells = table => table.locator("tbody:not(.ui-empty) > tr").evaluateAll(rows => rows.map(row => [...row.cells].map(cell => cell.textContent.trim())))
 
 test("without JavaScript the board shows a field of its record, fields through references and the totals of two lists", async ({noScript, api}) => {
   await expect(noScript).toHaveTitle("Gaps and roadmap")
@@ -82,7 +82,7 @@ test("without JavaScript a page of a site and a single file show what their unit
     await page.goto(new URL(`../golden/${directory}/progress.html`, import.meta.url).href)
     await expect(page.locator('[id="progress.figures"]')).toHaveText("2 open, 2 ranked")
     await expect(page.getByRole("listitem")).toHaveText(["Tables of rows", "Loops over a list"])
-    const ready = page.getByRole("table", {name: "Gaps"}).locator("tbody:not(.ui-table-empty) > tr > td:last-child")
+    const ready = page.getByRole("table", {name: "Gaps"}).locator("tbody:not(.ui-empty) > tr > td:last-child")
     await expect(ready).toHaveText(["false", "true", "false"])
   }
   await context.close()

@@ -179,10 +179,10 @@ tfoot > tr > th, tfoot > tr > td, tfoot > tr > th:first-child, tfoot > tr > td:f
 tfoot > tr:first-child > th, tfoot > tr:first-child > td { border-block-start: var(--ui-border) solid var(--ui-line); }
 .ui-figure-note { display: block; color: var(--ui-muted); font-size: var(--ui-text-small); font-weight: normal; }
 
-/* The line of a table without a row (D225): the next row takes its place. A filter that hides every row
-   does not bring it, for the rows are there. */
-.ui-table-empty > tr > td { color: var(--ui-muted); }
-table:has(> tbody:not(.ui-table-empty) > tr) > .ui-table-empty { display: none; }
+/* The line of a table without a row and of a list without an entry (D225): the first one takes its
+   place. A filter that hides every row does not bring it, for the rows are there. */
+.ui-empty, .ui-empty > tr > td { color: var(--ui-muted); }
+table:has(> tbody:not(.ui-empty) > tr) > .ui-empty, ul:has(> li:not(.ui-empty)) > .ui-empty { display: none; }
 
 .ui-sort {
   display: inline-flex;

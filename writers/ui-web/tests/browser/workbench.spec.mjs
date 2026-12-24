@@ -125,7 +125,7 @@ test("each scenario's row holds its status chip and a quiet Run button that runs
   await page.goto(new URL("workbench.html", api.url).href)
   const table = page.getByRole("table", {name: "2 scenarios"})
   await expect(table.getByRole("columnheader")).toHaveText(["Scenario", "Status", "Steps", "Time", "Run"])
-  const rows = table.locator("tbody:not(.ui-table-empty) > tr")
+  const rows = table.locator("tbody:not(.ui-empty) > tr")
   await expect(rows).toHaveCount(2)
   await expect(rows.first().getByRole("cell").nth(1).locator(".kit-badge")).toHaveAttribute("data-tone", "ok")
   const row = rows.filter({hasText: "reopen"})
@@ -163,7 +163,7 @@ test("a role query by name finds each row's Run button and its form", async ({pa
   await expect(table).toHaveAccessibleName("2 scenarios")
   const named = async names => {
     for (const name of names) {
-      const row = table.locator("tbody:not(.ui-table-empty) > tr").filter({has: page.getByRole("cell", {name, exact: true})})
+      const row = table.locator("tbody:not(.ui-empty) > tr").filter({has: page.getByRole("cell", {name, exact: true})})
       const button = page.getByRole("button", {name: `Run ${name}`, exact: true})
       await expect(button).toHaveCount(1)
       await expect(button).toHaveText("Run")
@@ -463,7 +463,7 @@ test("the workbench at 1400 px in the dark mode", async ({browser, api}) => {
   const page = await context.newPage()
   await page.goto(new URL("workbench.html", api.url).href)
   await expect(page.locator('[id="workbench.summary.warnings"]')).toHaveText("2 warnings")
-  await expect(page.locator("tbody:not(.ui-table-empty) > tr")).toHaveCount(2)
+  await expect(page.locator("tbody:not(.ui-empty) > tr")).toHaveCount(2)
   await page.screenshot({path: `${SHOTS}workbench-dark-1400.png`, fullPage: true})
   await context.close()
 })

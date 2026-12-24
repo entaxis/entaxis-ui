@@ -139,11 +139,11 @@ fn known(nodes: &[Json]) -> bool {
         .all(|n| tag_of(n).is_some() || n.get("seg").is_some() && known(kids_of(n)))
 }
 
-/// Whether a row of `nodes` is there however the page runs.
-fn stands(nodes: &[Json]) -> bool {
+/// Whether an element `tag` of `nodes` is there however the page runs.
+pub(crate) fn stands(nodes: &[Json], tag: &str) -> bool {
     nodes
         .iter()
-        .any(|n| tag_of(n) == Some("tr") || n.get("seg").is_some() && stands(kids_of(n)))
+        .any(|n| tag_of(n) == Some(tag) || n.get("seg").is_some() && stands(kids_of(n), tag))
 }
 
 /// How many cells of a row are known when the page is built.
@@ -198,7 +198,10 @@ fn holds(row: &Json, name: &str) -> bool {
 /// The line `empty` stands in a body of its own after it, unless a row is known
 /// when the page is built; the style sheet shows it while there is no row.
 /// The error says what stands in a wrong place.
-pub(crate) fn table(mut kids: Vec<Json>, empty: Option<&str>) -> Result<(Vec<Json>, bool), String> {
+pub(crate) fn table(
+    mut kids: Vec<Json>,
+    empty: Option<String>,
+) -> Result<(Vec<Json>, bool), String> {
     let caption = (kids.first().and_then(tag_of) == Some("caption")).then(|| kids.remove(0));
     if holds_tag(&kids, "caption") {
         return Err(
@@ -293,10 +296,10 @@ pub(crate) fn table(mut kids: Vec<Json>, empty: Option<&str>) -> Result<(Vec<Jso
         })?;
     }
     let mut out: Vec<Json> = caption.into_iter().collect();
-    let line = empty.filter(|_| !stands(&body)).map(|text| {
+    let line = empty.filter(|_| !stands(&body, "tr")).map(|text| {
         let width = kids.iter().chain(found.iter().copied()).map(width).max();
         let width = width.unwrap_or(1).max(1).to_string();
-        json!({ "el": "tbody", "a": { "class": "ui-table-empty" }, "c": [
+        json!({ "el": "tbody", "a": { "class": "ui-empty" }, "c": [
             { "el": "tr", "c": [{ "el": "td", "a": { "colspan": width }, "c": [{ "t": text }] }] },
         ] })
     });

@@ -187,11 +187,13 @@ for (const scheme of ["dark", "light"]) {
   test(`no scan, one and 1,000 that run show their ages in the ${scheme} mode, on a phone too`, async ({browser}) => {
     const answer = {now: {scans: []}}
     const {page, errors, close} = await open(browser, scheme, answer, 360)
-    await expect(page.locator(`[id="depot.today.scans"]`)).toBeAttached()
+    const nothing = page.getByRole("list", {name: "Scans of today"}).getByText("No scans yet")
+    await expect(nothing).toBeVisible()
     await expect(ages(page)).toHaveCount(0)
     answer.now = {at: T0, scans: [scan(1, T0 - 3000)]}
     await page.clock.runFor(2000)
     await expect(ages(page)).toHaveText("3 s")
+    await expect(nothing).toBeHidden()
     const many = Array.from({length: 1000}, (_, i) => scan(i + 1, T0 - 1000 * i))
     answer.now = {at: T0 + 2000, scans: many}
     await page.clock.runFor(2000)
@@ -214,7 +216,7 @@ for (const scheme of ["dark", "light"]) {
 // The trips of the vans as a table with figures (D222): each ends at the end of its column, one the
 // data does not have is said so, a total holds the rows that show, and the reader sorts by a column.
 const trip = (name, begun, more = {}) => ({name, begun, result: "Going", ...more})
-const column = (table, i) => table.locator(`tbody:not(.ui-table-empty) > tr:not([hidden]) > *:nth-child(${i})`).allInnerTexts()
+const column = (table, i) => table.locator(`tbody:not(.ui-empty) > tr:not([hidden]) > *:nth-child(${i})`).allInnerTexts()
 const totals = async table => (await table.locator("tfoot > tr > *").allInnerTexts()).map(text => text.trim().split(/\n+/))
 const sorter = (table, name) => table.getByRole("columnheader", {name}).getByRole("button")
 
@@ -299,14 +301,14 @@ test("rows that change keep the order the reader chose and the focus", async ({b
   const answer = {now: {trips: [trip("A", T0, {stops: 1}), trip("B", T0 + 1000, {stops: 5}), trip("C", T0 + 2000)]}}
   const {page, errors, close} = await open(browser, "dark", answer)
   const table = page.getByRole("table", {name: "Trips of today"})
-  await expect(table.locator("tbody:not(.ui-table-empty) > tr")).toHaveCount(3)
+  await expect(table.locator("tbody:not(.ui-empty) > tr")).toHaveCount(3)
   await sorter(table, "Stops").focus()
   await page.keyboard.press("Enter")
   expect(await column(table, 1)).toEqual(["B", "A", "C"])
-  const kept = await table.locator("tbody:not(.ui-table-empty) > tr").first().elementHandle()
+  const kept = await table.locator("tbody:not(.ui-empty) > tr").first().elementHandle()
   answer.now = {trips: [trip("A", T0, {stops: 9, cost: "0.1"}), trip("B", T0 + 1000, {stops: 5, cost: "0.2"}), trip("C", T0 + 2000), trip("D", T0 + 3000, {stops: 7})]}
   await page.clock.runFor(2000)
-  await expect(table.locator("tbody:not(.ui-table-empty) > tr")).toHaveCount(4)
+  await expect(table.locator("tbody:not(.ui-empty) > tr")).toHaveCount(4)
   expect(await column(table, 1)).toEqual(["A", "D", "B", "C"])
   expect((await totals(table))[2]).toEqual(["21", "1 unknown"])
   expect((await totals(table))[5]).toEqual(["0.30\u00a0cents", "2 unknown"])
@@ -321,7 +323,7 @@ for (const scheme of ["dark", "light"]) {
     const answer = {now: {trips: []}}
     const {page, errors, close} = await open(browser, scheme, answer, 360)
     const table = page.locator("table").filter({has: page.getByText("Trips of today")})
-    const rows = table.locator("tbody:not(.ui-table-empty) > tr")
+    const rows = table.locator("tbody:not(.ui-empty) > tr")
     const nothing = table.getByRole("cell", {name: "No trips yet"})
     await expect(table).toBeAttached()
     await expect(rows).toHaveCount(0)

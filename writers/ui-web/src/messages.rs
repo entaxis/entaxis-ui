@@ -113,8 +113,9 @@ pub(crate) const LARGEST: &[Code] = &[
     ("largest", &[]),
 ];
 
-/// A Table: the line of a body without a row (D225). A Table may have none.
-pub(crate) const TABLE: &[Code] = &[("empty", &[])];
+/// A Table or a Collection: its line while it has no row or entry (D225). It
+/// may have none.
+pub(crate) const EMPTY: &[Code] = &[("empty", &[])];
 
 /// A Query: the failures of a read, the texts of its scope's `error`.
 pub(crate) const QUERY: &[Code] = &[
@@ -170,6 +171,7 @@ pub(crate) fn codes(control: &str) -> Option<&'static [Code]> {
         "CodeEditor" => Some(CODE_EDITOR),
         "CodeView" => Some(CODE_VIEW),
         "FilterCount" => Some(FILTER_COUNT),
+        "Collection" => Some(EMPTY),
         "Form" => Some(FORM),
         _ => None,
     }

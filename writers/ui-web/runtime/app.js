@@ -2549,7 +2549,7 @@ export function shownRows(rows, chosen) {
 function filterRows(el) {
   const chosen = {}
   for (const f of el.querySelectorAll("[data-filter]")) chosen[f.getAttribute("data-filter")] = f.querySelector("input:checked")?.value ?? ""
-  const rows = [...el.querySelectorAll("li, tbody:not(.ui-table-empty) > tr")].filter(row => {
+  const rows = [...el.querySelectorAll("li:not(.ui-empty), tbody:not(.ui-empty) > tr")].filter(row => {
     const outer = row.parentElement.closest("li, tr")
     return !outer || !el.contains(outer)
   })

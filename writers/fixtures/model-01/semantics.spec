@@ -71,7 +71,8 @@ type Control = Form | TextField | NaturalField | IntegerField | DecimalField | D
 # person's draft (D136); a CodeView the same but `changed` (D135); a
 # TextField `changed`, where it takes its first text from the data; a
 # FilterCount `shown` (`shown`, `total`), how many of the rows show; a Table
-# `empty` (none), its line while it has no row (D225); a Form the
+# and a Collection `empty` (none), the line while it has no row or no entry
+# (D225); a Form the
 # texts of its scope's `error`, as a Query's (ir.spec)
 # and `timeout` (none) when no answer arrives within the use's timeout, and the
 # texts of its `note`, `unknown` and `repeated` (none; live.spec). The
@@ -130,8 +131,9 @@ type Semantics {
     check control == CodeEditor implies contains(messages.code, "heading") and contains(messages.code, "error") and contains(messages.code, "warning") and contains(messages.code, "note") and contains(messages.code, "marker") and contains(messages.code, "changed")
     check control == CodeView implies contains(messages.code, "heading") and contains(messages.code, "error") and contains(messages.code, "warning") and contains(messages.code, "note") and contains(messages.code, "marker")
     check control == FilterCount implies contains(messages.code, "shown")
-    check all m in messages : control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == ListField or control == MapField or control == OptionalField or control == CodeEditor or control == CodeView or control == FilterCount or control == Form
+    check all m in messages : control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == ListField or control == MapField or control == OptionalField or control == CodeEditor or control == CodeView or control == FilterCount or control == Collection or control == Form
     check all m in messages : control == FilterCount implies m.code == "shown"
+    check all m in messages : control == Collection implies m.code == "empty"
     check all m in messages : control == TextField implies m.code == "changed"
     check all m in messages : control == NaturalField implies m.code == "above"
     check all m in messages : control == DecimalField implies m.code == "empty" or m.code == "negative" or m.code == "malformed" or m.code == "fraction" or m.code == "above"

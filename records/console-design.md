@@ -2096,15 +2096,18 @@ writer cannot tell the one case from the other.
 - *Limit.* When the project leads to no record of the package at all, the list holds the project's own and nothing says
   that others exist.
 
-**D225 A table without a row says so (2026-12-24, order of entaxis-org after the first picture of D222; test:
-`writers/ui-web/tests/browser/depot.spec.mjs`).** *Cause.* A table whose data had no row showed its headings and its
-border. On a page that watches a service this is the normal case, and it looked like a page that had failed to load.
+**D225 A table without a row and a list without an entry say so (2026-12-24, order of entaxis-org after the first picture
+of D222; test: `writers/ui-web/tests/browser/depot.spec.mjs`).** *Cause.* A table whose data had no row showed its
+headings and its border, and a list showed nothing. On a page that watches a service this is the normal case, and it
+looked like a page that had failed to load.
 
-- **The line is a message of the Table**, `empty`, which the kit part `DataTable` takes as `emptyMessage`, such as `No
-  trips yet`. Without one it says `No entries`. A Table of the IR without the message shows nothing, as before.
-- **It stands in the place of the rows**, over all columns, in a body of its own after that of the rows. The style sheet
-  shows it while no row is there, so the runtime does nothing for it. It is no row that a filter counts, a total adds up or
-  a reader sorts.
-- **A table with a row that is known when the page is built** does not hold the line.
+- **The line is the message `empty`** of a Table and of a Collection. The kit parts take it as `emptyMessage`, such as `No
+  trips yet`. `DataTable` and `RowList` say `No entries` without one.
+- **`FieldTable` and `Collection` say nothing without one.** They stand on many pages as plain containers, where a
+  sentence that nobody asked for would appear. A list of steps with ages is a `FieldTable`, so its page gives the text.
+- **It stands in the place of the rows or the entries**: in a table over all columns, in a body of its own after that of
+  the rows; in a list before its entries. The style sheet shows it while nothing else is there, so the runtime does nothing
+  for it. It is no row that a filter counts, a total adds up or a reader sorts.
+- **What has a row or an entry that is known when the page is built** does not hold the line.
 - *Limits.* A filter that hides every row does not bring the line, for the rows are there: the count of the filter says so.
-  The terminal shows the headings alone, as no resolved instance carries the text yet.
+  The terminal shows the headings alone until its resolver is there (terminal-design.md §7).

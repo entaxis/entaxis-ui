@@ -70,7 +70,7 @@ args:
   </Filtered>
   <Query source="parcelList" as="live">
     <Stack id="today">
-      <FieldTable id="live" label="Parcels of today">
+      <FieldTable id="live" label="Parcels of today" emptyMessage="No parcels yet">
         <Each of={live.data.parcels} as="parcel">
           <Inline id="parcel" key={parcel.name}>
             <Label id="name">{parcel.name}</Label>
@@ -82,7 +82,7 @@ args:
           </Inline>
         </Each>
       </FieldTable>
-      <FieldTable id="scans" label="Scans of today">
+      <FieldTable id="scans" label="Scans of today" emptyMessage="No scans yet">
         <Each of={live.data.scans} as="scan">
           <Inline id="scan" key={scan.number}>
             <ClockTime id="when" at={scan.begun}/>

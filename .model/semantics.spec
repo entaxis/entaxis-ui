@@ -72,7 +72,8 @@ enum Control { Form, TextField, NaturalField, IntegerField, DecimalField, Durati
 // person's draft (D136); a CodeView the same but `changed` (D135); a
 // TextField `changed`, where it takes its first text from the data; a
 // FilterCount `shown` (`shown`, `total`), how many of the rows show; a Table
-// `empty` (none), its line while it has no row (D225); a Form the
+// and a Collection `empty` (none), the line while it has no row or no entry
+// (D225); a Form the
 // texts of its scope's `error`, as a Query's (ir.spec)
 // and `timeout` (none) when no answer arrives within the use's timeout, and the
 // texts of its `note`, `unknown` and `repeated` (none; live.spec). The
@@ -129,8 +130,9 @@ spec01::unique(map(self.messages, |item| item.code)),
 !(self.control == Control.CodeEditor) || spec01::contains(map(self.messages, |item| item.code), "heading") && spec01::contains(map(self.messages, |item| item.code), "error") && spec01::contains(map(self.messages, |item| item.code), "warning") && spec01::contains(map(self.messages, |item| item.code), "note") && spec01::contains(map(self.messages, |item| item.code), "marker") && spec01::contains(map(self.messages, |item| item.code), "changed"),
 !(self.control == Control.CodeView) || spec01::contains(map(self.messages, |item| item.code), "heading") && spec01::contains(map(self.messages, |item| item.code), "error") && spec01::contains(map(self.messages, |item| item.code), "warning") && spec01::contains(map(self.messages, |item| item.code), "note") && spec01::contains(map(self.messages, |item| item.code), "marker"),
 !(self.control == Control.FilterCount) || spec01::contains(map(self.messages, |item| item.code), "shown"),
-all(self.messages, |m| self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.ListField || self.control == Control.MapField || self.control == Control.OptionalField || self.control == Control.CodeEditor || self.control == Control.CodeView || self.control == Control.FilterCount || self.control == Control.Form),
+all(self.messages, |m| self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.ListField || self.control == Control.MapField || self.control == Control.OptionalField || self.control == Control.CodeEditor || self.control == Control.CodeView || self.control == Control.FilterCount || self.control == Control.Collection || self.control == Control.Form),
 all(self.messages, |m| !(self.control == Control.FilterCount) || m.code == "shown"),
+all(self.messages, |m| !(self.control == Control.Collection) || m.code == "empty"),
 all(self.messages, |m| !(self.control == Control.TextField) || m.code == "changed"),
 all(self.messages, |m| !(self.control == Control.NaturalField) || m.code == "above"),
 all(self.messages, |m| !(self.control == Control.DecimalField) || (m.code == "empty" || m.code == "negative" || m.code == "malformed" || m.code == "fraction" || m.code == "above")),

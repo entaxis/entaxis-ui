@@ -365,7 +365,8 @@ compares its bytes with the scenario's.
 1. Done: `rows`, `bytes`, `Screen` with the region that scrolls and the field with several lines, and the closing test
    over a tree written by hand (`2-tui/cases/desk.spec`).
 2. The resolver over the components of the kit, and the refusals of §3. It waits for `declares` (§1). Its limit
-   for a frame is written down and measured before step 3.
+   for a frame is written down and measured before step 3. Until then a table without a row shows its headings alone and
+   a list without an entry nothing: the line of both (D225) is a message of the element, which no resolved instance has.
 3. `stroke` in the model, the reader and the page writer.
 4. The rules of width in Spec, then the Rust modules of §1 go.
 5. `frames` in the reader.
