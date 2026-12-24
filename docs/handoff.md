@@ -47,7 +47,7 @@ Each branch is on the remote. None has a commit after 2026-12-18. The conflicts 
 |---|---|---|---|
 | `eui-runhost` | `aa4ffe3` | A program run inside the page: IR, the `<Program>` tag, runtime, serve headers, design record. 16 commits | None: `main` has it as `dbcfa22` (records/console-design.md D209) |
 | `eui-snapshot` | `3f1130a` | Snapshot mode: recorded answers as a declared resource, a single file with no network. 1 commit | None: `main` has recorded answers as a record of the model (D211), and that commit names what it leaves out |
-| `eui-sourcemap` | `f96bf71` | A source map beside each page with stable element IDs. 1 commit | Merge `main` into it, 4 files conflict. Then capture the units again |
+| `eui-sourcemap` | `f96bf71` | A source map beside each page with stable element IDs. 1 commit | Do not land it. The map is built once, new on `main`, when Spec gives a writer the place of a declaration in the file a reader read. The branch is the reference |
 | `feat/web-phone` | `12b099e` | A phone for one SIP call, on the 0.6.x line. 1 commit | Do not land it. A phone on the new line starts from its table of phases (`3-web/entaxis-ui-phone.spec`), its wire profile (`records/phone.md`) and the cases of its browser test. `phone.mjs` is written by hand and is replaced |
 
 ## Work saved on local branches
