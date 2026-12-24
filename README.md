@@ -475,3 +475,8 @@ against all 348 candidates with Core.
 - [Authoring and compiler contract](records/authoring.md) · [Design](entaxis-ui.md)
 - [Tutorial and Linux comparison](records/pages.md) · [Interactive lending](examples/library/README.md)
 - [Conformance and limits](records/review.md) · [Migration](records/migration.md) · [Development checks](DEVELOPMENT.md)
+
+## License
+
+Entaxis UI is licensed under the [Apache License 2.0](LICENSE).
+[THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES) names what comes from others, with the license texts.
