@@ -283,9 +283,14 @@ th {
 td[data-figure], td[data-total], th[data-figures] { text-align: end; }
 td[data-figure], td[data-total] { white-space: nowrap; font-variant-numeric: tabular-nums; }
 tfoot { position: sticky; inset-block-end: 0; z-index: 2; }
-tfoot > tr > th, tfoot > tr > td { background: var(--ui-control); font-weight: var(--ui-weight-strong); border-block-end: 0; }
+tfoot > tr > th, tfoot > tr > td, tfoot > tr > th:first-child, tfoot > tr > td:first-child { background: var(--ui-control); font-weight: var(--ui-weight-strong); border-block-end: 0; }
 tfoot > tr:first-child > th, tfoot > tr:first-child > td { border-block-start: var(--ui-border) solid var(--ui-line); }
-.ui-figure-missing { display: block; color: var(--ui-muted); font-size: var(--ui-text-small); font-weight: normal; }
+.ui-figure-note { display: block; color: var(--ui-muted); font-size: var(--ui-text-small); font-weight: normal; }
+
+/* The line of a table without a row and of a list without an entry (D225): the first one takes its
+   place. A filter that hides every row does not bring it, for the rows are there. */
+.ui-empty, .ui-empty > tr > td { color: var(--ui-muted); }
+table:has(> tbody:not(.ui-empty) > tr) > .ui-empty, ul:has(> li:not(.ui-empty)) > .ui-empty { display: none; }
 
 .ui-sort {
   display: inline-flex;
@@ -593,6 +598,7 @@ th[aria-sort="ascending"] > .ui-sort::after { content: "▲" / ""; }
 .kit-rows:has(> li > .kit-inline > .kit-age) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: var(--ui-space-sm); }
 .kit-rows > li:has(> .kit-inline > .kit-age), .kit-rows > li > .kit-inline:has(> .kit-age) { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
 .kit-rows > li > .kit-inline > .kit-age { text-align: end; }
+.kit-rows > li > .kit-inline:has(> .kit-age) > :last-child { justify-self: start; }
 
 .kit-actions { align-items: flex-start; gap: var(--ui-space-sm); }
 
@@ -4158,7 +4164,7 @@ function sayFigure(el, say, env) {
 
 /**
  * Says the total of the cell `el` of the figures in `cells`, the cells of its column in the rows
- * that show, and beside it how many of them are unknown.
+ * that show, and below it that it is the largest one and how many of them are unknown.
  */
 function sayTotal(el, say, cells, env) {
   const figures = cells.map(cell => cell?.getAttribute("data-figure") ?? null).filter(figure => figure !== null)
@@ -4166,12 +4172,13 @@ function sayTotal(el, say, cells, env) {
   const total = columnTotal(el.getAttribute("data-total"), values)
   const missing = total === undefined ? 0 : figures.length - values.length
   const said = [total === undefined ? fill(say.unknown, {}) : sayUnits(total, say, say.duration === true, env)]
+  if (total !== undefined && say.largest) said.push(fill(say.largest, {}))
   if (missing > 0) said.push(fill(say.missing, {missing}))
   if ([...el.childNodes].map(n => n.textContent).join("\n") === said.join("\n")) return
   el.replaceChildren(...said.map((text, i) => {
     if (i === 0) return text
     const note = el.ownerDocument.createElement("span")
-    note.className = "ui-figure-missing"
+    note.className = "ui-figure-note"
     note.textContent = text
     return note
   }))
@@ -4389,7 +4396,7 @@ export function shownRows(rows, chosen) {
 function filterRows(el) {
   const chosen = {}
   for (const f of el.querySelectorAll("[data-filter]")) chosen[f.getAttribute("data-filter")] = f.querySelector("input:checked")?.value ?? ""
-  const rows = [...el.querySelectorAll("li, tbody > tr")].filter(row => {
+  const rows = [...el.querySelectorAll("li:not(.ui-empty), tbody:not(.ui-empty) > tr")].filter(row => {
     const outer = row.parentElement.closest("li, tr")
     return !outer || !el.contains(outer)
   })

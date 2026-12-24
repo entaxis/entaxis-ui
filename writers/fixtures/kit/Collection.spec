@@ -2,12 +2,12 @@ spec 0.1
 
 package ui::kit
 
-use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
+use ui::{Appearance, Binding, Body, Component, Element, MessageText, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# Each child is one entry in reading order. An empty collection remains addressable.
+# Each child is one entry in reading order. An empty collection remains addressable and shows emptyMessage in the place of its entries, and nothing without one.
 kitCollection : Component {
     symbol = "Collection"
-    parameters = [kitCollection_p_id, kitCollection_p_label]
+    parameters = [kitCollection_p_id, kitCollection_p_label, kitCollection_p_emptyMessage]
     slots = [kitCollection_s_children]
     body = kitCollection_n0
 }
@@ -20,6 +20,11 @@ kitCollection_p_id : Parameter {
 kitCollection_p_label : Parameter {
     name = "label"
     valueType = "Text"
+}
+
+kitCollection_p_emptyMessage : Parameter {
+    name = "emptyMessage"
+    valueType = "Option<Text>"
 }
 
 kitCollection_s_children : SlotDecl {
@@ -63,6 +68,26 @@ kitCollection_n0_sem : Semantics {
     role = Collection
     control = Collection
     label = kitCollection_n0_label
+    messages = [kitCollection_n0_emptyMessage]
+}
+
+kitCollection_n0_emptyMessage : MessageText {
+    code = "empty"
+    text = kitCollection_n0_emptyMessage_text
+}
+
+kitCollection_n0_emptyMessage_text : TextRuns {
+    runs = [kitCollection_n0_emptyMessage_text_r0]
+}
+
+kitCollection_n0_emptyMessage_text_r0 : Run {
+    form = Binding
+    binding = kitCollection_n0_emptyMessage_text_r0_v
+}
+
+kitCollection_n0_emptyMessage_text_r0_v : Binding {
+    expression = "emptyMessage"
+    dependencies = ["emptyMessage"]
 }
 
 kitCollection_n0_label : TextRuns {

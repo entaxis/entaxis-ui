@@ -4,10 +4,10 @@ package ui::kit;
 
 use ui;
 
-// A table of rows and columns; its first child may be its TableCaption, then TableRow elements of TableHeader and TableCell components. Leading rows of header cells head the columns; a header cell in another row heads its row.
+// A table of rows and columns; its first child may be its TableCaption, then TableRow elements of TableHeader and TableCell components. Leading rows of header cells head the columns; a header cell in another row heads its row. While it has no other row it shows emptyMessage in their place.
 Component kitDataTable {
     symbol: "DataTable";
-    parameters: [kitDataTable_p_id];
+    parameters: [kitDataTable_p_id, kitDataTable_p_emptyMessage];
     slots: [kitDataTable_s_children];
     body: kitDataTable_n0;
 }
@@ -15,6 +15,12 @@ Component kitDataTable {
 Parameter kitDataTable_p_id {
     name: "id";
     valueType: "Text";
+}
+
+Parameter kitDataTable_p_emptyMessage {
+    name: "emptyMessage";
+    valueType: "Text";
+    default: "No entries";
 }
 
 SlotDecl kitDataTable_s_children {
@@ -31,12 +37,36 @@ Element kitDataTable_n0_el {
     id: "n0";
     kind: ui::ElementKind.Table;
     anchor: kitDataTable_n0_id;
+    semantics: kitDataTable_n0_sem;
     children: [kitDataTable_n1];
 }
 
 Binding kitDataTable_n0_id {
     expression: "id";
     dependencies: ["id"];
+}
+
+Semantics kitDataTable_n0_sem {
+    messages: [kitDataTable_n0_emptyMessage];
+}
+
+MessageText kitDataTable_n0_emptyMessage {
+    code: "empty";
+    text: kitDataTable_n0_emptyMessage_text;
+}
+
+TextRuns kitDataTable_n0_emptyMessage_text {
+    runs: [kitDataTable_n0_emptyMessage_text_r0];
+}
+
+Run kitDataTable_n0_emptyMessage_text_r0 {
+    form: ui::RunForm.Binding;
+    binding: kitDataTable_n0_emptyMessage_text_r0_v;
+}
+
+Binding kitDataTable_n0_emptyMessage_text_r0_v {
+    expression: "emptyMessage";
+    dependencies: ["emptyMessage"];
 }
 
 Body kitDataTable_n1 {

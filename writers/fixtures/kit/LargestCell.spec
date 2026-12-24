@@ -4,10 +4,10 @@ package ui::kit
 
 use ui::{Binding, Body, Component, Element, MessageText, Parameter, Run, Semantics, TextRuns}
 
-# A cell of one of the last rows of a DataTable with the largest of the numbers or durations of its column in the rows that show, for what does not add up, such as a level. missingMessage stands beside it, filled with how many of them are unknown; without a known one it shows unknownMessage.
+# A cell of one of the last rows of a DataTable with the largest of the numbers or durations of its column in the rows that show, for what does not add up, such as a level. largestMessage stands below it, so that nobody reads it as a sum, and missingMessage, filled with how many of them are unknown; without a known one it shows unknownMessage.
 kitLargestCell : Component {
     symbol = "LargestCell"
-    parameters = [kitLargestCell_p_id, kitLargestCell_p_unit, kitLargestCell_p_digits, kitLargestCell_p_unknownMessage, kitLargestCell_p_missingMessage]
+    parameters = [kitLargestCell_p_id, kitLargestCell_p_unit, kitLargestCell_p_digits, kitLargestCell_p_unknownMessage, kitLargestCell_p_missingMessage, kitLargestCell_p_largestMessage]
     body = kitLargestCell_n0
 }
 
@@ -36,6 +36,12 @@ kitLargestCell_p_missingMessage : Parameter {
     name = "missingMessage"
     valueType = "Text"
     default = "{missing} unknown"
+}
+
+kitLargestCell_p_largestMessage : Parameter {
+    name = "largestMessage"
+    valueType = "Text"
+    default = "largest"
 }
 
 kitLargestCell_n0 : Body {
@@ -78,7 +84,7 @@ kitLargestCell_n0_digits : Binding {
 }
 
 kitLargestCell_n0_sem : Semantics {
-    messages = [kitLargestCell_n0_unknownMessage, kitLargestCell_n0_missingMessage]
+    messages = [kitLargestCell_n0_unknownMessage, kitLargestCell_n0_missingMessage, kitLargestCell_n0_largestMessage]
 }
 
 kitLargestCell_n0_unknownMessage : MessageText {
@@ -117,4 +123,23 @@ kitLargestCell_n0_missingMessage_text_r0 : Run {
 kitLargestCell_n0_missingMessage_text_r0_v : Binding {
     expression = "missingMessage"
     dependencies = ["missingMessage"]
+}
+
+kitLargestCell_n0_largestMessage : MessageText {
+    code = "largest"
+    text = kitLargestCell_n0_largestMessage_text
+}
+
+kitLargestCell_n0_largestMessage_text : TextRuns {
+    runs = [kitLargestCell_n0_largestMessage_text_r0]
+}
+
+kitLargestCell_n0_largestMessage_text_r0 : Run {
+    form = Binding
+    binding = kitLargestCell_n0_largestMessage_text_r0_v
+}
+
+kitLargestCell_n0_largestMessage_text_r0_v : Binding {
+    expression = "largestMessage"
+    dependencies = ["largestMessage"]
 }

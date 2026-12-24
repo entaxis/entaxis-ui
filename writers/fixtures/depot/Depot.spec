@@ -1561,7 +1561,7 @@ depot_n52 : Body {
 
 depot_n52_call : Call {
     component = ui::kit::kitFieldTable
-    arguments = [depot_n52_a_id, depot_n52_a_label]
+    arguments = [depot_n52_a_id, depot_n52_a_label, depot_n52_a_emptyMessage]
     slots = [depot_n52_children]
 }
 
@@ -1575,6 +1575,12 @@ depot_n52_a_label : Argument {
     parameter = "label"
     form = Literal
     literal = "Parcels of today"
+}
+
+depot_n52_a_emptyMessage : Argument {
+    parameter = "emptyMessage"
+    form = Literal
+    literal = "No parcels yet"
 }
 
 depot_n52_children : SlotFill {
@@ -1759,7 +1765,7 @@ depot_n59 : Body {
 
 depot_n59_call : Call {
     component = ui::kit::kitFieldTable
-    arguments = [depot_n59_a_id, depot_n59_a_label]
+    arguments = [depot_n59_a_id, depot_n59_a_label, depot_n59_a_emptyMessage]
     slots = [depot_n59_children]
 }
 
@@ -1773,6 +1779,12 @@ depot_n59_a_label : Argument {
     parameter = "label"
     form = Literal
     literal = "Scans of today"
+}
+
+depot_n59_a_emptyMessage : Argument {
+    parameter = "emptyMessage"
+    form = Literal
+    literal = "No scans yet"
 }
 
 depot_n59_children : SlotFill {
@@ -2007,7 +2019,7 @@ depot_n66 : Body {
 
 depot_n66_call : Call {
     component = ui::kit::kitDataTable
-    arguments = [depot_n66_a_id]
+    arguments = [depot_n66_a_id, depot_n66_a_emptyMessage]
     slots = [depot_n66_children]
 }
 
@@ -2015,6 +2027,12 @@ depot_n66_a_id : Argument {
     parameter = "id"
     form = Literal
     literal = "vans"
+}
+
+depot_n66_a_emptyMessage : Argument {
+    parameter = "emptyMessage"
+    form = Literal
+    literal = "No trips yet"
 }
 
 depot_n66_children : SlotFill {

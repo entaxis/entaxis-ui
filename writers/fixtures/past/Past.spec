@@ -2,9 +2,9 @@ spec 0.1
 
 package past
 
-use ui::{Argument, Binding, Body, Call, Component, MessageText, Parameter, Query, Run, SlotFill, TextRuns}
+use ui::{Argument, Binding, Body, Call, Component, Element, MessageText, Parameter, Query, Repeat, Run, SlotFill, TextRuns}
 
-# Figures with their past behind them; six known when the page is built, one of them without a point, and one that the page reads from its service.
+# Figures with their past behind them; six known when the page is built, one of them without a point, and one that the page reads from its service, with the pages of the site in a table from another list of the same answer.
 past : Component {
     symbol = "Past"
     parameters = [past_p_report]
@@ -978,7 +978,7 @@ past_n29 : Body {
 }
 
 past_n29_call : Call {
-    component = ui::kit::kitKpiRow
+    component = ui::kit::kitStack
     arguments = [past_n29_a_id]
     slots = [past_n29_children]
 }
@@ -991,7 +991,7 @@ past_n29_a_id : Argument {
 
 past_n29_children : SlotFill {
     slot = "children"
-    content = [past_n30]
+    content = [past_n30, past_n35]
 }
 
 past_n30 : Body {
@@ -1000,7 +1000,7 @@ past_n30 : Body {
 }
 
 past_n30_call : Call {
-    component = ui::kit::kitKpi
+    component = ui::kit::kitKpiRow
     arguments = [past_n30_a_id]
     slots = [past_n30_children]
 }
@@ -1008,12 +1008,12 @@ past_n30_call : Call {
 past_n30_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "visits"
+    literal = "figures"
 }
 
 past_n30_children : SlotFill {
     slot = "children"
-    content = [past_n31, past_n32, past_n33]
+    content = [past_n31]
 }
 
 past_n31 : Body {
@@ -1022,7 +1022,7 @@ past_n31 : Body {
 }
 
 past_n31_call : Call {
-    component = ui::kit::kitKpiValue
+    component = ui::kit::kitKpi
     arguments = [past_n31_a_id]
     slots = [past_n31_children]
 }
@@ -1030,31 +1030,12 @@ past_n31_call : Call {
 past_n31_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "value"
+    literal = "visits"
 }
 
 past_n31_children : SlotFill {
     slot = "children"
-    content = [past_n31_text]
-}
-
-past_n31_text : Body {
-    form = TextRuns
-    runs = past_n31_runs
-}
-
-past_n31_runs : TextRuns {
-    runs = [past_n31_r0]
-}
-
-past_n31_r0 : Run {
-    form = Binding
-    binding = past_n31_r0_v
-}
-
-past_n31_r0_v : Binding {
-    expression = "visits.data.now"
-    dependencies = ["visits.data.now"]
+    content = [past_n32, past_n33, past_n34]
 }
 
 past_n32 : Body {
@@ -1063,7 +1044,7 @@ past_n32 : Body {
 }
 
 past_n32_call : Call {
-    component = ui::kit::kitKpiLabel
+    component = ui::kit::kitKpiValue
     arguments = [past_n32_a_id]
     slots = [past_n32_children]
 }
@@ -1071,7 +1052,7 @@ past_n32_call : Call {
 past_n32_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "label"
+    literal = "value"
 }
 
 past_n32_children : SlotFill {
@@ -1089,8 +1070,13 @@ past_n32_runs : TextRuns {
 }
 
 past_n32_r0 : Run {
-    form = Literal
-    literal = "Visits"
+    form = Binding
+    binding = past_n32_r0_v
+}
+
+past_n32_r0_v : Binding {
+    expression = "visits.data.now"
+    dependencies = ["visits.data.now"]
 }
 
 past_n33 : Body {
@@ -1099,23 +1085,329 @@ past_n33 : Body {
 }
 
 past_n33_call : Call {
-    component = ui::kit::kitKpiLine
-    arguments = [past_n33_a_id, past_n33_a_points]
+    component = ui::kit::kitKpiLabel
+    arguments = [past_n33_a_id]
+    slots = [past_n33_children]
 }
 
 past_n33_a_id : Argument {
     parameter = "id"
     form = Literal
+    literal = "label"
+}
+
+past_n33_children : SlotFill {
+    slot = "children"
+    content = [past_n33_text]
+}
+
+past_n33_text : Body {
+    form = TextRuns
+    runs = past_n33_runs
+}
+
+past_n33_runs : TextRuns {
+    runs = [past_n33_r0]
+}
+
+past_n33_r0 : Run {
+    form = Literal
+    literal = "Visits"
+}
+
+past_n34 : Body {
+    form = Call
+    call = past_n34_call
+}
+
+past_n34_call : Call {
+    component = ui::kit::kitKpiLine
+    arguments = [past_n34_a_id, past_n34_a_points]
+}
+
+past_n34_a_id : Argument {
+    parameter = "id"
+    form = Literal
     literal = "line"
 }
 
-past_n33_a_points : Argument {
+past_n34_a_points : Argument {
     parameter = "points"
     form = Binding
-    value = past_n33_a_points_v
+    value = past_n34_a_points_v
 }
 
-past_n33_a_points_v : Binding {
+past_n34_a_points_v : Binding {
     expression = "visits.data.past"
     dependencies = ["visits.data.past"]
+}
+
+past_n35 : Body {
+    form = Call
+    call = past_n35_call
+}
+
+past_n35_call : Call {
+    component = ui::kit::kitDataTable
+    arguments = [past_n35_a_id]
+    slots = [past_n35_children]
+}
+
+past_n35_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "pages"
+}
+
+past_n35_children : SlotFill {
+    slot = "children"
+    content = [past_n36, past_n39, past_n43]
+}
+
+past_n36 : Body {
+    form = Element
+    element = past_n36_el
+}
+
+past_n36_el : Element {
+    id = "head"
+    kind = TableRow
+    children = [past_n37, past_n38]
+}
+
+past_n37 : Body {
+    form = Call
+    call = past_n37_call
+}
+
+past_n37_call : Call {
+    component = ui::kit::kitSortHeader
+    arguments = [past_n37_a_id]
+    slots = [past_n37_children]
+}
+
+past_n37_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "name"
+}
+
+past_n37_children : SlotFill {
+    slot = "children"
+    content = [past_n37_text]
+}
+
+past_n37_text : Body {
+    form = TextRuns
+    runs = past_n37_runs
+}
+
+past_n37_runs : TextRuns {
+    runs = [past_n37_r0]
+}
+
+past_n37_r0 : Run {
+    form = Literal
+    literal = "Page"
+}
+
+past_n38 : Body {
+    form = Call
+    call = past_n38_call
+}
+
+past_n38_call : Call {
+    component = ui::kit::kitSortHeader
+    arguments = [past_n38_a_id]
+    slots = [past_n38_children]
+}
+
+past_n38_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "visits"
+}
+
+past_n38_children : SlotFill {
+    slot = "children"
+    content = [past_n38_text]
+}
+
+past_n38_text : Body {
+    form = TextRuns
+    runs = past_n38_runs
+}
+
+past_n38_runs : TextRuns {
+    runs = [past_n38_r0]
+}
+
+past_n38_r0 : Run {
+    form = Literal
+    literal = "Visits"
+}
+
+past_n39 : Body {
+    form = Repeat
+    repeat = past_n39_repeat
+}
+
+past_n39_repeat : Repeat {
+    collection = past_n39_of
+    item = "page"
+    key = past_key_ao
+    body = past_n40
+}
+
+past_n39_of : Binding {
+    expression = "visits.data.pages"
+    resultType = "List"
+    dependencies = ["visits.data.pages"]
+}
+
+past_key_ao : Binding {
+    expression = "page.name"
+    dependencies = ["page.name"]
+}
+
+past_n40 : Body {
+    form = Element
+    element = past_n40_el
+}
+
+past_n40_el : Element {
+    id = "page"
+    kind = TableRow
+    children = [past_n41, past_n42]
+}
+
+past_n41 : Body {
+    form = Call
+    call = past_n41_call
+}
+
+past_n41_call : Call {
+    component = ui::kit::kitTableCell
+    arguments = [past_n41_a_id]
+    slots = [past_n41_children]
+}
+
+past_n41_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "name"
+}
+
+past_n41_children : SlotFill {
+    slot = "children"
+    content = [past_n41_text]
+}
+
+past_n41_text : Body {
+    form = TextRuns
+    runs = past_n41_runs
+}
+
+past_n41_runs : TextRuns {
+    runs = [past_n41_r0]
+}
+
+past_n41_r0 : Run {
+    form = Binding
+    binding = past_n41_r0_v
+}
+
+past_n41_r0_v : Binding {
+    expression = "page.name"
+    dependencies = ["page.name"]
+}
+
+past_n42 : Body {
+    form = Call
+    call = past_n42_call
+}
+
+past_n42_call : Call {
+    component = ui::kit::kitFigureCell
+    arguments = [past_n42_a_id, past_n42_a_number]
+}
+
+past_n42_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "visits"
+}
+
+past_n42_a_number : Argument {
+    parameter = "number"
+    form = Binding
+    value = past_n42_a_number_v
+}
+
+past_n42_a_number_v : Binding {
+    expression = "page.visits"
+    dependencies = ["page.visits"]
+}
+
+past_n43 : Body {
+    form = Element
+    element = past_n43_el
+}
+
+past_n43_el : Element {
+    id = "total"
+    kind = TableRow
+    children = [past_n44, past_n45]
+}
+
+past_n44 : Body {
+    form = Call
+    call = past_n44_call
+}
+
+past_n44_call : Call {
+    component = ui::kit::kitTableHeader
+    arguments = [past_n44_a_id]
+    slots = [past_n44_children]
+}
+
+past_n44_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "name"
+}
+
+past_n44_children : SlotFill {
+    slot = "children"
+    content = [past_n44_text]
+}
+
+past_n44_text : Body {
+    form = TextRuns
+    runs = past_n44_runs
+}
+
+past_n44_runs : TextRuns {
+    runs = [past_n44_r0]
+}
+
+past_n44_r0 : Run {
+    form = Literal
+    literal = "Total"
+}
+
+past_n45 : Body {
+    form = Call
+    call = past_n45_call
+}
+
+past_n45_call : Call {
+    component = ui::kit::kitSumCell
+    arguments = [past_n45_a_id]
+}
+
+past_n45_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "visits"
 }

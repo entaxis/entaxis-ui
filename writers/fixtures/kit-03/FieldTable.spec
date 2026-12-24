@@ -4,10 +4,10 @@ package ui::kit;
 
 use ui;
 
-// A labelled collection shown as ruled rows, such as the fields of a type; the first part of each entry stands in a column of the key measure.
+// A labelled collection shown as ruled rows, such as the fields of a type; the first part of each entry stands in a column of the key measure. While it has no row it shows emptyMessage in their place, and nothing without one.
 Component kitFieldTable {
     symbol: "FieldTable";
-    parameters: [kitFieldTable_p_id, kitFieldTable_p_label];
+    parameters: [kitFieldTable_p_id, kitFieldTable_p_label, kitFieldTable_p_emptyMessage];
     slots: [kitFieldTable_s_children];
     body: kitFieldTable_n0;
 }
@@ -20,6 +20,11 @@ Parameter kitFieldTable_p_id {
 Parameter kitFieldTable_p_label {
     name: "label";
     valueType: "Text";
+}
+
+Parameter kitFieldTable_p_emptyMessage {
+    name: "emptyMessage";
+    valueType: "Option<Text>";
 }
 
 SlotDecl kitFieldTable_s_children {
@@ -63,6 +68,26 @@ Semantics kitFieldTable_n0_sem {
     role: ui::Role.Collection;
     control: ui::Control.Collection;
     label: kitFieldTable_n0_label;
+    messages: [kitFieldTable_n0_emptyMessage];
+}
+
+MessageText kitFieldTable_n0_emptyMessage {
+    code: "empty";
+    text: kitFieldTable_n0_emptyMessage_text;
+}
+
+TextRuns kitFieldTable_n0_emptyMessage_text {
+    runs: [kitFieldTable_n0_emptyMessage_text_r0];
+}
+
+Run kitFieldTable_n0_emptyMessage_text_r0 {
+    form: ui::RunForm.Binding;
+    binding: kitFieldTable_n0_emptyMessage_text_r0_v;
+}
+
+Binding kitFieldTable_n0_emptyMessage_text_r0_v {
+    expression: "emptyMessage";
+    dependencies: ["emptyMessage"];
 }
 
 TextRuns kitFieldTable_n0_label {

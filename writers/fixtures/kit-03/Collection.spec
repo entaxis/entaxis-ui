@@ -4,10 +4,10 @@ package ui::kit;
 
 use ui;
 
-// Each child is one entry in reading order. An empty collection remains addressable.
+// Each child is one entry in reading order. An empty collection remains addressable and shows emptyMessage in the place of its entries, and nothing without one.
 Component kitCollection {
     symbol: "Collection";
-    parameters: [kitCollection_p_id, kitCollection_p_label];
+    parameters: [kitCollection_p_id, kitCollection_p_label, kitCollection_p_emptyMessage];
     slots: [kitCollection_s_children];
     body: kitCollection_n0;
 }
@@ -20,6 +20,11 @@ Parameter kitCollection_p_id {
 Parameter kitCollection_p_label {
     name: "label";
     valueType: "Text";
+}
+
+Parameter kitCollection_p_emptyMessage {
+    name: "emptyMessage";
+    valueType: "Option<Text>";
 }
 
 SlotDecl kitCollection_s_children {
@@ -63,6 +68,26 @@ Semantics kitCollection_n0_sem {
     role: ui::Role.Collection;
     control: ui::Control.Collection;
     label: kitCollection_n0_label;
+    messages: [kitCollection_n0_emptyMessage];
+}
+
+MessageText kitCollection_n0_emptyMessage {
+    code: "empty";
+    text: kitCollection_n0_emptyMessage_text;
+}
+
+TextRuns kitCollection_n0_emptyMessage_text {
+    runs: [kitCollection_n0_emptyMessage_text_r0];
+}
+
+Run kitCollection_n0_emptyMessage_text_r0 {
+    form: ui::RunForm.Binding;
+    binding: kitCollection_n0_emptyMessage_text_r0_v;
+}
+
+Binding kitCollection_n0_emptyMessage_text_r0_v {
+    expression: "emptyMessage";
+    dependencies: ["emptyMessage"];
 }
 
 TextRuns kitCollection_n0_label {

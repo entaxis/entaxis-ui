@@ -2,12 +2,12 @@ spec 0.1
 
 package ui::kit
 
-use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
+use ui::{Appearance, Binding, Body, Component, Element, MessageText, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# A labelled collection of rows ruled apart from one another, such as OpenRow components.
+# A labelled collection of rows ruled apart from one another, such as OpenRow components. While it has none it shows emptyMessage in their place.
 kitRowList : Component {
     symbol = "RowList"
-    parameters = [kitRowList_p_id, kitRowList_p_label]
+    parameters = [kitRowList_p_id, kitRowList_p_label, kitRowList_p_emptyMessage]
     slots = [kitRowList_s_children]
     body = kitRowList_n0
 }
@@ -20,6 +20,12 @@ kitRowList_p_id : Parameter {
 kitRowList_p_label : Parameter {
     name = "label"
     valueType = "Text"
+}
+
+kitRowList_p_emptyMessage : Parameter {
+    name = "emptyMessage"
+    valueType = "Text"
+    default = "No entries"
 }
 
 kitRowList_s_children : SlotDecl {
@@ -63,6 +69,26 @@ kitRowList_n0_sem : Semantics {
     role = Collection
     control = Collection
     label = kitRowList_n0_label
+    messages = [kitRowList_n0_emptyMessage]
+}
+
+kitRowList_n0_emptyMessage : MessageText {
+    code = "empty"
+    text = kitRowList_n0_emptyMessage_text
+}
+
+kitRowList_n0_emptyMessage_text : TextRuns {
+    runs = [kitRowList_n0_emptyMessage_text_r0]
+}
+
+kitRowList_n0_emptyMessage_text_r0 : Run {
+    form = Binding
+    binding = kitRowList_n0_emptyMessage_text_r0_v
+}
+
+kitRowList_n0_emptyMessage_text_r0_v : Binding {
+    expression = "emptyMessage"
+    dependencies = ["emptyMessage"]
 }
 
 kitRowList_n0_label : TextRuns {
