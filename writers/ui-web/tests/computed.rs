@@ -35,12 +35,16 @@ fn root() -> PathBuf {
 
 /// The unit in Spec 0.3, each text through `edit` (name, text).
 fn model(edit: &dyn Fn(&str, String) -> String) -> v2::Model {
+    unit(UNITS, edit)
+}
+
+fn unit(dirs: [&str; 4], edit: &dyn Fn(&str, String) -> String) -> v2::Model {
     let mut sources = Vec::new();
-    for dir in UNITS {
+    for dir in dirs {
         let entries = std::fs::read_dir(root().join(dir)).unwrap_or_else(|e| panic!("{dir}: {e}"));
         for path in entries.map(|e| e.expect("an entry").path()) {
             let file = path.file_name().expect("a name").to_str().expect("UTF-8");
-            if file.ends_with(".spec") && file != ".spec" {
+            if file.ends_with(".spec") && !file.starts_with('.') {
                 let text = std::fs::read_to_string(&path).expect("a unit");
                 let name = format!("{dir}/{file}");
                 sources.push(SourceFile {
@@ -123,8 +127,12 @@ fn answer(model: v2::Model, state: Json) -> WriterAnswer {
 }
 
 fn page(answer: &WriterAnswer) -> &str {
+    page_named(answer, "progress.html")
+}
+
+fn page_named<'a>(answer: &'a WriterAnswer, name: &str) -> &'a str {
     assert!(answer.diagnostics.is_empty(), "{:#?}", answer.diagnostics);
-    let page = answer.files.iter().find(|f| f.path() == "progress.html");
+    let page = answer.files.iter().find(|f| f.path() == name);
     page.expect("the page").text().expect("a text file")
 }
 
@@ -359,4 +367,118 @@ fn a_name_of_a_param_and_a_state_field_is_refused() {
     let refused = message(&answer(model, state));
     let expected = "`share` names a param and a state field of gov::Progress";
     assert!(refused.contains(expected), "{refused}");
+}
+
+/// A page that reads an instance of a system from the service that Spec builds
+/// of it (records/console-design.md D227). `task writers:service` builds both.
+const GAUGES: [&str; 4] = [
+    ".model",
+    "writers/fixtures/kit-03",
+    "writers/fixtures/jsx/gauges",
+    "writers/fixtures/gauges",
+];
+const PROGRAM: &str = "writers/fixtures/jsx/gauges/program.spec";
+const TRANSPORT: &str = "writers/fixtures/jsx/gauges/transport.spec";
+const GAUGES_SCREEN: &str = "writers/fixtures/gauges/Gauges.spec";
+const GAUGES_PAGE: &str = "writers/ui-web/tests/golden/gauges-page/gauges.html";
+
+/// The page with `from` as `to` in the unit `file`.
+fn gauges(file: &str, from: &str, to: &str) -> WriterAnswer {
+    let edit = |name: &str, text: String| match name == file {
+        true => {
+            assert!(text.contains(from), "{file}: {from}");
+            text.replace(from, to)
+        }
+        false => text,
+    };
+    answer(unit(GAUGES, &edit), json!({}))
+}
+
+/// The page describes of the system what it reads and nothing else: neither
+/// the operation, nor the state field and the sum that no binding names.
+#[test]
+fn a_page_reads_the_lets_of_a_served_program() {
+    let answer = gauges(PROGRAM, "", "");
+    let page = page_named(&answer, "gauges.html");
+    let golden = root().join(GAUGES_PAGE);
+    if std::env::var_os("UI_WEB_BLESS").is_some() {
+        std::fs::create_dir_all(golden.parent().expect("a directory")).expect("a directory");
+        std::fs::write(&golden, page).expect("the golden page");
+    }
+    let (_, rest) = page.split_once("\"meters::Station\":").expect("the system");
+    let mut read = serde_json::Deserializer::from_str(rest).into_iter::<Json>();
+    let system = read.next().expect("its type").expect("JSON");
+    let fields = system["fields"].as_array().expect("its fields");
+    let names: Vec<_> = fields.iter().map(|f| (&f["name"], &f["of"])).collect();
+    assert_eq!(system["system"], json!(true));
+    let lets = ["gauges", "shares", "mean", "begun"].map(|name| (json!(name), json!("lets")));
+    assert_eq!(names, lets.each_ref().map(|(name, of)| (name, of)));
+    let expected = std::fs::read_to_string(&golden).expect("the golden page");
+    assert!(page == expected, "the page differs from {GAUGES_PAGE}");
+}
+
+/// What a page does not read of the system leaves the page as it is: a let of a
+/// type that no page decodes, and a param and a state field of one name. Each
+/// refuses a page that reads it.
+#[test]
+fn what_no_page_reads_of_a_system_is_refused_when_the_page_reads_it() {
+    let cases = [
+        (
+            "    let mean: Int =",
+            "    let wait: Duration = 1.5;\n    let mean: Int =",
+            "the field `wait`",
+        ),
+        (
+            "    state { readings",
+            "    params { wait: Int = 0; }\n    state { wait: Int = 0; readings",
+            "the field `wait`: a param and a state field have this name",
+        ),
+    ];
+    for (from, to, expected) in cases {
+        page_named(&gauges(PROGRAM, from, to), "gauges.html");
+        let edit = |name: &str, text: String| match name {
+            PROGRAM => replaced(&text, from, to),
+            GAUGES_SCREEN => text.replace("\"station.data.mean\"", "\"station.data.wait\""),
+            _ => text,
+        };
+        let refused = message(&answer(unit(GAUGES, &edit), json!({})));
+        assert!(refused.contains(expected), "{refused}\nlacks: {expected}");
+    }
+}
+
+/// A name that the types of the program do not have refuses the page, and so
+/// does an answer that is more than one instance or in no form of its values.
+#[test]
+fn a_page_that_a_served_program_cannot_answer_is_refused_by_name() {
+    let cases = [
+        (
+            GAUGES_SCREEN,
+            "\"share.percent\"",
+            "\"share.part\"",
+            "`share` is a meters::Share, which declares no field `part`",
+        ),
+        (
+            GAUGES_SCREEN,
+            "\"station.data.shares\"",
+            "\"station.data.parts\"",
+            "`station.data` is a meters::Station, which declares no field `parts`",
+        ),
+        (
+            TRANSPORT,
+            "\"meters::Station\"",
+            "\"List<meters::Station>\"",
+            "the answer type List<meters::Station>: of the system meters::Station a query reads \
+             one instance",
+        ),
+        (
+            TRANSPORT,
+            "    values: ui::ValueModel.SpecModel2;\n",
+            "",
+            "the use says `values: ui::ValueModel.SpecModel2`",
+        ),
+    ];
+    for (file, from, to, expected) in cases {
+        let refused = message(&gauges(file, from, to));
+        assert!(refused.contains(expected), "{refused}\nlacks: {expected}");
+    }
 }

@@ -1,6 +1,7 @@
 //! UI writer integration gates. All commands use the same verified Spec
 //! executable, including those started from a fixture or the browser tests.
 
+mod gauges;
 mod old;
 mod output;
 mod pages;
@@ -395,6 +396,7 @@ impl Build {
             .env("UI_WEB_CONSOLE_MOVED", todo.join("moved"))
             .env("UI_WEB_PROJECT", todo.join("project"))
             .env("UI_WEB_SITE", self.root.join(LIVE))
+            .env("UI_WEB_GAUGES", self.root.join(gauges::SITE))
             .args([
                 "playwright",
                 "test",
@@ -402,15 +404,13 @@ impl Build {
                 "playwright.service.config.mjs",
                 "--workers=1",
             ]);
+        let services = FIXTURES.iter().chain([&gauges::GAUGES]);
+        for (fixture, name) in services.zip(["SERVICE4", "SERVICE4_KINDS", "SERVICE4_GAUGES"]) {
+            let built = self.root.join(fixture.service).join("build/go");
+            cmd.env(format!("UI_WEB_{name}"), built.join(fixture.name));
+        }
         for (fixture, suffix) in FIXTURES.iter().zip(["", "_KINDS"]) {
             cmd.env(
-                format!("UI_WEB_SERVICE4{suffix}"),
-                self.root
-                    .join(fixture.service)
-                    .join("build/go")
-                    .join(fixture.name),
-            )
-            .env(
                 format!("UI_WEB_CONSOLE4{suffix}"),
                 self.root
                     .join(CONSOLES)
@@ -451,6 +451,7 @@ impl Build {
         for fixture in &FIXTURES {
             self.service4(fixture)?;
         }
+        self.gauges()?;
         let [mut install, mut browser] = self.browser();
         self.browser_outputs(browser.get_current_dir().unwrap())?;
         run(&mut install)?;

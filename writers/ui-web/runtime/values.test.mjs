@@ -9,7 +9,7 @@ import {readFileSync} from "node:fs"
 import {test} from "node:test"
 import {
   EntryError, EntryProblem, HttpError, MODEL1, MODEL2, Member, Tagged, Unknown, ValueError, buildRequest, canonical,
-  count, decodeAnswer, decodeJson, draftOf, entryProblem, equal, evaluate, integerEntry, liveBooleans,
+  count, decodeAnswer, decodeJson, draftOf, entryProblem, equal, evaluate, figureText, figureUnits, integerEntry, itemKeys, liveBooleans,
   order, parseJson, partsText, queryString, runErrorOf, same, seconds, stringifyJson, tagged,
   taggedRecord, textOf,
 } from "./app.js"
@@ -511,4 +511,89 @@ test("the console's fire4 sends a member a Choice gives with its closed set on s
     levels: {kind: "list", items: [{kind: "member", name: "Low"}, {kind: "member", name: "High"}]},
     rates: {kind: "list", items: [{kind: "list", items: [{kind: "member", name: "High"}, {kind: "member", name: "1.25"}]}]},
   })
+})
+
+// An instance of a system, as a service that Spec builds of it answers it (D227): the names a page
+// reads, each by the type its program declares.
+const list = item => named("List", item)
+const text = value => ({kind: "string", value})
+const whole = value => ({kind: "int", value})
+const items = (...values) => ({kind: "list", items: values})
+const record = (type, fields) => ({kind: "record", type, fields: Object.entries(fields).map(([field, value]) => ({field, value}))})
+const STATION = {
+  "meters::Station": {system: true, fields: [
+    {name: "place", type: named("Option", named("Text")), of: "params"},
+    {name: "phase", type: {kind: "enum", members: ["Open", "Shut"]}, of: "state"},
+    {name: "gauges", type: list(named("meters::Gauge")), of: "lets"},
+    {name: "costs", type: named("Map", named("Text"), named("Decimal")), of: "lets"},
+  ]},
+  "meters::Gauge": {fields: [
+    {name: "name", type: named("Text"), required: true},
+    {name: "value", type: named("Natural"), required: true},
+    {name: "mood", type: named("meters::Mood"), required: false, default: "Calm"},
+  ]},
+  "meters::Mood": {members: ["Calm", "Loud"]},
+}
+const station = (lets, more = {}) => decodeAnswer(STATION, "meters::Station",
+  {name: "meters::station", type: "meters::Station", lets, ...more}, [], V2)
+const gauge = fields => record("meters::Gauge", fields)
+const unknown = value => value instanceof Unknown && textOf(value) === "unknown"
+
+test("what a page reads of an instance of a system is the value of its kind, a whole number to its last digit", () => {
+  const read = station(
+    {gauges: items(gauge({name: text("north"), value: whole(-5), mood: {kind: "member", type: "meters::Mood", name: "Loud"}, seen: whole(1)}),
+      gauge({name: text("south"), value: whole(9007199254740993n), mood: {kind: "member", type: "meters::Mood", name: "Calm"}})),
+    costs: {kind: "map", entries: [{key: text("north"), value: {kind: "decimal", value: "0.50"}}]}, other: {kind: "secret"}},
+    {params: {place: {kind: "null"}}, state: {phase: {kind: "member", type: "meters::Station.phase", name: "Open"}}, commands: [{name: "note"}]},
+  )
+  assert.deepEqual(read.gauges.map(g => [g.name, textOf(g.value), textOf(g.mood)]), [["north", "-5", "Loud"], ["south", "9007199254740993", "Calm"]])
+  assert.equal(figureText(figureUnits(textOf(read.gauges[1].value))), "9\u202f007\u202f199\u202f254\u202f740\u202f993")
+  assert.equal(textOf(read.phase), "Open")
+  assert.equal(read.place, undefined)
+  assert.equal(read.costs.get("north"), "0.50")
+  assert.deepEqual(Object.keys(read).sort(), ["costs", "gauges", "phase"], "what the page does not read stays unread")
+})
+
+test("a map with a text for each key is the record of its place, with the defaults of its type", () => {
+  const given = entries => station({gauges: items({kind: "map", entries: Object.entries(entries).map(([key, value]) => ({key: text(key), value}))})}).gauges[0]
+  const north = given({name: text("north"), value: whole(3)})
+  assert.deepEqual([north.name, north.value, textOf(north.mood)], ["north", 3, "Calm"])
+  assert.ok(unknown(given({name: text("north")}).value), "a field without a default")
+  assert.throws(() => station({gauges: items({kind: "map", entries: [{key: whole(1), value: whole(3)}]})}), /the key 1 is no text/)
+})
+
+test("a value of another kind and an instance of another system are refused by name", () => {
+  const cases = [
+    [() => station({gauges: text("none")}), /^meters::Station gauges: a string is no List<meters::Gauge>$/],
+    [() => station({gauges: items(gauge({name: whole(1)}))}), /^meters::Station gauges item 1 field name: a int is no Text$/],
+    [() => station({}, {state: {phase: {kind: "member", type: "meters::Station.phase", name: "Lost"}}}), /Lost/],
+    [() => station({}, {type: "meters::Harbour"}), /^meters::Station: the instance "meters::station" is one of "meters::Harbour"$/],
+    [() => decodeAnswer(STATION, "meters::Station", [], [], V2), /is no instance of a system$/],
+  ]
+  for (const [read, message] of cases) assert.throws(read, err => err instanceof ValueError && message.test(err.message), String(message))
+})
+
+// The program that answers can be another one than the page was built over: a let or a field that it
+// lacks is a value nobody knows, and the page around it stays.
+test("a let or a field that the answer lacks, and a let that stopped, are unknown", () => {
+  const older = station({gauges: items(gauge({name: text("north")}))})
+  assert.equal(older.gauges[0].name, "north")
+  assert.ok(unknown(older.gauges[0].value) && unknown(older.gauges[0].mood))
+  assert.ok(unknown(older.costs) && unknown(older.phase) && unknown(older.place))
+  const stopped = station({gauges: null}, {runErrors: {gauges: {code: "number-undefined", message: "idiv(0, 0)", node: "system:meters::Station/let:gauges"}}})
+  assert.ok(unknown(stopped.gauges))
+})
+
+test("what a page reads of a list nobody knows is unknown, and an empty list is a known one", () => {
+  const p = (...path) => ({p: path})
+  const of = gauges => ({v: {data: station({gauges})}})
+  for (const x of [p("v", "data", "gauges"), p("v", "data", "gauges", "value"), {count: p("v", "data", "gauges")}, {count: [p("v", "data", "gauges", "name"), {v: "north"}]}]) {
+    assert.ok(unknown(evaluate(x, of(null))), stringifyJson(x))
+  }
+  assert.equal(evaluate({count: p("v", "data", "gauges")}, of(items())), 0)
+  assert.equal(evaluate({gt: [{count: p("v", "data", "gauges")}, {n: "0"}]}, of(null)), undefined)
+  const each = {as: "g", key: p("g", "name")}
+  const keyed = gauges => itemKeys(each, station({gauges}).gauges, {})
+  assert.deepEqual(keyed(items(gauge({name: text("north")}))).map(k => k.item.name), ["north"])
+  assert.ok(unknown(keyed(items(gauge({name: text("north")}), gauge({value: whole(1)})))), "a key nobody knows")
 })

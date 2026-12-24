@@ -16,7 +16,9 @@
 //   operations each lists as able to move, bodies of spec-model/2, the trace page on /api/_trace
 //   (tests/golden/trace-page) and the route document /api/_routes;
 // - UI_WEB_SERVICE4_KINDS, UI_WEB_CONSOLE4_KINDS: the same of writers/fixtures/console-kinds
-//   (tests/golden/console-kinds-v2), whose members a Choice gives are sent with their closed set.
+//   (tests/golden/console-kinds-v2), whose members a Choice gives are sent with their closed set;
+// - UI_WEB_SERVICE4_GAUGES, UI_WEB_GAUGES: the same service of writers/fixtures/jsx/gauges and a page
+//   that names its system as the answer (tests/golden/gauges-page, D227).
 // Each test starts its service as its own process on a free loopback port and stops it; a harness
 // proxy on another port serves the console's files and forwards to the service what a route of the
 // console's routes.json matches, as a deployment's proxy routes by the table's paths, not by a
@@ -27,7 +29,10 @@ import {execFileSync, spawn} from "node:child_process"
 import http from "node:http"
 import {readFileSync, rmSync} from "node:fs"
 import {join} from "node:path"
+import {fileURLToPath} from "node:url"
 import {expect, test} from "playwright/test"
+
+const SHOTS = fileURLToPath(new URL("../../../../build/writers/ui-web/screenshots/", import.meta.url))
 
 /** The value of the environment variable `name`, which `task writers:service` sets. */
 function env(name) {
@@ -436,6 +441,92 @@ test("members a Choice gives reach the real console-kinds service on spec-servic
 
     const posts = api.log.filter(r => r.method === "POST").map(r => r.path)
     expect(posts).toEqual(["/api/tickets/t1/open", "/api/tickets/t1/prioritize", "/api/tickets/t1/plan", "/api/tickets/t1/stock"])
+  } finally {
+    for (const context of contexts) await context.close()
+    await api.close()
+    await service.stop()
+  }
+})
+
+// The page over a program that Spec serves (D227): the service of writers/fixtures/jsx/gauges/program.spec
+// and the page that `spec build` writes with that file among its sources. The proxy forwards the one
+// read of the page; the readings are noted at the service itself.
+test("a page draws lines and a table from the lets of a served program, and says what the program does not know", async ({browser}) => {
+  const STATION = "/api/stations/meters%3A%3Astation"
+  const service = await startService(env("UI_WEB_SERVICE4_GAUGES"))
+  const dir = env("UI_WEB_GAUGES")
+  const api = await startProxy(service, dir, {
+    table: {routes: []},
+    extra: {"/": ["text/html; charset=utf-8", join(dir, "gauges.html")]},
+    reads: [STATION],
+  })
+  const contexts = []
+  const note = async (gauge, at, value) => {
+    const int = n => `{"kind": "int", "value": ${n}}`
+    const body = `{"args": {"gauge": {"kind": "string", "value": "${gauge}"}, "at": ${int(at)}, "value": ${int(value)}}}`
+    const answer = await fetch(`http://${service.addr}${STATION}/note`, {method: "POST", headers: {"content-type": "application/json"}, body})
+    expect((await answer.json()).outcome).toBe("moved")
+  }
+  try {
+    const [page] = await pagesOn(browser, api.url, contexts, 1)
+    const poll = async (gauge, at, value) => {
+      await note(gauge, at, value)
+      await page.clock.runFor(2000)
+    }
+    const shares = page.locator("[id$=\".shares\"]")
+    const empty = page.getByText("No gauge yet", {exact: true})
+    const unknown = page.locator("main .ui-unknown")
+    const figure = name => page.locator("[id$=\".gauge\"]").filter({has: page.getByText(name, {exact: true})})
+    const row = name => shares.getByRole("row").filter({has: page.getByRole("cell", {name, exact: true})})
+    const line = name => figure(name).locator("svg path")
+
+    // Without a gauge the shares are an empty list, and the mean has no value.
+    await expect(empty).toBeVisible()
+    await expect(unknown).toHaveText(["unknown"])
+    await expect(page.getByRole("meter")).toHaveCount(0)
+
+    // While no gauge reads above 0 the division of the shares stops: the program knows no list, which
+    // is none without an entry.
+    await poll("north", 1, 0)
+    await expect(figure("north").getByText("0", {exact: true})).toBeVisible()
+    await expect(empty).toBeHidden()
+    await expect(shares.locator("tr.ui-unknown")).toHaveText("unknown")
+    await expect(page.locator("[id$=\".bars\"] > .ui-unknown")).toHaveText("unknown")
+    await expect(page.locator("[id$=\".ring\"] .ui-ring-sum")).toHaveText("unknown")
+    await expect(page.getByRole("meter")).toHaveAttribute("value", "0")
+    await page.screenshot({path: `${SHOTS}gauges-unknown.png`, fullPage: true})
+
+    await poll("north", 2, 3)
+    await poll("south", 1, 2)
+    await poll("south", 2, 1)
+    await expect(unknown).toHaveCount(0)
+    await expect(row("north").getByRole("cell").nth(1)).toHaveText("75\u202f%")
+    await expect(row("south").getByRole("cell").nth(1)).toHaveText("25\u202f%")
+    await expect(line("north")).toHaveAttribute("d", /^M/)
+    await expect(line("south")).toHaveAttribute("d", /^M/)
+    await expect(page.getByRole("meter")).toHaveAttribute("value", "2")
+    await page.screenshot({path: `${SHOTS}gauges.png`, fullPage: true})
+
+    // A number below 0 and one of more digits than a number of JavaScript holds.
+    await poll("south", 3, -4)
+    await poll("east", 3, "9007199254740993")
+    await expect(figure("south").getByText("-4", {exact: true})).toBeVisible()
+    await expect(figure("east").getByText("9007199254740993", {exact: true})).toBeVisible()
+
+    // The page as one of a program that lacks the shares, the points of a gauge and the time of the
+    // first reading: each is unknown, and the rest of the page stays.
+    await page.route(`**${STATION}`, async route => {
+      const answer = await route.fetch()
+      const text = (await answer.text()).replace(/"shares":/, "\"parts\":").replace(/"begun":/, "\"start\":").replaceAll("\"field\":\"points\"", "\"field\":\"past\"")
+      await route.fulfill({response: answer, body: text})
+    })
+    await page.clock.runFor(2000)
+    await expect(shares.locator("tr.ui-unknown")).toHaveText("unknown")
+    await expect(figure("east").locator(".ui-unknown")).toHaveText("unknown")
+    await expect(line("east")).toBeHidden()
+    await expect(page.locator("[id$=\".age\"]")).toHaveText("unknown")
+    await expect(figure("east").getByText("9007199254740993", {exact: true})).toBeVisible()
+    await expect(page.locator("main [role=alert]")).toHaveCount(0)
   } finally {
     for (const context of contexts) await context.close()
     await api.close()

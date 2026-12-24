@@ -114,6 +114,8 @@ const MACHINE = new Set([
   "navigation", "load",
   // The rows a filter chooses from, the texts it reads and the count it writes (D187).
   "li", "tr", "tbody", "filter", "facet", "shown",
+  // What says that nobody knows a list or a value, and the drawing it stands for (D227).
+  "td", "meter",
 ])
 
 /** The index of the parameter `what` of each function `src` declares, by its name. */

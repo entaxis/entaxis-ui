@@ -19,11 +19,17 @@
 //! of the program the decoder holds every decoded record to; `unchecked`
 //! lists by their canonical text the clauses outside them, which the decoder
 //! does not hold (records/console-design.md D42).
+//!
+//! A system `{"system": true, "fields": [{"name", "type", "required", "of"}]}`
+//! is the answer of a service that Spec builds of it: one instance, each of
+//! its values tagged by its kind. `fields` are the names that the page reads
+//! of it, `of` the part of the answer that holds each: `params`, `state` or
+//! `lets` (records/console-design.md D227).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value as Json, json};
-use spec_model::{BinOp, Expr, Field, TypeDecl, TypeRef, Value};
+use spec_model::{BinOp, Expr, Field, TypeDecl, TypeRef, Value, v2};
 
 use crate::Refusal;
 use crate::model::{Ir, Obj};
@@ -46,9 +52,33 @@ fn is_record(decl: &TypeDecl) -> bool {
     decl.closed.is_empty() && decl.params.is_empty() && !decl.fields.is_empty()
 }
 
+/// The system `name` of the model, whose instances a service answers.
+fn system<'m>(ir: &Ir<'m>, name: &str) -> Option<&'m v2::System> {
+    let found = ir.records()?.model.systems.named(name)?;
+    found.type_params.is_empty().then_some(found)
+}
+
+/// The part of an instance of `system`, as its service answers it, that holds
+/// the value `name`.
+fn part(system: &v2::System, name: &str) -> Result<&'static str, String> {
+    let param = system.params.iter().any(|p| p.item.name == name);
+    let state = system.state.iter().any(|f| f.item.name == name);
+    match (param, state) {
+        (true, true) => Err(
+            "a param and a state field have this name, and the path of a page tells the two not \
+             apart"
+                .into(),
+        ),
+        (true, false) => Ok("params"),
+        (false, true) => Ok("state"),
+        (false, false) => Ok("lets"),
+    }
+}
+
 impl Answers {
     /// Adds the answer type `answer` of the use `at`: `T` or `List<T>`, `T` a
-    /// record type of the model.
+    /// record type of the model, or a system, of whose instances the service
+    /// answers one.
     pub(crate) fn add(
         &mut self,
         ir: &Ir<'_>,
@@ -59,6 +89,22 @@ impl Answers {
             .strip_prefix("List<")
             .and_then(|s| s.strip_suffix('>'))
             .unwrap_or(answer);
+        if system(ir, name).is_some() {
+            if name != answer || at.bool("query")? != Some(true) {
+                return Err(at.unsupported(format!(
+                    "the answer type {answer}: of the system {name} a query reads one instance"
+                )));
+            }
+            if at.member("values")? != Some("SpecModel2") {
+                return Err(at.invalid(format!(
+                    "the answer type {answer}: the values of an instance of a system are those \
+                     of spec-model/2, so the use says `values: ui::ValueModel.SpecModel2`"
+                )));
+            }
+            let empty = || json!({ "system": true, "fields": [] });
+            self.types.entry(name.to_string()).or_insert_with(empty);
+            return Ok(());
+        }
         let decl = ir.type_decl(name).filter(|d| is_record(d)).ok_or_else(|| {
             at.unsupported(format!(
                 "the answer type {answer}: the runtime decodes a record type of the model, or a \
@@ -66,6 +112,36 @@ impl Answers {
             ))
         })?;
         self.record(ir, decl, answer, at)
+    }
+
+    /// Adds the names `read` that a page reads of the answer `answer` of the
+    /// use `at` when it is a system. The page takes nothing else of an
+    /// instance, so what else the system holds may be of any type.
+    pub(crate) fn read(
+        &mut self,
+        ir: &Ir<'_>,
+        answer: &str,
+        read: &BTreeSet<&str>,
+        at: &Obj<'_, '_>,
+    ) -> Result<(), Refusal> {
+        let (Some(system), Some(decl)) = (system(ir, answer), ir.type_decl(answer)) else {
+            return Ok(());
+        };
+        for f in decl.fields.iter().filter(|f| read.contains(&*f.name)) {
+            let mut field = self.field(ir, decl, f, answer, at)?;
+            field["of"] = json!(part(system, &f.name).map_err(|why| {
+                at.unsupported(format!(
+                    "the answer type {answer}: the field `{}`: {why}",
+                    f.name
+                ))
+            })?);
+            if let Some(Json::Array(fields)) = self.types.get_mut(answer).map(|t| &mut t["fields"])
+                && !fields.contains(&field)
+            {
+                fields.push(field);
+            }
+        }
+        Ok(())
     }
 
     fn record(
@@ -186,7 +262,9 @@ impl Answers {
                         .or_insert_with(|| json!({ "members": d.closed }));
                     Ok(())
                 }
-                Some(d) if is_record(d) => self.record(ir, d, answer, at),
+                Some(d) if is_record(d) && system(ir, name).is_none() => {
+                    self.record(ir, d, answer, at)
+                }
                 _ => Err(unknown(ty, fail)),
             },
             _ => Err(unknown(ty, fail)),

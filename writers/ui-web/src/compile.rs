@@ -2954,6 +2954,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if reads(&nodes, &var, "error") {
             Self::require_messages(query, &texts, messages::QUERY, &what)?;
         }
+        if let Some(answer) = use_obj.text("answer")? {
+            let mut read = BTreeSet::new();
+            nodes.iter().for_each(|n| read_of(n, &var, &mut read));
+            self.answers.read(ir, answer, &read, &use_obj)?;
+        }
         let mut out = json!({ "query": name, "args": args, "as": var, "c": nodes });
         if let Some(path) = path {
             out["path"] = path;
@@ -5727,6 +5732,23 @@ impl El {
         }
         out.extend(self.extra);
         Json::Object(out)
+    }
+}
+
+/// The names that the bindings in `node` read of the data of the query `var`:
+/// each path `{"p": [var, "data", name, ...]}`.
+fn read_of<'n>(node: &'n Json, var: &str, read: &mut BTreeSet<&'n str>) {
+    match node {
+        Json::Object(o) => {
+            if let Some([of, data, name, ..]) = o.get("p").and_then(Json::as_array).map(|p| &p[..])
+                && (of, data) == (&json!(var), &json!("data"))
+            {
+                read.extend(name.as_str());
+            }
+            o.values().for_each(|n| read_of(n, var, read));
+        }
+        Json::Array(items) => items.iter().for_each(|n| read_of(n, var, read)),
+        _ => {}
     }
 }
 

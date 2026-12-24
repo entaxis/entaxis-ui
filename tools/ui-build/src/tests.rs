@@ -300,6 +300,33 @@ fn model_and_service_share_the_checked_spec_and_keep_separate_outputs() {
 }
 
 #[test]
+fn the_service_of_a_systems_unit_is_built_from_the_unit() {
+    let tmp = Scratch::new();
+    let ui = tmp.ui();
+    let build = ui.gauges_service();
+    assert_eq!(build.get_program(), ui.spec);
+    assert_eq!(setting(&build, "CGO_ENABLED"), "0");
+    assert_eq!(
+        args(&build),
+        [
+            "build",
+            "writers/fixtures/jsx/gauges/program.spec",
+            "--name",
+            "gauges",
+            "--target",
+            "go",
+            "--entry",
+            "service",
+            "--out",
+            ui.root
+                .join("build/writers/gauges-service/build")
+                .to_str()
+                .unwrap(),
+        ]
+    );
+}
+
+#[test]
 fn playwright_receives_the_checked_spec_and_every_site_and_service() {
     let tmp = Scratch::new();
     let ui = tmp.ui();
@@ -338,6 +365,8 @@ fn playwright_receives_the_checked_spec_and_every_site_and_service() {
             "console-kinds-service-v2/build/go/kinds",
         ),
         ("UI_WEB_CONSOLE4_KINDS", "console4/kinds/out/ui-web"),
+        ("UI_WEB_SERVICE4_GAUGES", "gauges-service/build/go/gauges"),
+        ("UI_WEB_GAUGES", "gauges/page/out/ui-web"),
     ] {
         assert_eq!(
             setting(&browser, key),

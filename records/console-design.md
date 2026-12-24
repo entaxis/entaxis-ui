@@ -2124,3 +2124,31 @@ the refusal of the line named its argument and not the path.
   count counts still reads a field of a list of each item (D178).
 - **Nothing is judged from the first type on that the model does not declare**, nor in a `Value`, which holds a value of any
   kind.
+
+**D227 A page reads an instance of a system from the service that Spec builds of it (2026-12-24, order of entaxis-org,
+`entaxis-ui-page-reads-no-field-of-a-tagged-record`; tests: `writers/ui-web/tests/computed.rs`,
+`writers/ui-web/runtime/values.test.mjs`, the page of `writers/fixtures/jsx/gauges` over its Go service in `task
+writers:service`).** *Cause.* `GET /api/<c>/{id}` answers an instance whose values are tagged by their kind (spec
+`docs/build.md` §5.1). A page could decode the instance as `ui::ServiceInstance4`, whose values are of any kind, and show
+the text of each. It could read no field of a record in a let, so a list of points or the rows of a table needed a program
+between the service and the page.
+
+- **The system is the answer type**: `answer: "meters::Station"` with `values: ui::ValueModel.SpecModel2`. The file of the
+  program stands among the `sources` of the page's Build, so the types of its lets are in the request of
+  `spec-plugin/4`, also of a let that writes none. The IR has no new field.
+- **A path names the param, the state field or the let**: `station.data.gauges`. A name that the system or a struct of it
+  does not have is refused at the build (D226). A param and a state field of one name are refused.
+- **The page describes what it reads.** A let that no path names may be of any type: it is neither checked nor decoded.
+- **A value keeps its digits.** An Int may be below 0, and one of 2^53 or more is held as a whole number without a loss.
+- **Unknown is not empty.** A let that stopped or has no value, and a let or a field that the answer lacks, are unknown: the
+  page may be older or newer than the program that answers. A list nobody knows shows the unknown text of the page in the
+  place of its rows, and not the message of an empty one. So does a list with an item whose key nobody knows. A line, a
+  meter and a time say it in their place; a bar of such a value has no length, and the sum of a ring with such a part is
+  unknown.
+- **An instance of another system** than the page names is an answer that the page refuses by name.
+- *Limits.* A list of instances as an answer and an instance as the answer of a command are refused by name. So is a let of
+  a type that no page decodes, a Duration or a Time among them, once the page reads it. `present` of an unknown value is
+  true. The path of a route holds no `::`, so the name of an instance in a package is an argument of the Query for the
+  placeholder `{id}`.
+- *Not chosen.* A type at a value of `ui::ServiceInstance4` (`figures as List<Figure>`): the page would repeat what the
+  program declares, and nothing would hold the two together.

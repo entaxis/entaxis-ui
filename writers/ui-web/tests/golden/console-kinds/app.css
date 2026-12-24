@@ -281,8 +281,9 @@ tfoot > tr:first-child > th, tfoot > tr:first-child > td { border-block-start: v
 .ui-figure-note { display: block; color: var(--ui-muted); font-size: var(--ui-text-small); font-weight: normal; }
 
 /* The line of a table without a row and of a list without an entry (D225): the first one takes its
-   place. A filter that hides every row does not bring it, for the rows are there. */
-.ui-empty, .ui-empty > tr > td { color: var(--ui-muted); }
+   place. A filter that hides every row does not bring it, for the rows are there. A line of the same
+   look says of a list, a drawing or a meter that nobody knows it (D227). */
+.ui-empty, .ui-empty > tr > td, .ui-unknown, .ui-unknown > td { color: var(--ui-muted); }
 table:has(> tbody:not(.ui-empty) > tr) > .ui-empty, ul:has(> li:not(.ui-empty)) > .ui-empty { display: none; }
 
 .ui-sort {

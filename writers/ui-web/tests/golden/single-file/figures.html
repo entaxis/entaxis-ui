@@ -288,8 +288,9 @@ tfoot > tr:first-child > th, tfoot > tr:first-child > td { border-block-start: v
 .ui-figure-note { display: block; color: var(--ui-muted); font-size: var(--ui-text-small); font-weight: normal; }
 
 /* The line of a table without a row and of a list without an entry (D225): the first one takes its
-   place. A filter that hides every row does not bring it, for the rows are there. */
-.ui-empty, .ui-empty > tr > td { color: var(--ui-muted); }
+   place. A filter that hides every row does not bring it, for the rows are there. A line of the same
+   look says of a list, a drawing or a meter that nobody knows it (D227). */
+.ui-empty, .ui-empty > tr > td, .ui-unknown, .ui-unknown > td { color: var(--ui-muted); }
 table:has(> tbody:not(.ui-empty) > tr) > .ui-empty, ul:has(> li:not(.ui-empty)) > .ui-empty { display: none; }
 
 .ui-sort {
@@ -2096,7 +2097,11 @@ const KEYS2 = {
 }
 const ESCAPES2 = {"\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r", "\t": "\\t", "\0": "\\0", "\f": "\\f"}
 
-/** A value of spec-model/2 nobody knows (JSON null in its place), shown as the page's unknown text. */
+/**
+ * A value of spec-model/2 nobody knows (JSON null in its place, or none where an instance of a system
+ * lacks what the page reads of it), shown as the page's unknown text. What a path reads of it is as
+ * unknown as it is.
+ */
 export class Unknown {
   constructor(text = "") {
     this.text = text
@@ -2646,6 +2651,7 @@ export function equal(a, b) {
 const truth = v => typeof v === "boolean" ? v : undefined
 
 function fieldOf(value, field) {
+  if (value instanceof Unknown) return value
   if (value instanceof Map) return value.get(field)
   if (value instanceof Tagged) return taggedPart(value, field)
   if (isRecord(value) && Object.hasOwn(value, field)) return value[field]
@@ -2821,9 +2827,11 @@ export function order(a, b, of) {
 
 /**
  * `count` of contracts §3 (records/console-design.md D140): the number of items of a list, also of
- * a tagged one, or of entries of a map; unknown (undefined) for an absent value and any other kind.
+ * a tagged one, or of entries of a map; unknown (undefined) for an absent value and any other kind,
+ * and a list nobody knows gives a number nobody knows.
  */
 export function count(value) {
+  if (value instanceof Unknown) return value
   if (Array.isArray(value)) return value.length
   if (value instanceof Map) return value.size
   if (value instanceof Tagged && value.value.kind === "list") return value.value.items.length
@@ -2845,7 +2853,7 @@ function itemsOf(expr, env) {
       through = true
     } else value = through ? value.map(item => fieldOf(item, field)) : fieldOf(value, field)
   }
-  return through ? value : listOf(value)
+  return through || value instanceof Unknown ? value : listOf(value)
 }
 
 /** The items of a list, also of a tagged one; undefined for any other value. */
@@ -2856,7 +2864,7 @@ function listOf(value) {
 
 /** The number of `items` equal to `value`, as `count(list, value)` of contracts: unknown where an equality is. */
 function countOf(items, value, of) {
-  if (items === undefined) return undefined
+  if (items === undefined || items instanceof Unknown) return items
   let n = 0
   for (const item of items) {
     const s = equalAs(item, value, of)
@@ -3091,14 +3099,101 @@ export function decodeJson(json, type, types, what = typeText(type), unread = []
   throw new ValueError(`${what}: the program declares no type ${type.name}`)
 }
 
+const named = (type, name) => type?.kind === "named" && type.name === name
+
+/**
+ * The runtime value of the tagged value `json` of spec-model/2 at a place declared as `type`
+ * (records/console-design.md D227): a page reads it as it reads a field of any answer. JSON null is a
+ * value nobody knows, and so is a field that the record lacks: the program that answers can be older
+ * or newer than the page. A field that the type does not name stays unread. An int is exact and may
+ * be below 0. A map with a text for each key is also a record, as a file of data gives one: there a
+ * missing field takes its default.
+ */
+function decodeTagged(json, type, types, what, opts) {
+  if (json === null || json === undefined) return new Unknown(opts.unknown)
+  value2(json, what)
+  return untagged(json, type, types, what, opts)
+}
+
+function untagged(v, type, types, what, opts) {
+  const refused = () => new ValueError(`${what}: a ${v.kind} is no ${typeText(type)}`)
+  if (type?.kind === "enum") {
+    if (v.kind !== "member") throw refused()
+    return new Member(member(v.name, type.members, what), v.type)
+  }
+  if (named(type, "Option")) return v.kind === "null" ? undefined : untagged(v, arity(type, 1, what)[0], types, what, opts)
+  const kind = {Text: "string", Natural: "int", Bool: "bool", Decimal: "decimal"}[type?.name]
+  if (kind !== undefined) {
+    if (v.kind !== kind) throw refused()
+    return kind === "int" ? small(BigInt(v.value)) : v.value
+  }
+  if (named(type, "Value")) return new Tagged(v, MODEL2)
+  if (named(type, "List")) {
+    if (v.kind !== "list") throw refused()
+    const [item] = arity(type, 1, what)
+    const items = v.items.map((x, i) => untagged(x, item, types, `${what} item ${i + 1}`, opts))
+    return holdIdentities(items, item.name, declared(types, item.name), what)
+  }
+  const text = key => {
+    if (key.kind !== "string") throw new ValueError(`${what}: the key ${text2(key)} is no text`)
+    return key.value
+  }
+  if (named(type, "Map")) {
+    if (v.kind !== "map") throw refused()
+    const [, of] = arity(type, 2, what)
+    return new Map(v.entries.map(e => [text(e.key), untagged(e.value, of, types, `${what} entry ${text2(e.key)}`, opts)]))
+  }
+  const decl = declared(types, type?.name)
+  if (Array.isArray(decl?.members)) {
+    if (v.kind !== "member") throw refused()
+    return new Member(member(v.name, decl.members, what), v.type)
+  }
+  if (!Array.isArray(decl?.fields)) throw new ValueError(`${what}: the program declares no type ${typeText(type)}`)
+  if (v.kind !== "record" && v.kind !== "map") throw refused()
+  const given = new Map(v.kind === "record" ? v.fields.map(f => [f.field, f.value]) : v.entries.map(e => [text(e.key), e.value]))
+  const record = {}
+  for (const field of decl.fields) {
+    const place = `${what} field ${field.name}`
+    let value
+    if (given.has(field.name)) value = untagged(given.get(field.name), field.type, types, place, opts)
+    else if (v.kind === "record" || field.required) value = new Unknown(opts.unknown)
+    else if (field.default !== undefined) value = decodeJson(field.default, field.type, types, place)
+    if (value !== undefined) record[field.name] = value
+  }
+  return holdChecks(record, type.name, decl, what)
+}
+
+/**
+ * What a page reads of the instance `json` of the system `name`, as its service answers it (spec
+ * docs/build.md §5.1, spec-service/4): each name of `decl.fields` from its part, `params`, `state` or
+ * `lets`, by its declared type (records/console-design.md D227). A name without a value, and a let
+ * whose evaluation stopped, is unknown; the rest of the answer stays unread.
+ */
+function decodeSystem(json, name, decl, types, opts) {
+  if (!isRecord(json) || typeof json.name !== "string") throw new ValueError(`${name}: ${show(json)} is no instance of a system`)
+  if (json.type !== name) throw new ValueError(`${name}: the instance ${show(json.name)} is one of ${show(json.type)}`)
+  const record = {}
+  for (const {name: field, type, of} of decl.fields) {
+    const part = json[of]
+    if (part !== undefined && !isRecord(part)) throw new ValueError(`${name}: the ${of} ${show(part)} are no values by name`)
+    const given = part !== undefined && Object.hasOwn(part, field) ? part[field] : null
+    const value = decodeTagged(given, type, types, `${name} ${field}`, opts)
+    if (value !== undefined) record[field] = value
+  }
+  return record
+}
+
 /**
  * The answer `json` of a use by its answer type `type`: `T` or `List<T>`, T a record type of the
- * program's `types`; a record of it may carry the keys `unread` beside its fields, the use's.
+ * program's `types`; a record of it may carry the keys `unread` beside its fields, the use's. T can be
+ * a system, of which a service answers one instance.
  */
 export function decodeAnswer(types, type, json, unread = [], opts = {}) {
   const list = /^List<(.+)>$/.exec(type)
   const name = list ? list[1] : type
-  if (!Array.isArray(declared(types, name)?.fields)) throw new ValueError(`the program declares no record type ${name}`)
+  const decl = declared(types, name)
+  if (!Array.isArray(decl?.fields)) throw new ValueError(`the program declares no record type ${name}`)
+  if (decl.system) return decodeSystem(json, name, decl, types, opts)
   const record = {kind: "named", name}
   return decodeJson(json, list ? {kind: "named", name: "List", args: [record]} : record, types, type, unread, opts)
 }
@@ -3890,8 +3985,45 @@ export function barWidths(values) {
   })
 }
 
-/** Writes the length of each bar of the bar list `list` from the values its bars hold. */
+// What a drawing takes its measure from. One of a value nobody knows is left out.
+const MEASURED = new Set(["data-bar", "data-part", "value", ...METER])
+
+/** The Unknown that the parts of a text hold alone; undefined for any other parts. */
+function unknownOf(parts, env) {
+  if (!Array.isArray(parts) || parts.length !== 1 || !Object.hasOwn(parts[0], "x")) return undefined
+  const value = evaluate(parts[0].x, env)
+  return value instanceof Unknown ? value : undefined
+}
+
+// What stands for a drawing whose value nobody knows, by its element.
+const UNKNOWN = new WeakMap()
+
+/** Hides the drawing `el` and says after it that its value is `unknown`; without one it shows again. */
+function sayUnknown(el, unknown) {
+  let said = UNKNOWN.get(el)
+  if (unknown === undefined) {
+    if (!said) return
+    said.remove()
+    UNKNOWN.delete(el)
+    el.hidden = false
+    return
+  }
+  if (!said) {
+    said = el.ownerDocument.createElement("span")
+    said.className = "ui-unknown"
+    UNKNOWN.set(el, said)
+    el.after(said)
+  }
+  el.hidden = true
+  if (said.textContent !== unknown.text) said.textContent = unknown.text
+}
+
+/**
+ * Writes the length of each bar of the bar list `list` from the values its bars hold. One of a value
+ * nobody knows has no length, and its text says so.
+ */
 function measureBars(list) {
+  for (const fill of list.querySelectorAll(":scope > :not([data-bar]) .ui-bar-fill")) fill.style.width = "0"
   const bars = [...list.children].filter(li => li.hasAttribute("data-bar"))
   const widths = barWidths(bars.map(li => li.getAttribute("data-bar")))
   bars.forEach((li, i) => {
@@ -3932,11 +4064,19 @@ export function ringTotal(values) {
   return fraction === 0n ? whole : `${whole}.${String(fraction).padStart(9, "0")}`.replace(ZEROS, "")
 }
 
-/** Draws the arcs of the ring `ring` and writes their sum from the parts its list holds. */
-function drawRing(ring) {
-  const parts = [...ring.querySelectorAll(":scope > .ui-ring-parts > [data-part]")]
-  const values = parts.map(li => li.getAttribute("data-part"))
+/**
+ * Draws the arcs of the ring `ring` and writes their sum from the parts its list holds. While nobody
+ * knows the list, or the value of one part, the sum is unknown, and so is the share of each part.
+ */
+function drawRing(ring, unknown) {
+  const parts = [...ring.querySelectorAll(":scope > .ui-ring-parts > :not(template)")]
   const track = ring.querySelector(".ui-ring-track")
+  if (!parts.every(li => li.hasAttribute("data-part"))) {
+    track.parentNode.replaceChildren(track)
+    ring.querySelector(".ui-ring-sum").textContent = unknown
+    return
+  }
+  const values = parts.map(li => li.getAttribute("data-part"))
   const arcs = ringArcs(values).map((arc, i) => {
     const circle = track.cloneNode()
     circle.setAttribute("class", "ui-ring-arc")
@@ -4233,7 +4373,7 @@ function tableView(el, refresh) {
   function count() {
     const foot = el.tFoot
     if (!foot) return
-    const rows = body ? [...body.rows].filter(row => !row.hidden) : []
+    const rows = body ? [...body.rows].filter(row => !row.hidden && !row.classList.contains("ui-unknown")) : []
     if (foot.hidden !== (rows.length === 0)) foot.hidden = rows.length === 0
     for (const cell of foot.querySelectorAll("[data-total]")) TOTALS.get(cell)?.(rows.map(row => row.cells[cell.cellIndex]))
   }
@@ -4310,21 +4450,24 @@ export function ages({clock, timers}) {
 /**
  * What the element `el` of the times `time` says: when it was, or how long it took or has run.
  * Without its first time it says nothing. Only a text that differs is written, so an answer of a new
- * `asOf` alone changes nothing.
+ * `asOf` alone changes nothing. With a time nobody knows the text is the page's for that.
  */
 function timeView(el, time, env, rt) {
   const text = el.ownerDocument.createTextNode("")
   el.replaceChildren(text)
   let answer
   let last
+  const given = name => time[name] === undefined ? undefined : evaluate(time[name], env)
   const read = name => {
-    const value = time[name] === undefined ? undefined : evaluate(time[name], env)
+    const value = given(name)
     if (value !== undefined && typeof value !== "number" && typeof value !== "bigint") {
       throw new ValueError(`the time ${name} ${show(value)} is no natural, milliseconds since 1970`)
     }
     return value === undefined ? undefined : natural(value, `the time ${name}`)
   }
   function spoken() {
+    const unknown = ["at", "since", "until", "asOf"].map(given).find(value => value instanceof Unknown)
+    if (unknown) return {text: unknown.text}
     const at = read("at")
     if (at !== undefined) return {ms: at, text: clockText(at, rt.wall())}
     const since = read("since")
@@ -4363,12 +4506,24 @@ function measuredText(value) {
   return textOf(value) === "" || value instanceof Unknown ? undefined : textOf(value)
 }
 
+/** The first value of the points `value` whose lack leaves no line: the points, a time, every value. */
+function pointsUnknown(value) {
+  if (value instanceof Unknown) return value
+  const points = listOf(value) ?? []
+  const time = points.map(p => fieldOf(p, "at")).find(at => at instanceof Unknown)
+  const values = points.map(p => fieldOf(p, "value"))
+  return time ?? (values.every(v => v instanceof Unknown) ? values[0] : undefined)
+}
+
 /**
  * Draws the line of the points that `line` binds, and says them by its message; without a value
- * there is no line, and the figure's number stands alone.
+ * there is no line, and the figure's number stands alone. Points that nobody knows are said to be so.
  */
 function drawLine(el, line, env) {
   const value = evaluate(line.points, env)
+  const unknown = pointsUnknown(value)
+  sayUnknown(el, unknown)
+  if (unknown) return
   const points = value === undefined ? [] : listOf(value)
   if (points === undefined) throw new ValueError(`the points ${show(value)} are no list`)
   el.hidden = true
@@ -4396,7 +4551,7 @@ export function shownRows(rows, chosen) {
 function filterRows(el) {
   const chosen = {}
   for (const f of el.querySelectorAll("[data-filter]")) chosen[f.getAttribute("data-filter")] = f.querySelector("input:checked")?.value ?? ""
-  const rows = [...el.querySelectorAll("li:not(.ui-empty), tbody:not(.ui-empty) > tr")].filter(row => {
+  const rows = [...el.querySelectorAll("li:not(.ui-empty, .ui-unknown), tbody:not(.ui-empty) > tr:not(.ui-unknown)")].filter(row => {
     const outer = row.parentElement.closest("li, tr")
     return !outer || !el.contains(outer)
   })
@@ -5439,6 +5594,12 @@ function elementView(el, b, env, rt) {
   const graph = b.graph ? {key: undefined, seq: 0, waiting: undefined} : undefined
   function apply() {
     for (const [name, parts] of attributes) {
+      const unknown = MEASURED.has(name) ? unknownOf(parts, inner) : undefined
+      if (name === "value" && el.localName === "meter") sayUnknown(el, unknown)
+      if (unknown && (name !== "value" || el.localName === "meter")) {
+        el.removeAttribute(name)
+        continue
+      }
       let value
       try {
         value = liveAttribute(name, partsText(parts, inner), {external: b.ext === true, root: rt.root})
@@ -5465,7 +5626,7 @@ function elementView(el, b, env, rt) {
   if (draft) draft.update()
   const kids = bind([...el.childNodes], inner, rt)
   if (b.bars) measureBars(el)
-  if (b.ring) drawRing(el)
+  if (b.ring) drawRing(el, rt.program.unknown)
   if (b.line) drawLine(el, b.line, inner)
   if (b.figure) sayFigure(el, b.figure, inner)
   if (b.total) TOTALS.set(el, cells => sayTotal(el, b.total, cells, inner))
@@ -5487,7 +5648,7 @@ function elementView(el, b, env, rt) {
       if (draft) draft.update()
       kids.update()
       if (b.bars) measureBars(el)
-      if (b.ring) drawRing(el)
+      if (b.ring) drawRing(el, rt.program.unknown)
       if (b.line) drawLine(el, b.line, inner)
       if (b.figure) sayFigure(el, b.figure, inner)
       if (table) table.update()
@@ -5889,37 +6050,72 @@ function chooseView(anchor, b, env, rt) {
 /**
  * The key of each item of a list, by the key of a repetition (`each`): a declared identity of the
  * item, or its index from 0, bound to `pos`, for a list keyed by position. A screen never keys on a
- * value that can repeat, so an item without a key or with the key of another one fails by name.
+ * value that can repeat, so an item without a key or with the key of another one fails by name. With a
+ * key that nobody knows the items cannot be told apart: the answer is that Unknown.
  */
 export function itemKeys(b, list, env) {
   const keys = []
   const seen = new Set()
   const name = Array.isArray(b.key?.p) && b.key.p.length > 1 ? `key ${b.key.p.slice(1).join(".")}` : "key"
-  list.forEach((item, i) => {
+  for (const [i, item] of list.entries()) {
     const itemEnv = extend(env, b.as, item)
     if (b.pos) itemEnv[b.pos] = i
     const value = evaluate(b.key, itemEnv)
+    if (value instanceof Unknown) return value
     const key = keyOf(value)
     if (key === undefined) throw new ValueError(`item ${i + 1} of the list has no ${name}`)
     if (seen.has(key)) throw new ValueError(`the ${name} ${show(textOf(value))} occurs twice in the list`)
     seen.add(key)
     keys.push({key, item, env: itemEnv})
-  })
+  }
   return keys
+}
+
+/**
+ * The line that says of the list of the template `anchor` that nobody knows it (records/console-design.md
+ * D227): a row over all columns in a table, an entry in a list, else a paragraph. It stands in the place
+ * of the items, so the line of an empty list does not show.
+ */
+function unknownLine(anchor) {
+  const create = name => anchor.ownerDocument.createElement(name)
+  const row = anchor.content.firstElementChild
+  const line = create(["tr", "li", "td"].includes(row?.localName) ? row.localName : "p")
+  line.className = "ui-unknown"
+  if (line.localName !== "tr") return {line, text: line}
+  const text = create("td")
+  text.colSpan = Math.max(1, row.cells.length, anchor.parentNode.closest?.("table")?.rows[0]?.cells.length ?? 0)
+  line.append(text)
+  return {line, text}
 }
 
 /**
  * A template whose content shows once per item of a list, keyed, in the template's place; `at` holds
  * the item's instance path, from which the paths inside it start. The keys are checked before any
- * node changes, so a list that breaks its key leaves the page as it was.
+ * node changes, so a list that breaks its key leaves the page as it was. A list that nobody knows is
+ * no empty one: a line says so in its place.
  */
 function repeatView(anchor, b, env, rt) {
   let items = new Map()
+  let said
+  function say(unknown) {
+    if (!unknown) {
+      said?.line.remove()
+      said = undefined
+      return
+    }
+    if (!said) {
+      said = unknownLine(anchor)
+      anchor.parentNode.insertBefore(said.line, anchor)
+    }
+    if (said.text.textContent !== unknown.text) said.text.textContent = unknown.text
+  }
   function place() {
     const list = evaluate(b.each, env)
-    const keyed = itemKeys(b, Array.isArray(list) ? list : [], env)
+    const found = list instanceof Unknown ? list : itemKeys(b, Array.isArray(list) ? list : [], env)
+    const unknown = found instanceof Unknown ? found : undefined
+    say(unknown)
     const next = new Map()
-    for (const {key, item, env: itemEnv} of keyed) {
+    for (const {key, item, env: itemEnv} of unknown ? [] : found) {
       let entry = items.get(key)
       if (entry) {
         entry.env[b.as] = item
@@ -5948,10 +6144,11 @@ function repeatView(anchor, b, env, rt) {
   return {
     update: place,
     dispose() {
+      say(undefined)
       for (const entry of items.values()) entry.view.dispose()
       items = new Map()
     },
-    nodes: () => [...items.values()].flatMap(entry => entry.view.nodes()),
+    nodes: () => said ? [said.line] : [...items.values()].flatMap(entry => entry.view.nodes()),
   }
 }
 
