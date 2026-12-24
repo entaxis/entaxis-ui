@@ -31,7 +31,9 @@ UI 0.6.x still need, [old-page-packages.md](old-page-packages.md) what replaces 
   there, escapes the parts as any text, and refuses an odd number with the name of the record and of the
   field. It is an exception to D97, with its reason in the record. It needs a field in the run of
   `.model/ir.spec` and a form in the JSX reader.
-- **A graph of dependencies in layers** (`entaxis-ui-graph-draws-state-machines-only`).
+- **A graph of dependencies in layers** (`entaxis-ui-graph-draws-state-machines-only`), and with it the text of a
+  component in a step, a page for each entry of a file of data and a picture for each look: what is missing and which
+  form fits stands in [kit-gaps.md](../records/kit-gaps.md). None is begun.
 - **Values in a page** ([page-values-design.md](../records/page-values-design.md) section 9.4): built over the
   draft 4 (D214). When `spec test` can run the plugin of a build and read what it wrote, it takes the
   comparison of `task writers:values`, and `tools/ui-build/src/values.rs` goes.

@@ -61,6 +61,7 @@ It cannot do these yet:
 - A link to an ID that stands inside a repetition or in another component.
 - An argument that is a drawing, other than `children`.
 - The text of a component as the value of a function: a component becomes a screen, and a page shows it.
+  [kit-gaps.md](kit-gaps.md) section 1 says what it takes.
 - `../` in an address. An address goes along as the old file computes it.
 
 ## The proof

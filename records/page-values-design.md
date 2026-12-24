@@ -460,7 +460,8 @@ here.
    (`writers/ui-web/src/lib.rs:58-65`; `diagram.rs:5-6`), and a graph of a model's values is
    such a graph; the wasm module of org adr-0068 is for a graph known at run time alone, which
    a single file refuses (D165, `records/console-design.md:1368`). Needed: a graph of nodes with
-   a kind and edges without transitions, a layered layout in `writers/layout`, which cir reads
+   a kind and edges without transitions, a layered layout in `writers/layout` (in Spec since
+   2026-12-24, [kit-gaps.md](kit-gaps.md) section 4), which cir reads
    whole (`Layout.yml:28-30`), a kit component and its drawing. *Closing test:* a fixture page
    binds a graph of records and their references; the golden holds every node once and every
    edge from its source to its target, no two node boxes meet, and every edge points the same
