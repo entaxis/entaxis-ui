@@ -9,8 +9,8 @@ use crate::layout::{
     CheckedResult, Child, Choice, Layout, Measurement, Result, Size, Variant, eui_layout,
     eui_reject_layout, eui_size_valid, eui_variant, layout_extent, plain_finding,
 };
-use crate::opt::{contains_text, lookup_num, lookup_str, text_or};
-use crate::text::{lower, parse_number};
+use crate::opt::{contains_text, text_or};
+use crate::text::parse_number;
 
 /// A responsive change affects only layout properties. The projected
 /// instances survive.
@@ -82,7 +82,7 @@ fn preferred_of(env: &Placement, path: &str) -> Preferred {
 /// lengths. The negative sentinel ensures an unknown token fails size
 /// validation.
 pub fn eui_units(text: &Option<String>, tokens: &BTreeMap<String, f64>) -> Option<f64> {
-    text.as_ref().map(|name| match lookup_num(tokens, name) {
+    text.as_ref().map(|name| match tokens.get(name).copied() {
         Some(token) => token,
         None => match parse_number(name) {
             Some(parsed) => parsed.value,
@@ -99,10 +99,10 @@ pub fn eui_axis_request(
     axis: &str,
     tokens: &BTreeMap<String, f64>,
 ) -> Size {
-    let v = text_or(&lookup_str(style, axis), "hug");
+    let v = text_or(&style.get(axis).cloned(), "hug");
     let explicit = v == "hug" || v == "fill" || v == "fraction" || v == "fixed";
     let value = if explicit {
-        lookup_str(style, &(axis.to_string() + "_value"))
+        style.get(&(axis.to_string() + "_value")).cloned()
     } else {
         Some(v.clone())
     };
@@ -113,8 +113,8 @@ pub fn eui_axis_request(
             "fixed".to_string()
         },
         value: eui_units(&value, tokens),
-        min: eui_units(&lookup_str(style, &(axis.to_string() + "_min")), tokens),
-        max: eui_units(&lookup_str(style, &(axis.to_string() + "_max")), tokens),
+        min: eui_units(&style.get(&(axis.to_string() + "_min")).cloned(), tokens),
+        max: eui_units(&style.get(&(axis.to_string() + "_max")).cloned(), tokens),
     }
 }
 
@@ -146,10 +146,10 @@ fn group_key(k: &str) -> bool {
 
 /// A `<axis>_value` key needs an explicit Fixed, Fill or Fraction request.
 fn value_key_known(style: &BTreeMap<String, String>, axis: &str) -> bool {
-    if lookup_str(style, &(axis.to_string() + "_value")).is_none() {
+    if !style.contains_key(&(axis.to_string() + "_value")) {
         return true;
     }
-    let request = text_or(&lookup_str(style, axis), "hug");
+    let request = text_or(&style.get(axis).cloned(), "hug");
     request == "fixed" || request == "fill" || request == "fraction"
 }
 
@@ -223,18 +223,18 @@ pub fn eui_to_box(
     let t = env.tokens.clone().unwrap_or(BTreeMap::new());
     Layout {
         id: parent.path.clone(),
-        kind: lower(&text_or(&lookup_str(style, "kind"), &parent.kind)),
+        kind: text_or(&style.get("kind").cloned(), &parent.kind).to_lowercase(),
         width: eui_group_extent(&eui_axis_request(style, "width", &t), env.width),
         height: eui_group_extent(&eui_axis_request(style, "height", &t), env.height),
-        padding: eui_units(&lookup_str(style, "padding"), &t),
-        border: eui_units(&lookup_str(style, "border"), &t),
-        gap: eui_units(&lookup_str(style, "gap"), &t),
-        direction: lookup_str(style, "direction"),
-        writing: lookup_str(style, "writing"),
-        align: lookup_str(style, "align"),
-        distribution: lookup_str(style, "distribution"),
-        overflow: lookup_str(style, "overflow"),
-        scroll_axis: lookup_str(style, "scroll_axis"),
+        padding: eui_units(&style.get("padding").cloned(), &t),
+        border: eui_units(&style.get("border").cloned(), &t),
+        gap: eui_units(&style.get("gap").cloned(), &t),
+        direction: style.get("direction").cloned(),
+        writing: style.get("writing").cloned(),
+        align: style.get("align").cloned(),
+        distribution: style.get("distribution").cloned(),
+        overflow: style.get("overflow").cloned(),
+        scroll_axis: style.get("scroll_axis").cloned(),
     }
 }
 

@@ -755,9 +755,8 @@ pub fn graph_search_invariants(p: &GraphParams, offer: i64) -> CheckedBool {
     if (result.status == "unsupported") != result.layout.is_none() {
         return verdict(false);
     }
-    let g = match &result.layout {
-        Some(g) => g,
-        None => return verdict(true),
+    let Some(g) = &result.layout else {
+        return verdict(true);
     };
     let mut err = String::new();
     let twice = int::mul(&mut err, f, 2, g.inset);

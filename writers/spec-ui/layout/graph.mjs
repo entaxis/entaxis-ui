@@ -101,12 +101,11 @@ const $TYPES = {
   },
   enums: {
   },
+  dyns: [
+  ],
 };
 
 const $SIGNATURES = {
-  "case::lower_char": { js: "lower_char", params: [["c", "string"]], result: "string" },
-  "case::is_skipped": { js: "is_skipped", params: [["c", "string"]], result: "bool" },
-  "case::is_cased": { js: "is_cased", params: [["c", "string"]], result: "bool" },
   "diagram::graph_loop": { js: "graph_loop", params: [["g", {"record":"graph::GraphLayout"}], ["cell", {"record":"graph::GraphCell"}]], result: {"record":"graph::CheckedGraphArrow"} },
   "diagram::graph_loop_nested": { js: "graph_loop_nested", params: [["g", {"record":"graph::GraphLayout"}], ["cell", {"record":"graph::GraphCell"}], ["nth", "int"], ["rise", "int"]], result: {"record":"graph::CheckedGraphArrow"} },
   "diagram::graph_clear_arc": { js: "graph_clear_arc", params: [["g", {"record":"graph::GraphLayout"}], ["from", {"record":"graph::GraphCell"}], ["to", {"record":"graph::GraphCell"}], ["nodes", {"list":{"record":"diagram::GraphPlacedNode"}}], ["loops", {"list":"bool"}]], result: {"record":"graph::CheckedGraphArrow"} },
@@ -181,8 +180,6 @@ const $SIGNATURES = {
   "opt::checked_int": { js: "checked_int", params: [["value", "int"]], result: {"record":"opt::CheckedInt"} },
   "opt::failed_int": { js: "failed_int", params: [["message", "string"]], result: {"record":"opt::CheckedInt"} },
   "opt::text_or": { js: "text_or", params: [["x", {"record":"Option(Str)"}], ["d", "string"]], result: "string" },
-  "opt::lookup_num": { js: "lookup_num", params: [["m", {"map":"float64"}], ["key", "string"]], result: {"record":"Option(Num)"} },
-  "opt::lookup_str": { js: "lookup_str", params: [["m", {"map":"string"}], ["key", "string"]], result: {"record":"Option(Str)"} },
   "opt::contains_text": { js: "contains_text", params: [["xs", {"list":"string"}], ["x", "string"]], result: "bool" },
   "opt::distinct_texts": { js: "distinct_texts", params: [["xs", {"list":"string"}]], result: "bool" },
   "page::frame": { js: "frame", params: [["upper", "int"], ["tracks", {"list":"int"}], ["gap", "int"], ["limit", "int"], ["inset", "int"]], result: {"record":"page::PageVariant"} },
@@ -200,7 +197,6 @@ const $SIGNATURES = {
   "placement::eui_place_measured": { js: "eui_place_measured", params: [["box_", {"record":"layout::Layout"}], ["cs", {"list":{"record":"layout::Child"}}]], result: {"record":"layout::CheckedResult"} },
   "placement::eui_place_chosen": { js: "eui_place_chosen", params: [["p", {"record":"engine::UiInstance"}], ["children", {"list":{"record":"engine::UiInstance"}}], ["actions", {"list":"string"}], ["env", {"record":"placement::Placement"}], ["variant", "string"]], result: {"record":"placement::Placed"} },
   "placement::eui_place_group": { js: "eui_place_group", params: [["tree", {"record":"engine::UiTree"}], ["parent", "string"], ["env", {"record":"placement::Placement"}]], result: {"record":"Option(placement::Placed)"} },
-  "text::lower": { js: "lower", params: [["s", "string"]], result: "string" },
   "text::parse_number": { js: "parse_number", params: [["s", "string"]], result: {"record":"Option(text::ParsedNumber)"} },
 };
 
@@ -308,7 +304,40 @@ function $int(where, k, v) {
 }
 
 function $isRef(t) {
-  return typeof t !== "string" || t === "string" || t === "bigint";
+  return typeof t !== "string" || t === "string" || t === "bigint" || t === "dyn";
+}
+
+// A type node as one text, its keys in order: two nodes of one type give one.
+function $typeKey(t) {
+  if (t === null || typeof t !== "object") return JSON.stringify(t);
+  if (Array.isArray(t)) return `[${t.map($typeKey).join(",")}]`;
+  const keys = Object.keys(t).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${$typeKey(t[k])}`).join(",")}}`;
+}
+
+// A dyn (cir docs/cir.md §0.11): null, or { type, value } of a type the
+// library's dyns have (its kind), as the box [header][kind][value].
+function $dyn(where, v) {
+  if (v === null) return 0;
+  if (typeof v !== "object" || Array.isArray(v) || v instanceof Map || !("type" in v) || !("value" in v))
+    $bad(where, "null or a { type, value } object", v);
+  const key = $typeKey(v.type);
+  const k = $TYPES.dyns.findIndex(([t]) => $typeKey(t) === key);
+  if (k < 0) throw new TypeError(`${where}: a dyn of ${JSON.stringify(v.type)}, a type no dyn of ${$NAME} has`);
+  const [, shape, text] = $TYPES.dyns[k];
+  if (shape === null) throw new TypeError(`${where}: a dyn of ${text}, a type that does not cross`);
+  const x = $put(shape, v.value, `${where}.value`);
+  const a = $alloc(24);
+  $dv.setUint32(a + 8, k + 1, true);
+  $store(shape, a + 16, x);
+  return a;
+}
+
+function $dynAt(a) {
+  if (a === 0) return null;
+  const [type, shape, text] = $TYPES.dyns[$dv.getUint32(a + 8, true) - 1];
+  if (shape === null) throw new TypeError(`a dyn of ${text}, a type that does not cross`);
+  return { type, value: $load(shape, a + 16) };
 }
 
 // A JS value of the scalar shape `t` as a wasm value, or of a reference
@@ -328,6 +357,8 @@ function $put(t, v, where) {
         return $text(where, v);
       case "bigint":
         return $big(where, v);
+      case "dyn":
+        return $dyn(where, v);
     }
   }
   if (t.enum !== undefined) {
@@ -508,6 +539,7 @@ function $textAt(a) {
 // The value of shape `t` held by the block at `a`.
 function $get(t, a) {
   if (t === "string") return $textAt(a);
+  if (t === "dyn") return $dynAt(a);
   if (t === "bigint") {
     if (a === 0) return 0n;
     const len = $dv.getInt32(a + 8, true);
@@ -584,18 +616,6 @@ function $call(name, args) {
     }
     throw e;
   }
-}
-
-export function lower_char(...args) {
-  return $call("case::lower_char", args);
-}
-
-export function is_skipped(...args) {
-  return $call("case::is_skipped", args);
-}
-
-export function is_cased(...args) {
-  return $call("case::is_cased", args);
 }
 
 export function graph_loop(...args) {
@@ -894,14 +914,6 @@ export function text_or(...args) {
   return $call("opt::text_or", args);
 }
 
-export function lookup_num(...args) {
-  return $call("opt::lookup_num", args);
-}
-
-export function lookup_str(...args) {
-  return $call("opt::lookup_str", args);
-}
-
 export function contains_text(...args) {
   return $call("opt::contains_text", args);
 }
@@ -970,18 +982,11 @@ export function eui_place_group(...args) {
   return $call("placement::eui_place_group", args);
 }
 
-export function lower(...args) {
-  return $call("text::lower", args);
-}
-
 export function parse_number(...args) {
   return $call("text::parse_number", args);
 }
 
 export const functions = {
-  "case::lower_char": lower_char,
-  "case::is_skipped": is_skipped,
-  "case::is_cased": is_cased,
   "diagram::graph_loop": graph_loop,
   "diagram::graph_loop_nested": graph_loop_nested,
   "diagram::graph_clear_arc": graph_clear_arc,
@@ -1056,8 +1061,6 @@ export const functions = {
   "opt::checked_int": checked_int,
   "opt::failed_int": failed_int,
   "opt::text_or": text_or,
-  "opt::lookup_num": lookup_num,
-  "opt::lookup_str": lookup_str,
   "opt::contains_text": contains_text,
   "opt::distinct_texts": distinct_texts,
   "page::frame": frame,
@@ -1075,6 +1078,5 @@ export const functions = {
   "placement::eui_place_measured": eui_place_measured,
   "placement::eui_place_chosen": eui_place_chosen,
   "placement::eui_place_group": eui_place_group,
-  "text::lower": lower,
   "text::parse_number": parse_number,
 };

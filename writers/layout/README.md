@@ -19,16 +19,13 @@ does the same for the tests, which it then runs on cir's interpreter.
 The crate stays inside what cir `docs/cir.md` §6.4 reads:
 
 - Int is `i64`, Number is `f64` (binary64, as entaxis:systems/1 computes).
-- An optional `T?` is an `Option<T>`. An absent value returns through a
-  `match`: the reader refuses `?` and `let ... else`.
-- Maps are `BTreeMap<String, _>`, read by a loop over their entries
-  (`opt::lookup_num`, `opt::lookup_str`): the reader refuses a lookup by key.
+- An optional `T?` is an `Option<T>`.
+- Maps are `BTreeMap<String, _>`.
 - `f64`'s own `floor`, `ceil`, `sqrt`, `min`, `max` and `abs`. `num::round`
   writes a number that rounds to zero as 0, which `f64::round` writes as -0,
   and `num::sum` adds from the left.
 - `text::parse_number` reads a decimal with `str::parse::<f64>`, without its
-  `inf` and `nan`. `text::lower` reads the tables of `case`, texts of
-  fixed-width entries: the reader refuses `to_lowercase`.
+  `inf` and `nan`.
 - A function whose 0.6.x original gives an unknown value (null) for some
   input returns an `Option`, `None` there. One whose original stops with an
   error returns a `Checked` record whose `error` holds 0.6.x's message
@@ -256,10 +253,10 @@ feasible) and every candidate in grid order with its value and measures.
 | `min`, `max`, `abs`, `floor`, `ceil`, `sqrt` of numbers | the methods of `f64` |
 | `round`, `sum` of numbers | `num::round`, `num::sum` |
 | `min`, `max` of ints | `i64::min`, `i64::max` |
-| `lower`, `parse_number` | `text::lower`, `text::parse_number` (an `Option<ParsedNumber>`: its binary64 number, and in `int` the Int it is, kept exactly) |
+| `lower`, `parse_number` | `str::to_lowercase`, `text::parse_number` (an `Option<ParsedNumber>`: its binary64 number, and in `int` the Int it is, kept exactly) |
 | `trim` | `str::trim` |
 | `default(x, d)` | `Option::unwrap_or`, `opt::text_or` for a text |
-| `m[k]`, `has(m, k)` | `opt::lookup_num`, `opt::lookup_str` |
+| `m[k]`, `has(m, k)` | `BTreeMap::get`, `BTreeMap::contains_key` |
 | `contains`, `len(set(xs)) == len(xs)` of texts | `opt::contains_text`, `opt::distinct_texts` |
 | `box[axis]` | `layout::layout_extent` |
 | a finding literal without deficit | `layout::plain_finding` |
@@ -351,10 +348,9 @@ Closed, each tested against the pinned release's answer for the same input:
   0.6.x's error exactly where 0.6.x is or does; `eui_fit_width` without a
   variant for the width and `eui_fit_step` of an empty trace are unknown.
   Absent optional fields read as null in comparisons, as in 0.6.x.
-- `lower`: the full Unicode mapping 0.6.x applies (Unicode 17 data, `İ` to
-  `i̇`) and its Final_Sigma context. All 134076 characters of planes 0, 1 and
-  14 (and samples of 2, 3, 15 and 16) were compared once, alone and in both
-  sigma contexts; `data/lower_random.txt` stays as a test.
+- `lower`: `str::to_lowercase` gives the full Unicode mapping 0.6.x applies
+  (Unicode 17 data, `İ` to `i̇`) and its Final_Sigma context, natively and in
+  cir. `data/lower_random.txt` holds texts the release lowered.
 
 Remaining, decided by org as P-L1: Number is binary64 (cir/1 §0). 0.6.x
 keeps an integer-valued Number exact up to 64 bits and makes a float that

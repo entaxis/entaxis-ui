@@ -1,10 +1,7 @@
 //! Results that hold an error in place of a value, and what the packages read
-//! of a list, a map or an optional text.
-//!
-//! A map is read by a loop over its entries in key order: cir-read-rust reads
-//! no lookup by key (cir `docs/cir.md` §6.4).
+//! of a list or an optional text.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 /// An int, an unknown int (`present` false), or the error 0.6.x stops with
 /// (`error` holds its message, empty otherwise).
@@ -47,26 +44,6 @@ pub fn text_or(x: &Option<String>, d: &str) -> String {
         Some(text) => text.clone(),
         None => d.to_string(),
     }
-}
-
-/// `m[key]` of a map of numbers: `None` when the map has no such key.
-pub fn lookup_num(m: &BTreeMap<String, f64>, key: &str) -> Option<f64> {
-    for (k, v) in m {
-        if k == key {
-            return Some(*v);
-        }
-    }
-    None
-}
-
-/// `m[key]` of a map of texts: `None` when the map has no such key.
-pub fn lookup_str(m: &BTreeMap<String, String>, key: &str) -> Option<String> {
-    for (k, v) in m {
-        if k == key {
-            return Some(v.clone());
-        }
-    }
-    None
 }
 
 /// `contains(xs, x)` of texts.

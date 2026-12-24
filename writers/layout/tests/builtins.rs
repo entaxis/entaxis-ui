@@ -4,7 +4,7 @@
 //! arguments (`query ... | select parse_number("...")`).
 
 use ui_layout::num::round;
-use ui_layout::text::{lower, parse_number};
+use ui_layout::text::parse_number;
 
 fn parsed(s: &str) -> Option<f64> {
     parse_number(s).map(|p| p.value)
@@ -57,10 +57,10 @@ fn parse_number_integer_beyond_2_53() {
 
 #[test]
 fn lower_kinds() {
-    assert_eq!(lower("Column"), "column");
-    assert_eq!(lower("ROW"), "row");
-    assert_eq!(lower("Stac\u{212A}"), "stack");
-    assert_eq!(lower("scroll"), "scroll");
+    assert_eq!("Column".to_lowercase(), "column");
+    assert_eq!("ROW".to_lowercase(), "row");
+    assert_eq!("Stac\u{212A}".to_lowercase(), "stack");
+    assert_eq!("scroll".to_lowercase(), "scroll");
 }
 
 #[test]
@@ -218,17 +218,17 @@ fn trim_white_space_set() {
 /// Full Unicode lower case (Unicode 17 data) with the Final_Sigma context.
 #[test]
 fn lower_unicode() {
-    assert_eq!(lower("ΑΣ"), "ας");
-    assert_eq!(lower("ΑΣ Α"), "ας α");
-    assert_eq!(lower("ΣΑ"), "σα");
-    assert_eq!(lower("Σ"), "σ");
-    assert_eq!(lower("ΑΣ."), "ας.");
-    assert_eq!(lower("Α.Σ"), "α.ς");
-    assert_eq!(lower("İ"), "i\u{307}");
-    assert_eq!(lower("ÄB"), "äb");
-    assert_eq!(lower("\u{a7ce}"), "\u{a7cf}");
-    assert_eq!(lower("\u{10400}"), "\u{10428}");
-    assert_eq!(lower("\u{16ea0}"), "\u{16ebb}");
+    assert_eq!("ΑΣ".to_lowercase(), "ας");
+    assert_eq!("ΑΣ Α".to_lowercase(), "ας α");
+    assert_eq!("ΣΑ".to_lowercase(), "σα");
+    assert_eq!("Σ".to_lowercase(), "σ");
+    assert_eq!("ΑΣ.".to_lowercase(), "ας.");
+    assert_eq!("Α.Σ".to_lowercase(), "α.ς");
+    assert_eq!("İ".to_lowercase(), "i\u{307}");
+    assert_eq!("ÄB".to_lowercase(), "äb");
+    assert_eq!("\u{a7ce}".to_lowercase(), "\u{a7cf}");
+    assert_eq!("\u{10400}".to_lowercase(), "\u{10428}");
+    assert_eq!("\u{16ea0}".to_lowercase(), "\u{16ebb}");
 }
 
 /// 400 random texts of cased, case-ignorable and other characters and capital
@@ -240,7 +240,7 @@ fn lower_random_texts() {
     let mut n = 0;
     for line in data.lines() {
         let (text, want) = line.split_once('\t').unwrap();
-        assert_eq!(lower(text), want, "lower({text:?})");
+        assert_eq!(text.to_lowercase(), want, "lower({text:?})");
         n += 1;
     }
     assert_eq!(n, 400);

@@ -52,7 +52,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 [[package]]
 name = "cir"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/cir.git?rev=2cf559dd98a46480943c040bcf02a339f7dd2664#2cf559dd98a46480943c040bcf02a339f7dd2664"
+source = "git+https://github.com/entaxis/cir.git?rev=1cc9cece34e0b6770ee7ea711e0a0ecf949977b7#1cc9cece34e0b6770ee7ea711e0a0ecf949977b7"
 dependencies = [
  "serde",
  "serde_json",
@@ -61,7 +61,7 @@ dependencies = [
 [[package]]
 name = "cir-run"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/cir.git?rev=2cf559dd98a46480943c040bcf02a339f7dd2664#2cf559dd98a46480943c040bcf02a339f7dd2664"
+source = "git+https://github.com/entaxis/cir.git?rev=1cc9cece34e0b6770ee7ea711e0a0ecf949977b7#1cc9cece34e0b6770ee7ea711e0a0ecf949977b7"
 dependencies = [
  "cir",
  "cir-traits",
@@ -75,7 +75,7 @@ dependencies = [
 [[package]]
 name = "cir-run-web"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/cir.git?rev=2cf559dd98a46480943c040bcf02a339f7dd2664#2cf559dd98a46480943c040bcf02a339f7dd2664"
+source = "git+https://github.com/entaxis/cir.git?rev=1cc9cece34e0b6770ee7ea711e0a0ecf949977b7#1cc9cece34e0b6770ee7ea711e0a0ecf949977b7"
 dependencies = [
  "cir",
  "cir-run",
@@ -91,7 +91,7 @@ dependencies = [
 [[package]]
 name = "cir-traits"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/cir.git?rev=2cf559dd98a46480943c040bcf02a339f7dd2664#2cf559dd98a46480943c040bcf02a339f7dd2664"
+source = "git+https://github.com/entaxis/cir.git?rev=1cc9cece34e0b6770ee7ea711e0a0ecf949977b7#1cc9cece34e0b6770ee7ea711e0a0ecf949977b7"
 dependencies = [
  "cir",
  "entaxis-host",
@@ -101,7 +101,7 @@ dependencies = [
 [[package]]
 name = "cir-write-rust"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/cir.git?rev=2cf559dd98a46480943c040bcf02a339f7dd2664#2cf559dd98a46480943c040bcf02a339f7dd2664"
+source = "git+https://github.com/entaxis/cir.git?rev=1cc9cece34e0b6770ee7ea711e0a0ecf949977b7#1cc9cece34e0b6770ee7ea711e0a0ecf949977b7"
 dependencies = [
  "cir",
  "cir-run",
@@ -112,7 +112,7 @@ dependencies = [
 [[package]]
 name = "cir-write-wasm"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/cir.git?rev=2cf559dd98a46480943c040bcf02a339f7dd2664#2cf559dd98a46480943c040bcf02a339f7dd2664"
+source = "git+https://github.com/entaxis/cir.git?rev=1cc9cece34e0b6770ee7ea711e0a0ecf949977b7#1cc9cece34e0b6770ee7ea711e0a0ecf949977b7"
 dependencies = [
  "cir",
  "cir-run",
@@ -208,7 +208,7 @@ dependencies = [
 [[package]]
 name = "entaxis-host"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/entaxis-host.git?rev=d5ecf8ccd99126a1cd16e3c2c75fcc054e353ba2#d5ecf8ccd99126a1cd16e3c2c75fcc054e353ba2"
+source = "git+https://github.com/entaxis/entaxis-host.git?rev=0528313fa63202f21beca4423cd36429d434b0e9#0528313fa63202f21beca4423cd36429d434b0e9"
 dependencies = [
  "serde",
 ]
@@ -216,7 +216,7 @@ dependencies = [
 [[package]]
 name = "entaxis-host-imports"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/entaxis-host.git?rev=d5ecf8ccd99126a1cd16e3c2c75fcc054e353ba2#d5ecf8ccd99126a1cd16e3c2c75fcc054e353ba2"
+source = "git+https://github.com/entaxis/entaxis-host.git?rev=0528313fa63202f21beca4423cd36429d434b0e9#0528313fa63202f21beca4423cd36429d434b0e9"
 dependencies = [
  "entaxis-host",
  "hmac",
@@ -231,22 +231,25 @@ dependencies = [
 [[package]]
 name = "entaxis-host-local"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/entaxis-host.git?rev=d5ecf8ccd99126a1cd16e3c2c75fcc054e353ba2#d5ecf8ccd99126a1cd16e3c2c75fcc054e353ba2"
+source = "git+https://github.com/entaxis/entaxis-host.git?rev=0528313fa63202f21beca4423cd36429d434b0e9#0528313fa63202f21beca4423cd36429d434b0e9"
 dependencies = [
  "entaxis-host",
  "entaxis-host-record",
  "framing",
  "libc",
+ "md-5",
  "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "sha2 0.11.3",
+ "zeroize",
 ]
 
 [[package]]
 name = "entaxis-host-record"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/entaxis-host.git?rev=d5ecf8ccd99126a1cd16e3c2c75fcc054e353ba2#d5ecf8ccd99126a1cd16e3c2c75fcc054e353ba2"
+source = "git+https://github.com/entaxis/entaxis-host.git?rev=0528313fa63202f21beca4423cd36429d434b0e9#0528313fa63202f21beca4423cd36429d434b0e9"
 dependencies = [
  "entaxis-host",
  "serde",
@@ -256,7 +259,7 @@ dependencies = [
 [[package]]
 name = "entaxis-host-web"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/entaxis-host.git?rev=d5ecf8ccd99126a1cd16e3c2c75fcc054e353ba2#d5ecf8ccd99126a1cd16e3c2c75fcc054e353ba2"
+source = "git+https://github.com/entaxis/entaxis-host.git?rev=0528313fa63202f21beca4423cd36429d434b0e9#0528313fa63202f21beca4423cd36429d434b0e9"
 dependencies = [
  "entaxis-host",
  "entaxis-host-imports",
@@ -281,7 +284,7 @@ checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 [[package]]
 name = "framing"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/entaxis-host.git?rev=d5ecf8ccd99126a1cd16e3c2c75fcc054e353ba2#d5ecf8ccd99126a1cd16e3c2c75fcc054e353ba2"
+source = "git+https://github.com/entaxis/entaxis-host.git?rev=0528313fa63202f21beca4423cd36429d434b0e9#0528313fa63202f21beca4423cd36429d434b0e9"
 
 [[package]]
 name = "futures-core"

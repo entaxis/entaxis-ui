@@ -2174,3 +2174,14 @@ rule wide outside the row, which cut it off, and a long word ran over the figure
 - **A word longer than the place of its figure breaks in it.**
 - *Not chosen.* A tab stop set by the runtime while the box scrolls: a page without a live part has no runtime, and
   a document is such a page.
+
+**D229 ui-layout is written with the forms that cir's Rust reader reads now (2026-12-24, order of entaxis-org,
+gap `cir-rust-reader-forms-not-read`).** cir is pinned at 1cc9cece, in `Layout.yml` and for the run host.
+
+- A map is read with `get` and `contains_key`; the two loops that stood for a lookup are gone.
+- A text is lowered with `str::to_lowercase`; the tables of `case.rs` and their three functions are gone. The texts that
+  the release of 0.6.x lowered stay as the test.
+- An absent value returns through `?` or `let ... else`.
+- **The `Checked` records stay.** The reader reads `Result` too. The records are what the runtime of a page reads of the
+  module: a value beside an empty `error`.
+- `graph.wasm` and `graph.mjs` are written by that cir: 147 function bodies read, none refused, 266,330 and 53,829 bytes.

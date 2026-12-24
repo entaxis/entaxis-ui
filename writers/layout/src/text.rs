@@ -1,10 +1,5 @@
-//! `lower` and `parse_number` as entaxis:systems/1 has them.
-//!
-//! `lower` reads the tables of [`crate::case`]: cir-read-rust reads neither
-//! `str::to_lowercase` nor the methods of `char` that need Unicode's case
-//! tables (cir `docs/cir.md` §6.4).
+//! `parse_number` as entaxis:systems/1 has it.
 
-use crate::case::{is_cased, is_skipped, lower_char};
 use crate::int::{INT_MAX, INT_MIN};
 
 /// What `parse_number` gives: the binary64 number, and the integer the text
@@ -13,45 +8,6 @@ use crate::int::{INT_MAX, INT_MIN};
 pub struct ParsedNumber {
     pub int: Option<i64>,
     pub value: f64,
-}
-
-/// Whether the capital sigma at `k` ends a word (Unicode Final_Sigma): a cased
-/// character comes before it and none after it, skipping case-ignorable ones.
-fn final_sigma(cs: &[String], k: i64) -> bool {
-    let n = cs.len() as i64;
-    let mut j = k - 1;
-    while j >= 0 && is_skipped(&cs[j as usize]) {
-        j -= 1;
-    }
-    if j < 0 || !is_cased(&cs[j as usize]) {
-        return false;
-    }
-    j = k + 1;
-    while j < n && is_skipped(&cs[j as usize]) {
-        j += 1;
-    }
-    j >= n || !is_cased(&cs[j as usize])
-}
-
-/// `lower(s)`: `s` in lower case by the Unicode case mappings, a capital sigma
-/// that ends a word as `ς`.
-pub fn lower(s: &str) -> String {
-    let cs: Vec<String> = s.chars().map(|c| c.to_string()).collect();
-    let n = cs.len() as i64;
-    let mut out = String::new();
-    for k in 0..n {
-        let c = &cs[k as usize];
-        if c == "\u{3a3}" {
-            out.push(if final_sigma(&cs, k) {
-                '\u{3c2}'
-            } else {
-                '\u{3c3}'
-            });
-        } else {
-            out += &lower_char(c);
-        }
-    }
-    out
 }
 
 /// The digits after a `0x` or `0b` prefix, `_` between them allowed: an
@@ -68,10 +24,7 @@ fn parse_radix(digits: &str, base: i64) -> Option<ParsedNumber> {
         } else {
             c.to_digit(16)
         };
-        let d = match digit {
-            Some(d) => d as i64,
-            None => return None,
-        };
+        let d = digit? as i64;
         if v > (INT_MAX - d) / base {
             return None;
         }
@@ -96,10 +49,7 @@ fn decimal_int(t: &str) -> Option<i64> {
         if c == '-' || c == '+' {
             continue;
         }
-        let d = match c.to_digit(10) {
-            Some(d) => d as i64,
-            None => return None,
-        };
+        let d = c.to_digit(10)? as i64;
         if negative {
             if v < (INT_MIN + d) / 10 {
                 return None;
@@ -124,11 +74,7 @@ fn parse_decimal(t: &str) -> Option<ParsedNumber> {
     let written = t
         .chars()
         .all(|c| c.is_ascii_digit() || c == '.' || c == '+' || c == '-' || c == 'e' || c == 'E');
-    let parsed = t.parse::<f64>().ok();
-    let value = match parsed {
-        Some(v) => v + 0.0,
-        None => return None,
-    };
+    let value = t.parse::<f64>().ok()? + 0.0;
     if !written || !value.is_finite() {
         return None;
     }

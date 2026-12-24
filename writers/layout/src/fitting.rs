@@ -177,15 +177,12 @@ pub fn eui_fit_width(grid: &PageLayout, width: i64) -> CheckedInt {
         ],
     };
     let host = page_frame(&overview, width).expect("eui_fit_width(): the overview has a default");
-    let row = match page_frame(grid, width) {
-        Some(row) => row,
-        None => {
-            return CheckedInt {
-                error: String::new(),
-                present: false,
-                value: 0,
-            };
-        }
+    let Some(row) = page_frame(grid, width) else {
+        return CheckedInt {
+            error: String::new(),
+            present: false,
+            value: 0,
+        };
     };
     let n = row.tracks.len() as i64;
     let mut err = String::new();

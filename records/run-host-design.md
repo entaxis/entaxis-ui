@@ -750,4 +750,5 @@ One entry per step of §11, with what it built and how it was checked.
   - Dropped: the tool `writers/run-host-tool`, the digests `run-host.sha256` and the record `run-host.json`. The two pins were held together by them; with one pin and its lock file nothing is left to compare. The task calls cargo and wasm-bindgen itself.
   - Dropped: the expected failure of B5 in `service.spec.mjs`, which could not pass once its gaps close. §9.2 names what it waits for.
   - The golden pages hold the digests of a stand-in of the host, not those of a build. The test server puts the digests of the files it serves in their place, so a new pin changes no golden page.
+  - Since 2026-12-24 `cir-run-web` is pinned at cir 1cc9cece, which links entaxis-host at 0528313f. `CIR_REV` of `Layout.yml` names the same commit (records/console-design.md D229).
   - A request to a run that is not running was never sent. A form keeps no request for it and says nothing of an unknown outcome (D208).

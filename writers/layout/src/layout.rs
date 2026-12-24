@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 
 use crate::num;
-use crate::opt::{distinct_texts, lookup_num, text_or};
+use crate::opt::{distinct_texts, text_or};
 
 /// Request on one axis. Missing requests use Hug. Fill defaults to weight one.
 #[derive(Clone, Debug, PartialEq)]
@@ -296,7 +296,7 @@ pub fn eui_variant_valid(offers: &BTreeMap<String, f64>, v: &Variant, fallback: 
     } else {
         !name.is_empty()
             && name != "self"
-            && lookup_num(offers, &name).unwrap_or(-1.0) >= 0.0
+            && offers.get(&name).copied().unwrap_or(-1.0) >= 0.0
             && (v.min_width.is_some() || v.max_width.is_some())
             && low >= 0.0
             && low <= v.max_width.unwrap_or(low)
@@ -305,7 +305,10 @@ pub fn eui_variant_valid(offers: &BTreeMap<String, f64>, v: &Variant, fallback: 
 
 /// Inclusive endpoints, first match in source order.
 pub fn eui_matches_offer(offers: &BTreeMap<String, f64>, v: &Variant) -> bool {
-    let offered = lookup_num(offers, &text_or(&v.ancestor, "viewport")).unwrap_or(0.0);
+    let offered = offers
+        .get(&text_or(&v.ancestor, "viewport"))
+        .copied()
+        .unwrap_or(0.0);
     offered >= v.min_width.unwrap_or(0.0) && offered <= v.max_width.unwrap_or(offered)
 }
 
@@ -491,10 +494,7 @@ pub fn eui_linear(box_: &Layout, axis: &str, extent: Option<f64>, ds: &[Demand])
     let gaps = ((ds.len() as i64 - 1).max(0) as f64) * gap;
     let mut base = Vec::new();
     for d in ds {
-        match eui_reserve(d, extent.unwrap_or(0.0)) {
-            Some(r) => base.push(r),
-            None => return None,
-        }
+        base.push(eui_reserve(d, extent.unwrap_or(0.0))?);
     }
     let needed = num::sum(&base) + gaps;
     let inner = extent.unwrap_or(needed);
@@ -540,10 +540,7 @@ pub fn eui_intrinsic(d: &Demand) -> Option<f64> {
 pub fn eui_shared(box_: &Layout, axis: &str, extent: Option<f64>, ds: &[Demand]) -> Option<Axis> {
     let mut widest = 0.0;
     for d in ds {
-        match eui_intrinsic(d) {
-            Some(r) => widest = r.max(widest),
-            None => return None,
-        }
+        widest = eui_intrinsic(d)?.max(widest);
     }
     let inner = extent.unwrap_or(widest);
     let mut sizes = Vec::new();
@@ -551,10 +548,7 @@ pub fn eui_shared(box_: &Layout, axis: &str, extent: Option<f64>, ds: &[Demand])
         if d.size.kind == "fill" {
             sizes.push(eui_clamp(inner, &d.size));
         } else {
-            match eui_reserve(d, inner) {
-                Some(r) => sizes.push(r),
-                None => return None,
-            }
+            sizes.push(eui_reserve(d, inner)?);
         }
     }
     let mode = text_or(&box_.align, "start");
@@ -608,9 +602,8 @@ pub fn eui_axis(box_: &Layout, axis: &str, inset: f64, ds: &[Demand]) -> Option<
 
 /// Check units and bounds before the solver sees a request.
 pub fn eui_size_valid(s: &Option<Size>) -> bool {
-    let r = match s {
-        Some(r) => r,
-        None => return true,
+    let Some(r) = s else {
+        return true;
     };
     let low = r.min.unwrap_or(0.0);
     if !(low >= 0.0 && r.max.unwrap_or(low) >= low) {
@@ -907,15 +900,12 @@ pub fn eui_place_layout(box_: &Layout, cs: &[Child], inset: f64, x: &Axis) -> Ch
         }
         return known_result(eui_reject_layout(box_, &issues));
     }
-    let y = match eui_axis(box_, "height", inset, &ds) {
-        Some(y) => y,
-        None => {
-            return CheckedResult {
-                error: String::new(),
-                present: false,
-                value: eui_reject_layout(box_, &Vec::new()),
-            };
-        }
+    let Some(y) = eui_axis(box_, "height", inset, &ds) else {
+        return CheckedResult {
+            error: String::new(),
+            present: false,
+            value: eui_reject_layout(box_, &Vec::new()),
+        };
     };
     let height = box_.height.unwrap_or(y.inner + 2.0 * inset);
     let mut findings = x.findings.clone();

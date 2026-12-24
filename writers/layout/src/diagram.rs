@@ -1122,9 +1122,8 @@ pub fn graph_place(q: &GraphPlaceRequest) -> CheckedGraphPositions {
         return refused(format!("{}(): {}", f, fit.error));
     }
     let fit = fit.value;
-    let g = match fit.layout.clone() {
-        Some(g) => g,
-        None => return unplaced(fit, -1),
+    let Some(g) = fit.layout.clone() else {
+        return unplaced(fit, -1);
     };
 
     // The widest label of an edge between two nodes, the tallest label of
