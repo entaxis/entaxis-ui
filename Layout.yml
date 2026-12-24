@@ -1,7 +1,7 @@
 version: "3"
 
 vars:
-  CIR_REV: 1cc9cece34e0b6770ee7ea711e0a0ecf949977b7
+  CIR_REV: 9a59644ac06f4b00fbf81efea4b181ea1a5f8e69
   CIR_TOOLS: '{{.ROOT_DIR}}/build/cir/{{.CIR_REV}}'
   CIR: '"{{.CIR_TOOLS}}/cir/bin/cir"'
 

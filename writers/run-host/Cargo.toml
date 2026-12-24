@@ -9,6 +9,6 @@ publish = false
 path = "pins.rs"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-cir-run-web = { git = "https://github.com/entaxis/cir.git", rev = "1cc9cece34e0b6770ee7ea711e0a0ecf949977b7" }
+cir-run-web = { git = "https://github.com/entaxis/cir.git", rev = "9a59644ac06f4b00fbf81efea4b181ea1a5f8e69" }
 
 [workspace]

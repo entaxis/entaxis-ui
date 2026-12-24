@@ -151,7 +151,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 [[package]]
 name = "cir"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/cir.git?rev=1e0b061317f48881801a2b6188cdc9c76548c78a#1e0b061317f48881801a2b6188cdc9c76548c78a"
+source = "git+https://github.com/entaxis/cir.git?rev=9a59644ac06f4b00fbf81efea4b181ea1a5f8e69#9a59644ac06f4b00fbf81efea4b181ea1a5f8e69"
 dependencies = [
  "serde",
  "serde_json",
@@ -1057,8 +1057,8 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
 name = "spec-check"
-version = "0.1.0"
-source = "git+https://github.com/entaxis/spec?rev=4832fb39432e8e6fcb2c1586961e16f144f7b91c#4832fb39432e8e6fcb2c1586961e16f144f7b91c"
+version = "0.2.0"
+source = "git+https://github.com/entaxis/spec?rev=c86e30e8faf2ec313cb268f1b833a9c3e3af34f0#c86e30e8faf2ec313cb268f1b833a9c3e3af34f0"
 dependencies = [
  "cap-std",
  "libc",
@@ -1073,16 +1073,16 @@ dependencies = [
 
 [[package]]
 name = "spec-document"
-version = "0.1.0"
-source = "git+https://github.com/entaxis/spec?rev=4832fb39432e8e6fcb2c1586961e16f144f7b91c#4832fb39432e8e6fcb2c1586961e16f144f7b91c"
+version = "0.2.0"
+source = "git+https://github.com/entaxis/spec?rev=c86e30e8faf2ec313cb268f1b833a9c3e3af34f0#c86e30e8faf2ec313cb268f1b833a9c3e3af34f0"
 dependencies = [
  "spec-model",
 ]
 
 [[package]]
 name = "spec-eval"
-version = "0.1.0"
-source = "git+https://github.com/entaxis/spec?rev=4832fb39432e8e6fcb2c1586961e16f144f7b91c#4832fb39432e8e6fcb2c1586961e16f144f7b91c"
+version = "0.2.0"
+source = "git+https://github.com/entaxis/spec?rev=c86e30e8faf2ec313cb268f1b833a9c3e3af34f0#c86e30e8faf2ec313cb268f1b833a9c3e3af34f0"
 dependencies = [
  "base64ct",
  "libm",
@@ -1099,8 +1099,8 @@ dependencies = [
 
 [[package]]
 name = "spec-model"
-version = "0.1.0"
-source = "git+https://github.com/entaxis/spec?rev=4832fb39432e8e6fcb2c1586961e16f144f7b91c#4832fb39432e8e6fcb2c1586961e16f144f7b91c"
+version = "0.2.0"
+source = "git+https://github.com/entaxis/spec?rev=c86e30e8faf2ec313cb268f1b833a9c3e3af34f0#c86e30e8faf2ec313cb268f1b833a9c3e3af34f0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1110,16 +1110,16 @@ dependencies = [
 
 [[package]]
 name = "spec-pattern"
-version = "0.1.0"
-source = "git+https://github.com/entaxis/spec?rev=4832fb39432e8e6fcb2c1586961e16f144f7b91c#4832fb39432e8e6fcb2c1586961e16f144f7b91c"
+version = "0.2.0"
+source = "git+https://github.com/entaxis/spec?rev=c86e30e8faf2ec313cb268f1b833a9c3e3af34f0#c86e30e8faf2ec313cb268f1b833a9c3e3af34f0"
 dependencies = [
  "cir",
 ]
 
 [[package]]
 name = "spec-protocol"
-version = "0.1.0"
-source = "git+https://github.com/entaxis/spec?rev=4832fb39432e8e6fcb2c1586961e16f144f7b91c#4832fb39432e8e6fcb2c1586961e16f144f7b91c"
+version = "0.2.0"
+source = "git+https://github.com/entaxis/spec?rev=c86e30e8faf2ec313cb268f1b833a9c3e3af34f0#c86e30e8faf2ec313cb268f1b833a9c3e3af34f0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1128,8 +1128,8 @@ dependencies = [
 
 [[package]]
 name = "spec-syntax"
-version = "0.1.0"
-source = "git+https://github.com/entaxis/spec?rev=4832fb39432e8e6fcb2c1586961e16f144f7b91c#4832fb39432e8e6fcb2c1586961e16f144f7b91c"
+version = "0.2.0"
+source = "git+https://github.com/entaxis/spec?rev=c86e30e8faf2ec313cb268f1b833a9c3e3af34f0#c86e30e8faf2ec313cb268f1b833a9c3e3af34f0"
 dependencies = [
  "spec-model",
 ]
@@ -1150,8 +1150,8 @@ dependencies = [
 
 [[package]]
 name = "spec-unicode"
-version = "0.1.0"
-source = "git+https://github.com/entaxis/spec?rev=4832fb39432e8e6fcb2c1586961e16f144f7b91c#4832fb39432e8e6fcb2c1586961e16f144f7b91c"
+version = "0.2.0"
+source = "git+https://github.com/entaxis/spec?rev=c86e30e8faf2ec313cb268f1b833a9c3e3af34f0#c86e30e8faf2ec313cb268f1b833a9c3e3af34f0"
 
 [[package]]
 name = "strum"
