@@ -4,7 +4,7 @@ package ui::kit
 
 use ui::{Appearance, Binding, Body, Component, Element, MessageText, Parameter, Run, Semantics, TextRuns}
 
-# The past of a Kpi as a quiet line behind its texts, drawn of points in time with a number each; a point without a value is a gap. Its text for a reader without the line is pastMessage, filled with the first, last, lowest and highest value; without a value there is no line and no text.
+# The past of a Kpi as a quiet line behind its number, drawn of points in time with a number each; a point without a value is a gap. Its text for a reader without the line is pastMessage, filled with the first, last, lowest and highest value; without a value there is no line and no text.
 kitKpiLine : Component {
     symbol = "KpiLine"
     parameters = [kitKpiLine_p_id, kitKpiLine_p_points, kitKpiLine_p_pastMessage]

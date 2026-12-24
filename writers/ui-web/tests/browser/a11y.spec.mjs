@@ -25,7 +25,7 @@ const UNDECIDED = {
   "hub-page/hub.html": {"color-contrast": 2},
   "machine-page/machines.html": {"color-contrast": 12},
   "marks-page/marks.html": {"color-contrast": 16},
-  "past-page/past.html": {"color-contrast": 12},
+  "past-page/past.html": {"color-contrast": 5},
   "rings-page/rings.html": {"color-contrast": 4},
   "todo-docker-v2/index.html": {"color-contrast": 10},
   "todo-docker/index.html": {"color-contrast": 10},

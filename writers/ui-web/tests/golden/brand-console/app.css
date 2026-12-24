@@ -1359,8 +1359,7 @@ form[aria-busy="true"] { cursor: progress; }
   font-variant-numeric: tabular-nums;
 }
 
-/* The line of a figure's past (D219), quiet: a figure's texts stand on it, each at 4.5:1 on its color. It
-   fills the figure, whatever its size, and keeps its width. */
+/* The line of a figure's past (D219), quiet: the number stands on it at 4.5:1 on its color. */
 .ui-line { display: flex; block-size: calc(var(--ui-space-xl) + var(--ui-space-xl)); }
 .ui-line > svg { flex-grow: 1; min-inline-size: 0; overflow: visible; }
 
@@ -1374,9 +1373,18 @@ form[aria-busy="true"] { cursor: progress; }
 }
 
 .ui-line[hidden] { display: none; }
-.kit-kpi { position: relative; }
+
+/* The line lies behind the number and its unit and leaves the small texts free (D234). It is the first
+   item of their row and as wide as the figure, takes no place in it and is as high as the row. */
+.kit-kpi > :is(.kit-kpi-head, .kit-kpi-line) { order: -1; }
+.kit-kpi > .kit-kpi-line {
+  flex-basis: 100%;
+  align-self: stretch;
+  block-size: auto;
+  contain: size;
+  margin-inline-end: calc(-100% - var(--ui-space-xs));
+}
 .kit-kpi > :not(.kit-kpi-line) { position: relative; z-index: 1; }
-.kit-kpi-line { position: absolute; inset: 0 var(--ui-space-md); block-size: auto; }
 
 /* The links of a site page stand out by their weight, not by a line under them (D184). */
 .kit-site .kit-text-link { font-weight: var(--ui-weight-strong); text-decoration: none; }

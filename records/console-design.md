@@ -1988,7 +1988,7 @@ chart display.
   short dash. No value at all leaves the number alone.
 - **The path stays short.** It has 200 columns, and of the points of one column it keeps the first, the lowest, the
   highest and the last. 1,000 points are at most 804 places.
-- **The line is quiet, and every text of a figure stands on it at 4.5:1.** The color is the token `figure-line` of each
+- **The line is quiet, and the number stands on it at 4.5:1.** The small texts stand beside it (D234). The color is the token `figure-line` of each
   mode. The table of contrasts holds the ink, the muted text and the four tones to it, so a branding with a stronger line
   is refused. The line itself has no contrast to hold: its text says what it shows.
 - **Its text has the first, the last, the lowest and the highest value**, by the message `pastMessage`. The drawing is
@@ -2236,3 +2236,16 @@ WCAG 2.2 asks for it in 3.1.1, and a page without one gave its author no sign.
 - Three tests take the language, the name of a drawing and the name of a button out of a page and see the one finding.
 - *What it does not prove.* axe reads the rules that a program can decide. Whether a name says the right thing, and whether
   a page can be used by keyboard alone, is for the other browser tests and a person.
+
+**D234 The line of a figure leaves its small texts free (2026-12-24, finding of a page in use; tests:
+`writers/ui-web/tests/browser/past.spec.mjs`, `writers/ui-web/tests/browser/a11y.spec.mjs`).** *Cause.* The line of D219
+filled the whole figure, so it ran through the name and the note below the number. Each held 4.5:1 on the color of the line,
+and a small text was hard to read all the same where a steep part of the line crossed its letters.
+
+- **The line lies behind the number and its unit alone.** It is as wide as the figure and as high as the row of the
+  number. A KpiHead stays above that row, the name and the note below it.
+- The line is an item of that row that takes no place in it, so a figure with a line is as high as one without, and the
+  names of two figures side by side stand at one height.
+- axe finds 5 texts over a drawing on the page of the test, one for each number with a line. It found 12 before.
+- *Not chosen.* A ground behind each small text: it cuts the line where a text stands. A lighter line: it leaves the texts
+  on it.

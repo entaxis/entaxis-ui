@@ -371,8 +371,9 @@ fn zero(n: &str) -> bool {
 /// key figures on a site's page, the centered column of a site, the layer
 /// of an open menu above what it covers, and of a table (D193) the height
 /// that fits the window, the room of its head row and the layer of its head
-/// above its first column.
-const LAYOUT: [(&str, &str); 25] = [
+/// above its first column, and the line behind the number of a figure (D234), which comes before the
+/// number and takes no place in its row.
+const LAYOUT: [(&str, &str); 27] = [
     (
         "grid-template-columns",
         "minmax(0, 1fr) auto minmax(0, 1fr)",
@@ -410,6 +411,8 @@ const LAYOUT: [(&str, &str); 25] = [
         "scroll-padding-block-start",
         "calc(var(--ui-text-small) + 2 * var(--ui-space-md))",
     ),
+    ("order", "-1"),
+    ("margin-inline-end", "calc(-100% - var(--ui-space-xs))"),
 ];
 
 /// The literals of the declaration `property: value` that are a look's

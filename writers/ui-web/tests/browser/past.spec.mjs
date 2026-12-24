@@ -1,7 +1,7 @@
 // The past of a figure as a line behind its number (records/console-design.md D219), over the
-// synthetic page of writers/fixtures/jsx/past in the mode its reader prefers. The line fills its
-// figure and lies below every text of it, and each text stands on the line's color at 4.5:1,
-// measured from the colors Chromium computes. A figure the page reads from its service draws its
+// synthetic page of writers/fixtures/jsx/past in the mode its reader prefers. The line lies behind
+// the number, as wide as the figure and as high as the number, and no other text lies on it (D234).
+// The number stands on the line's color at 4.5:1, measured from the colors Chromium computes. A figure the page reads from its service draws its
 // line again when the answer changes; one without a value of its past shows its number alone. Each
 // mode is also written as a screenshot to build/writers/ui-web/screenshots/.
 import {mkdirSync} from "node:fs"
@@ -33,7 +33,7 @@ const line = (page, figure) => page.locator(`[id="past.${figure}.line"]`)
 const drawn = (page, figure) => line(page, figure).locator("path").getAttribute("d")
 
 for (const scheme of ["dark", "light"]) {
-  test(`the texts of a figure stand on the line of its past at 4.5:1 in the ${scheme} mode`, async ({browser}) => {
+  test(`the number of a figure stands on the line of its past and no other text does in the ${scheme} mode`, async ({browser}) => {
     const {page, errors, close} = await open(browser, scheme, {now: {now: 58, past: points([31, 44, 40, 58])}})
     await expect(line(page, "live.figures.visits")).toBeVisible()
     for (const figure of ["load", "gaps", "single", "level", "balance"]) {
@@ -50,18 +50,24 @@ for (const scheme of ["dark", "light"]) {
             range.selectNodeContents(e)
             const r = range.getBoundingClientRect()
             const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
-            return {id: e.id, color: getComputedStyle(e).color, top: top === e}
+            return {id: e.id, box: box(e), color: getComputedStyle(e).color, top: top === e}
           }),
         }
       })
-      expect(Math.abs(seen.line.height - seen.tile.height)).toBeLessThan(1)
+      const [number, ...small] = seen.texts
+      expect(Math.abs(seen.line.y - number.box.y)).toBeLessThan(1)
+      expect(Math.abs(seen.line.height - number.box.height)).toBeLessThan(1)
+      expect(Math.abs(seen.line.x - number.box.x)).toBeLessThan(1)
+      for (const text of small) {
+        expect(text.box.y, `${text.id} lies below the line`).toBeGreaterThanOrEqual(seen.line.y + seen.line.height)
+        expect(Math.abs(seen.line.width - text.box.width), `${text.id} is as wide as the line`).toBeLessThan(1)
+      }
       // Beside another figure the lines of the two stay apart.
       expect(seen.line.x).toBeGreaterThan(seen.tile.x + 4)
       expect(seen.line.x + seen.line.width).toBeLessThan(seen.tile.x + seen.tile.width - 4)
-      expect(seen.line.width).toBeGreaterThan(seen.tile.width * 0.8)
-      expect(seen.texts.length).toBeGreaterThan(1)
+      expect(small.length).toBeGreaterThan(0)
       for (const text of seen.texts) {
-        expect(text.top, `${text.id} lies on the line`).toBe(true)
+        expect(text.top, `${text.id} lies in front`).toBe(true)
         expect(ratio(channels(text.color), channels(seen.stroke)), text.id).toBeGreaterThanOrEqual(4.5)
       }
     }
