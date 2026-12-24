@@ -299,6 +299,25 @@ fn a_page_that_reads_an_answer_is_refused_by_the_missing_answer() {
     assert!(refused.ends_with(expected), "{refused}");
 }
 
+/// A list keyed by a field that no rule holds as the identity of its records
+/// is refused, and the message gives the rule as a unit in Spec 0.3 writes it:
+/// the text that stands in the model of the page that is built.
+#[test]
+fn a_key_without_its_rule_is_refused_with_the_rule_of_spec_0_3() {
+    let rule = "identity(self.id)";
+    let own = format!("#[rules([{rule}])]\n");
+    let model = model(&|name, text| match name {
+        MODEL => replaced(&text, &own, ""),
+        _ => text,
+    });
+    let refused = message(&answer(model, state()));
+    let expected = format!(
+        "gov::Gap declares no rule that `id` is its identity (`{rule}` among its `#[rules]`, or \
+         `check identity(id)` in spec 0.1)"
+    );
+    assert!(refused.contains(&expected), "{refused}");
+}
+
 #[test]
 fn an_optional_let_with_a_value_is_shown() {
     let mut state = state();

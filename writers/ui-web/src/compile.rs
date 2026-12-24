@@ -2851,7 +2851,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 {
                     Some((decl, _)) if types::declares_unique(decl, field) => Ok(()),
                     Some((decl, _)) => Err(refuse(format!(
-                        "{} declares no `check unique({field})`",
+                        "{} declares no rule that the items of `{field}` are distinct \
+                         (`spec01::unique(self.{field})` among its `#[rules]`, or `check \
+                         unique({field})` in spec 0.1)",
                         decl.name
                     ))),
                     None => Err(refuse(format!(
@@ -2863,7 +2865,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 match item_ty.and_then(|t| types::record(ir, t)) {
                     Some((decl, _)) if types::declares_identity(decl, field) => Ok(()),
                     Some((decl, _)) => Err(refuse(format!(
-                        "{} declares no `check identity({field})`",
+                        "{} declares no rule that `{field}` is its identity \
+                         (`identity(self.{field})` among its `#[rules]`, or `check \
+                         identity({field})` in spec 0.1)",
                         decl.name
                     ))),
                     None => Err(refuse(format!(

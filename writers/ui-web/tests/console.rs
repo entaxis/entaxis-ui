@@ -2010,12 +2010,14 @@ fn a_key_that_is_no_declared_identity_is_refused_by_name() {
         (
             "a field the item's type does not declare its identity",
             by_path("instance.state"),
-            "ui::ServiceInstance declares no `check identity(state)`",
+            "ui::ServiceInstance declares no rule that `state` is its identity (`identity(self.state)` \
+             among its `#[rules]`, or `check identity(state)` in spec 0.1)",
         ),
         (
             "the item in a list no type declares distinct",
             by_path("instance"),
-            "ui::Loaded declares no `check unique(data)`",
+            "ui::Loaded declares no rule that the items of `data` are distinct \
+             (`spec01::unique(self.data)` among its `#[rules]`, or `check unique(data)` in spec 0.1)",
         ),
         (
             "a path of another name",
