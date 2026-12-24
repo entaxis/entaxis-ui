@@ -3,6 +3,9 @@
 Asked by the organization on 2026-12-24 for pages that move from UI 0.6.x. Read at `be92e1c`; what was run is said
 at its place. Nothing of it is built. Each answer says what is there, what is missing and which form fits.
 
+Decided by the organization on 2026-12-24: the recommended form of each, A1 for the first and A for the next three. None
+is in work.
+
 ## 1. The text of a component in a step
 
 **There is not.** An old component is also a function whose value is its markup as a text. A step may store that text,
@@ -39,7 +42,7 @@ What it takes, whichever tool writes it:
 
 | | Form | Cost |
 |---|---|---|
-| **A1, recommended** | The converter writes the function in place of the open one | The module above, there. It can use `jsx-syntax`, the parser of this repository. No name is written twice |
+| **A1, decided** | The converter writes the function in place of the open one | The module above, there. It can use `jsx-syntax`, the parser of this repository. No name is written twice |
 | A2 | This reader writes it into `view.spec` | The same module here, the second input form, and a change of the converter. The two runs have to agree on the names |
 | B | The author writes it | No tool. Each template by hand, and nothing holds the escapes |
 | C | A form of the language for markup as a text | A second way to write a page, against the line that a page has kinds and roles |
@@ -79,7 +82,7 @@ gives `books/tides.html`, `books/lanterns.html` and `books/maps.html`.
 
 | | Form | Cost |
 |---|---|---|
-| **A, recommended** | `Pages` in the model | One type, one form of an argument, the step in the writer. Nothing in Spec |
+| **A, decided** | `Pages` in the model | One type, one form of an argument, the step in the writer. Nothing in Spec |
 | B | Instances from a list, a form of the language | It would serve more than pages. Spec has to give each instance a name and hold rules over it. A page alone does not need it |
 | C | As now, by hand | Three declarations for each entry |
 
@@ -103,7 +106,7 @@ and `dark` of an `Overlay`), pictures cannot.
 
 | | Form | Cost |
 |---|---|---|
-| **A, recommended** | An optional second field at each of the three | Three fields, one rule. No type changes |
+| **A, decided** | An optional second field at each of the three | Three fields, one rule. No type changes |
 | B | A type `Picture` with a light and a dark one, in place of the resource | One form, but `source`, `logo` and `icon` change their type, so every page and overlay changes |
 | C | A declaration `DarkPicture` that names a resource and its second | No new field. But a project gets only what its pages refer to, and nothing refers to it: the fault that `Theme.other` repaired |
 
@@ -130,7 +133,7 @@ core kit (the owner).
 
 | | Form | Cost |
 |---|---|---|
-| **A, recommended** | A diagram of its own, with its layout in Spec | Two types, one function, one drawing, one part of the kit |
+| **A, decided** | A diagram of its own, with its layout in Spec | Two types, one function, one drawing, one part of the kit |
 | B | The graph of the state machine takes edges without transitions | The smallest change of the model. Its layout knows no layers, so the picture does not show what is asked |
 | C | A picture that the project draws as SVG | Nothing here. The drawing follows no data and no theme |
 
