@@ -56,23 +56,45 @@ that opens its form: `add`, `rename`, `complete`, `reopen` and `delete`. It show
 move, or the refusal by name, such as `NotMember` for an actor outside the list. Another tab sees
 the change after its next poll. The service keeps its state in memory only.
 
-The command needs the [spec command line](https://github.com/entaxis/spec) on `PATH`, or its path
-in `SPEC`: `SPEC=/path/to/spec task demo:todo`. It also needs Rust, Go and Node.js. Set `PORT` to
-serve on another port. The service listens on 127.0.0.1:7431 (`SERVICE_PORT`).
+The command needs the full `spec` command line on `PATH`, or its path in `SPEC`:
+`SPEC=/path/to/spec task demo:todo`. The [released `spec`](#use-ui-web-in-your-project) cannot run it,
+because it writes no Go service. The command also needs Rust, Go and Node.js. Set `PORT` to serve on
+another port. The service listens on 127.0.0.1:7431 (`SERVICE_PORT`).
 
 ## Use ui-web in your project
 
 ui-web is the writer of `spec build --target ui-web`. It writes a model's pages, a service's
-console and the documents of `contracts::document` as HTML with `app.css` and `app.js`. A project
-outside this repository needs the [spec command line](https://github.com/entaxis/spec) at the
-revision `writers/Cargo.toml` pins and Rust. No step needs a checkout of this repository, except the
-console package of step 2.
+console and the documents of `contracts::document` as HTML with `app.css` and `app.js`. Your project
+needs two released programs for Linux x86-64: `spec` 0.3.0 and `spec-ui` 0.1.0, which holds ui-web.
+No step needs a checkout of this repository, except the console package of step 2.
 
-1. Install the writer, the program `spec-ui`, by the full name of a commit. The two variables give
-   the program the revision it reports with `spec-ui --version --json`. Without them it reports
-   `unknown`. `--root <prefix>` chooses the directory whose `bin` receives the program, and that
-   `bin` must be on `PATH`. The writer puts `graph.wasm` and `graph.mjs` beside a page that draws a
-   graph known only at run time.
+The released `spec` has the commands `check`, `model`, `sim`, `install`, `read` and `build`, and its
+`build` runs plugins such as ui-web alone. `spec upgrade` and `spec routes`, which two steps name,
+belong to the full command line, which is not public.
+
+1. Download both programs, check the files and put the programs on your `PATH`:
+
+   ```sh
+   RELEASES=https://github.com/entaxis/entaxis/releases/download
+   TARGET=x86_64-unknown-linux-musl
+   curl -fLO $RELEASES/spec-v0.3.0/entaxis-spec-0.3.0-$TARGET.tar.gz
+   curl -fLO $RELEASES/spec-v0.3.0/entaxis-spec-0.3.0-$TARGET.tar.gz.sha256
+   curl -fLO $RELEASES/spec-ui-v0.1.0/entaxis-spec-ui-0.1.0-$TARGET.tar.gz
+   curl -fLO $RELEASES/spec-ui-v0.1.0/entaxis-spec-ui-0.1.0-$TARGET.tar.gz.sha256
+   sha256sum --check entaxis-spec-*.sha256
+   tar -xzf entaxis-spec-0.3.0-$TARGET.tar.gz
+   tar -xzf entaxis-spec-ui-0.1.0-$TARGET.tar.gz
+   export PATH="$PWD/entaxis-spec-0.3.0-$TARGET/bin:$PWD/entaxis-spec-ui-0.1.0-$TARGET/bin:$PATH"
+   ```
+
+   The archive of `spec-ui` holds a small project to start from, `examples/shelf`. The writer puts
+   `graph.wasm` and `graph.mjs` beside a page that draws a graph known only at run time.
+
+   To build `spec-ui` from a commit instead, you need Rust and access to every repository that
+   `writers/Cargo.toml` names. Not all of them are public. The two variables give the program the
+   revision it reports with `spec-ui --version --json`. Without them it reports `unknown`.
+   `--root <prefix>` chooses the directory whose `bin` receives the program, and that `bin` must be
+   on `PATH`.
 
    ```sh
    REV=<commit>
@@ -109,7 +131,8 @@ console package of step 2.
 
    Each `spec install` prints the name and the digest of the `Dependency` for your manifest. Both
    packages are `spec 0.3`, and all files of a unit have one version, so your manifest and
-   your sources are `spec 0.3` too. `spec upgrade --project` rewrites a `spec 0.1` project.
+   your sources are `spec 0.3` too. With the full command line, `spec upgrade --project` rewrites a
+   `spec 0.1` project.
 
    Documents of spec's catalog (`contracts::document`) are `spec 0.1` until the catalog
    changes its version. A project with documents installs the package `entaxis-ui` from
@@ -178,9 +201,9 @@ console package of step 2.
    `program: "spec-ui"` finds the installed writer on `PATH`. For a service's console, the
    Build depends on `entaxis-ui-console` in place of `entaxis-ui` and
    names the service's own Build in `routesOf`. The service's Build sits in the same unit with
-   the `Route` instances that name it; `spec routes --default --build <name>` prints a table to
-   start from. The console calls the paths of that table and nothing else, and ui-web writes
-   nothing for the service's Build.
+   the `Route` instances that name it. With the full command line,
+   `spec routes --default --build <name>` prints a table to start from. The console calls the paths
+   of that table and nothing else, and ui-web writes nothing for the service's Build.
 
    A project that writes its own screens in JSX declares the reader, which is the same program,
    and names the units it reads among the sources of its Build:
