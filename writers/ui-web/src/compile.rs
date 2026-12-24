@@ -169,8 +169,8 @@ const LANDMARKS: [(&str, &str); 4] = [
 ];
 
 /// The element kinds of a document's blocks (records/console-design.md D52
-/// to D54, D111), whose kind is their semantics: they take no role and no
-/// label.
+/// to D54, D111), whose kind is their semantics: they take no role, and of
+/// them a Table alone takes a label (D228).
 const DOCUMENT: [&str; 13] = [
     "OrderedList",
     "UnorderedList",
@@ -346,9 +346,10 @@ impl Scope {
 /// control it is directly inside of, whether it is live, the live
 /// repetition keyed by position it is in, if any, whether it is inside a
 /// link or a button, which holds no link, the landmark it is inside of
-/// (D106), the use the form it is inside of submits to (D145), the facets
-/// that the filters of its Filtered choose by, if it is in one, and whether
-/// a live repetition in there repeats it (D187).
+/// (D106), whether it is inside of a log, which scrolls as one box (D228),
+/// the use the form it is inside of submits to (D145), the facets that the
+/// filters of its Filtered choose by, if it is in one, and whether a live
+/// repetition in there repeats it (D187).
 #[derive(Clone, Default)]
 struct Place {
     parent: Option<Parent>,
@@ -356,6 +357,7 @@ struct Place {
     by_position: Option<String>,
     interactive: bool,
     landmark: Option<&'static str>,
+    log: bool,
     form: Option<Rc<FormUse>>,
     filtered: Option<Rc<RefCell<BTreeSet<String>>>>,
     repeated: bool,
@@ -4010,7 +4012,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             }
         }
         let document = DOCUMENT.contains(&kind);
-        if document && (role.is_some() || label.is_some()) {
+        if document && (role.is_some() || label.is_some() && kind != "Table") {
             return Err(el.unsupported(format!(
                 "a {kind} with {}: the kind of a document's block is its semantics",
                 if role.is_some() { "a role" } else { "a label" }
@@ -4125,12 +4127,14 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 "a {kind} with a role: the kind of a ring and of its part is its semantics"
             )));
         }
+        // A code block takes a label, the name of the box its lines scroll in
+        // (D228).
         let text_alone = matches!(kind, "Text" | "Heading")
             && matches!(
                 control,
                 "" | "AccessNotice" | "FilterCount" | "Option" | "Checkbox"
             )
-            && role != Some("Meter");
+            && !matches!(role, Some("Meter" | "Code"));
         if matches!(kind, "Bar" | "RingPart") && label.is_some()
             || text_alone && given(&label).is_some()
         {
@@ -4458,6 +4462,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             child_place.repeated = false;
         }
         child_place.landmark = landmark.or(place.landmark);
+        child_place.log |= role == Some("Log");
         child_place.interactive |= matches!(kind, "Link" | "Button");
         if ENTRIES.contains(&control) {
             child_place = child_place.live();
@@ -4849,9 +4854,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 } else if role == Some("Log") {
                     // The lines a run in the page writes
                     // (records/run-host-design.md §3.2): a polite live region
-                    // whose new lines are read, named by its label.
+                    // whose new lines are read, named by its label. Its
+                    // lines scroll in it, so it has a place in the tab order
+                    // (D228).
                     node.tag = "div";
                     node.attr("role", json!("log"));
+                    node.attr("tabindex", json!("0"));
                     let Some(l) = label.clone().filter(|l| l != &json!("")) else {
                         return Err(el.invalid("a log needs its label, its accessible name"));
                     };
@@ -5171,6 +5179,16 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     node.attr("class", variant_class(&[]));
                 }
                 node.kids = if tag == "pre" {
+                    // A line wider than the block scrolls in it, so the block
+                    // has a place in the tab order, and its label names it
+                    // there (D228). A line of a log scrolls with the log.
+                    if !place.log {
+                        node.attr("tabindex", json!("0"));
+                    }
+                    if let Some(l) = given(&label) {
+                        node.attr("role", json!("group"));
+                        node.attr("aria-label", l);
+                    }
                     let mut code = El::new("code", None);
                     if let Some(language) = &language {
                         code.attr("class", json!(format!("language-{language}")));
@@ -5243,6 +5261,14 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 }
                 let (parts, counts) =
                     figure::table(kids, said_empty(&texts)).map_err(|why| el.invalid(why))?;
+                // Its rows scroll in it, so it has a place in the tab order,
+                // named there by its label, else by its caption (D228).
+                node.attr("tabindex", json!("0"));
+                if let Some(l) = given(&label) {
+                    node.attr("aria-label", l);
+                } else if let Some(caption) = figure::caption_id(&parts) {
+                    node.attr("aria-labelledby", caption);
+                }
                 node.kids = parts;
                 if counts {
                     node.extra.insert("table".into(), json!(true));

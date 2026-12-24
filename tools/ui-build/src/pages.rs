@@ -151,6 +151,7 @@ pub const PAGES: &[Page] = &[
     page("tones", &["tones.html"]),
     page("trace", &["trace.html"]),
     page("images", &["images.html"]),
+    page("harbour", &["harbour.html", "command.html", "ships.html"]),
     page("hub", &["hub.html"]),
     page("pictures", &["pictures.html"]),
     page("site", &["site.html"]),

@@ -507,7 +507,6 @@ fn a_label_is_written_or_refused() {
     for (kind, role) in [
         ("Text", "Paragraph"),
         ("Text", "Status"),
-        ("Text", "Code"),
         ("Text", "Checkbox\n    control = Checkbox"),
         ("Text", "Option\n    control = Option"),
         ("Heading", "Heading"),

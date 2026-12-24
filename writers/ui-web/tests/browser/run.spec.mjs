@@ -44,6 +44,9 @@ test("B1: the page runs the compiled program, shows its output and exit, and sen
   expect(seen.workers).toHaveLength(1)
   const log = lines(page, "echo.program.log.log")
   await expect(page.getByRole("log", {name: "Output"})).toBeVisible()
+  // The log is one stop of the Tab key, a line of it none (D228).
+  await expect(page.getByRole("log", {name: "Output"})).toHaveAttribute("tabindex", "0")
+  await expect(log.nth(0)).not.toHaveAttribute("tabindex")
   // stderr first, toned as an error; then NAME and the bound address on stdout.
   await expect(log.nth(0)).toHaveText("starting")
   await expect(log.nth(0)).toHaveAttribute("data-tone", "error")

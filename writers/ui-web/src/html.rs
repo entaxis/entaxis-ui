@@ -331,7 +331,7 @@ fn static_text(parts: &Json) -> Option<String> {
 }
 
 /// A segment of an instance path from the parts of a local ID or a key.
-fn segment_part(parts: &Json) -> Json {
+pub(crate) fn segment_part(parts: &Json) -> Json {
     match static_text(parts) {
         Some(text) => json!(segment(&text)),
         None => json!({ "sx": parts }),

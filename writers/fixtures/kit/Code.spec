@@ -4,10 +4,10 @@ package ui::kit
 
 use ui::{Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# A block of code in its language, its text kept as written; the language names it for a reader or a highlighter.
+# A block of code in its language, its text kept as written; the language names it for a reader or a highlighter. A line wider than the block scrolls in it, by the arrow keys too; label, which may be left out, is its accessible name.
 kitCode : Component {
     symbol = "Code"
-    parameters = [kitCode_p_id, kitCode_p_language]
+    parameters = [kitCode_p_id, kitCode_p_label, kitCode_p_language]
     slots = [kitCode_s_children]
     body = kitCode_n0
 }
@@ -15,6 +15,11 @@ kitCode : Component {
 kitCode_p_id : Parameter {
     name = "id"
     valueType = "Text"
+}
+
+kitCode_p_label : Parameter {
+    name = "label"
+    valueType = "Option<Text>"
 }
 
 kitCode_p_language : Parameter {
@@ -75,4 +80,19 @@ kitCode_n0_language_r0_v : Binding {
 
 kitCode_n0_sem : Semantics {
     role = Code
+    label = kitCode_n0_label
+}
+
+kitCode_n0_label : TextRuns {
+    runs = [kitCode_n0_label_r0]
+}
+
+kitCode_n0_label_r0 : Run {
+    form = Binding
+    binding = kitCode_n0_label_r0_v
+}
+
+kitCode_n0_label_r0_v : Binding {
+    expression = "label"
+    dependencies = ["label"]
 }

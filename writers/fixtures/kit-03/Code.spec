@@ -4,10 +4,10 @@ package ui::kit;
 
 use ui;
 
-// A block of code in its language, its text kept as written; the language names it for a reader or a highlighter.
+// A block of code in its language, its text kept as written; the language names it for a reader or a highlighter. A line wider than the block scrolls in it, by the arrow keys too; label, which may be left out, is its accessible name.
 Component kitCode {
     symbol: "Code";
-    parameters: [kitCode_p_id, kitCode_p_language];
+    parameters: [kitCode_p_id, kitCode_p_label, kitCode_p_language];
     slots: [kitCode_s_children];
     body: kitCode_n0;
 }
@@ -15,6 +15,11 @@ Component kitCode {
 Parameter kitCode_p_id {
     name: "id";
     valueType: "Text";
+}
+
+Parameter kitCode_p_label {
+    name: "label";
+    valueType: "Option<Text>";
 }
 
 Parameter kitCode_p_language {
@@ -75,4 +80,19 @@ Binding kitCode_n0_language_r0_v {
 
 Semantics kitCode_n0_sem {
     role: ui::Role.Code;
+    label: kitCode_n0_label;
+}
+
+TextRuns kitCode_n0_label {
+    runs: [kitCode_n0_label_r0];
+}
+
+Run kitCode_n0_label_r0 {
+    form: ui::RunForm.Binding;
+    binding: kitCode_n0_label_r0_v;
+}
+
+Binding kitCode_n0_label_r0_v {
+    expression: "label";
+    dependencies: ["label"];
 }

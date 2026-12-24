@@ -207,7 +207,7 @@ ul.Column { list-style: none; padding: 0; }
    a rule at its start; a code block is framed on its own ground; a table is framed as wide as its
    content and at most its column, rules its rows and sets its header cells in small muted type
    (records/console-design.md D113). A code block and a table wider than the page scroll in their
-   own box, the page does not: the table is a block box around its rows and caption, which keep
+   own box, which the Tab key reaches (D228), the page does not: the table is a block box around its rows and caption, which keep
    their table semantics. The box is no taller than the window, so the bar that scrolls it sideways
    is in reach from every row; in it the head rows stay at the top and the first column at the start
    (D193). A cell that stays needs a ground of its own, so a table stands on the surface, and its
@@ -430,6 +430,8 @@ th[aria-sort="ascending"] > .ui-sort::after { content: "▲" / ""; }
   font-weight: var(--ui-weight-figure);
   line-height: var(--ui-leading-heading);
   font-variant-numeric: tabular-nums;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .kit-kpi-unit, .kit-kpi-label, .kit-kpi-trend { color: var(--ui-muted); font-size: var(--ui-text-small); }
@@ -1630,7 +1632,9 @@ body:has(.kit-site) { padding: 0; }
   overflow: hidden;
 }
 
-.kit-site .kit-kpi { margin-inline-start: calc(0px - var(--ui-border)); border-inline-start: var(--ui-border) solid var(--ui-line); }
+/* The rule between two figures lies outside the second one, so the row cuts off the rule of the first
+   figure of a line and nothing of the figure itself (records/console-design.md D228). */
+.kit-site .kit-kpi { border-inline-start: 0; box-shadow: calc(0px - var(--ui-border)) 0 0 var(--ui-line); }
 
 .kit-split {
   display: grid;
@@ -6412,7 +6416,7 @@ if (typeof document !== "undefined") {
 </script>
 </head>
 <body>
-<main id="ui-root"><div id="progress" class="Column kit-stack"><h1 id="progress.title" class="kit-heading">Progress of the gaps</h1><p id="progress.plan" class="kit-paragraph">Share 0.50, every 1500ms, frozen: false, in Open</p><p id="progress.figures" class="kit-paragraph">2 open, 2 ranked</p><p id="progress.effort" class="kit-paragraph">16 hours by Ada, Ben</p><p id="progress.free" class="kit-paragraph">Nothing is blocked</p><ol id="progress.next"><li id="progress.next.tables.gap">Tables of rows</li><li id="progress.next.loops.gap">Loops over a list</li></ol><table id="progress.rows"><caption id="progress.rows.caption">Gaps</caption><thead><tr id="progress.rows.head"><th id="progress.rows.head.title" scope="col">Gap</th><th id="progress.rows.head.owner" scope="col">Owner</th><th id="progress.rows.head.status" scope="col">Status</th><th id="progress.rows.head.weight" scope="col">Weight</th><th id="progress.rows.head.needs" scope="col">Needs</th><th id="progress.rows.head.note" scope="col">Note</th><th id="progress.rows.head.ready" scope="col">Ready</th></tr></thead><tbody><tr id="progress.rows.0.gap"><td id="progress.rows.0.gap.title">Collections in a type</td><td id="progress.rows.0.gap.owner">Language</td><td id="progress.rows.0.gap.status">Resolved</td><td id="progress.rows.0.gap.weight">5</td><td id="progress.rows.0.gap.needs">0</td><td id="progress.rows.0.gap.note"></td><td id="progress.rows.0.gap.ready">false</td></tr><tr id="progress.rows.1.gap"><td id="progress.rows.1.gap.title">Loops over a list</td><td id="progress.rows.1.gap.owner">Language</td><td id="progress.rows.1.gap.status">Open</td><td id="progress.rows.1.gap.weight">5</td><td id="progress.rows.1.gap.needs">1</td><td id="progress.rows.1.gap.note"></td><td id="progress.rows.1.gap.ready">true</td></tr><tr id="progress.rows.2.gap"><td id="progress.rows.2.gap.title">Tables of rows</td><td id="progress.rows.2.gap.owner">Writers</td><td id="progress.rows.2.gap.status">Open</td><td id="progress.rows.2.gap.weight">1</td><td id="progress.rows.2.gap.needs">1</td><td id="progress.rows.2.gap.note">After the loops</td><td id="progress.rows.2.gap.ready">false</td></tr></tbody></table></div></main>
+<main id="ui-root"><div id="progress" class="Column kit-stack"><h1 id="progress.title" class="kit-heading">Progress of the gaps</h1><p id="progress.plan" class="kit-paragraph">Share 0.50, every 1500ms, frozen: false, in Open</p><p id="progress.figures" class="kit-paragraph">2 open, 2 ranked</p><p id="progress.effort" class="kit-paragraph">16 hours by Ada, Ben</p><p id="progress.free" class="kit-paragraph">Nothing is blocked</p><ol id="progress.next"><li id="progress.next.tables.gap">Tables of rows</li><li id="progress.next.loops.gap">Loops over a list</li></ol><table id="progress.rows" aria-labelledby="progress.rows.caption" tabindex="0"><caption id="progress.rows.caption">Gaps</caption><thead><tr id="progress.rows.head"><th id="progress.rows.head.title" scope="col">Gap</th><th id="progress.rows.head.owner" scope="col">Owner</th><th id="progress.rows.head.status" scope="col">Status</th><th id="progress.rows.head.weight" scope="col">Weight</th><th id="progress.rows.head.needs" scope="col">Needs</th><th id="progress.rows.head.note" scope="col">Note</th><th id="progress.rows.head.ready" scope="col">Ready</th></tr></thead><tbody><tr id="progress.rows.0.gap"><td id="progress.rows.0.gap.title">Collections in a type</td><td id="progress.rows.0.gap.owner">Language</td><td id="progress.rows.0.gap.status">Resolved</td><td id="progress.rows.0.gap.weight">5</td><td id="progress.rows.0.gap.needs">0</td><td id="progress.rows.0.gap.note"></td><td id="progress.rows.0.gap.ready">false</td></tr><tr id="progress.rows.1.gap"><td id="progress.rows.1.gap.title">Loops over a list</td><td id="progress.rows.1.gap.owner">Language</td><td id="progress.rows.1.gap.status">Open</td><td id="progress.rows.1.gap.weight">5</td><td id="progress.rows.1.gap.needs">1</td><td id="progress.rows.1.gap.note"></td><td id="progress.rows.1.gap.ready">true</td></tr><tr id="progress.rows.2.gap"><td id="progress.rows.2.gap.title">Tables of rows</td><td id="progress.rows.2.gap.owner">Writers</td><td id="progress.rows.2.gap.status">Open</td><td id="progress.rows.2.gap.weight">1</td><td id="progress.rows.2.gap.needs">1</td><td id="progress.rows.2.gap.note">After the loops</td><td id="progress.rows.2.gap.ready">false</td></tr></tbody></table></div></main>
 <script type="application/json" id="ui-live">{"bindings":[],"schema":"ui-web/12","types":{},"uses":{}}</script>
 </body>
 </html>

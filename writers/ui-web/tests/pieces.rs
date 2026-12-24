@@ -3,9 +3,9 @@
 //! of its screens as the reader writes them (writers/fixtures/<name>, held to
 //! the reader by writers/ui-reader/tests/pieces.rs), the model and the pages
 //! beside the screens (writers/fixtures/jsx/<name>) and the kit's units. The
-//! page `<name>.html` is held byte for byte to tests/golden/<name>-page/
-//! (`UI_WEB_BLESS=1` writes it anew) and written to
-//! build/writers/ui-web/<name>-page/ for review; its style sheet is every
+//! page `<name>.html`, and each other page beside it, is held byte for byte
+//! to tests/golden/<name>-page/ (`UI_WEB_BLESS=1` writes it anew) and written
+//! to build/writers/ui-web/<name>-page/ for review; its style sheet is every
 //! page's.
 
 mod common;
@@ -17,9 +17,9 @@ use spec_model::{Assignment, Model, Value};
 use spec_protocol::WrittenFile;
 use ui_web::{Options, Refusal};
 
-const PIECES: [&str; 11] = [
-    "depot", "filter", "hub", "past", "pictures", "recorded", "rings", "rows", "runs", "site",
-    "tally",
+const PIECES: [&str; 12] = [
+    "depot", "filter", "harbour", "hub", "past", "pictures", "recorded", "rings", "rows", "runs",
+    "site", "tally",
 ];
 
 fn root() -> PathBuf {
@@ -144,15 +144,21 @@ fn the_pages_are_their_golden_pages() {
         for f in &files {
             std::fs::write(out.join(f.path()), f.bytes()).expect("a file written for review");
         }
-        let name = format!("{piece}.html");
         let golden = root().join(format!("writers/ui-web/tests/golden/{piece}-page"));
-        if std::env::var_os("UI_WEB_BLESS").is_some() {
-            std::fs::create_dir_all(&golden).expect("the golden directory");
-            std::fs::write(golden.join(&name), file(&files, &name)).expect("a golden file");
-        }
-        let expected = std::fs::read_to_string(golden.join(&name)).unwrap_or_default();
-        if file(&files, &name) != expected {
-            differ.push(name);
+        let pages: Vec<&str> = files.iter().map(|f| f.path()).collect();
+        assert!(
+            pages.contains(&format!("{piece}.html").as_str()),
+            "{pages:?}"
+        );
+        for name in pages.into_iter().filter(|n| n.ends_with(".html")) {
+            if std::env::var_os("UI_WEB_BLESS").is_some() {
+                std::fs::create_dir_all(&golden).expect("the golden directory");
+                std::fs::write(golden.join(name), file(&files, name)).expect("a golden file");
+            }
+            let expected = std::fs::read_to_string(golden.join(name)).unwrap_or_default();
+            if file(&files, name) != expected {
+                differ.push(name.to_string());
+            }
         }
         // The pages of `depot` and `past` hold both modes, as the marks page does.
         let both = ["depot", "past"].contains(&piece);
@@ -187,6 +193,38 @@ fn an_image_of_a_screen_shows_the_resource_it_names() {
         "{ornament}"
     );
     assert_eq!(page.matches("<rect ").count(), 2, "one tile per shape");
+}
+
+/// A table and a code block scroll in their own box, so each has a place in
+/// the tab order, named there by its label, a table without one by its
+/// caption (D228).
+#[test]
+fn a_box_that_scrolls_has_a_name_and_a_place_in_the_tab_order() {
+    let files = rendered(&model("harbour", &same)).unwrap_or_else(|r| panic!("{}", r.message));
+    for (page, id, attributes) in [
+        (
+            "harbour.html",
+            "site.main.lights",
+            "aria-labelledby=\"site.main.lights.caption\"",
+        ),
+        (
+            "command.html",
+            "site.main.options",
+            "aria-label=\"Options of the command\"",
+        ),
+        (
+            "command.html",
+            "site.main.command",
+            "aria-label=\"The command that lights the harbour\" role=\"group\"",
+        ),
+    ] {
+        let start = element(file(&files, page), id, ">");
+        assert!(
+            start.ends_with(&format!(" id=\"{id}\" {attributes} tabindex=\"0\">")),
+            "{start}"
+        );
+    }
+    assert!(!file(&files, "ships.html").contains("tabindex"));
 }
 
 /// The link to the page itself is the current page (D180): the one to an

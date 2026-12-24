@@ -2152,3 +2152,25 @@ between the service and the page.
   placeholder `{id}`.
 - *Not chosen.* A type at a value of `ui::ServiceInstance4` (`figures as List<Figure>`): the page would repeat what the
   program declares, and nothing would hold the two together.
+
+**D228 What is wider than its place is in reach of the keyboard (2026-12-24, order of entaxis-org,
+`entaxis-ui-scrolling-table-is-out-of-reach-of-the-keyboard`; tests: `writers/ui-web/tests/pieces.rs`,
+`writers/ui-web/tests/browser/harbour.spec.mjs`, the page `harbour` of `task writers:pages`).** *Cause.* A table and a code
+block wider than the page scroll in their own box (D113). The page gave that box neither a place in the tab order nor a
+name, so a person without a pointer could not read its end. In a row of key figures the first figure of each line lay one
+rule wide outside the row, which cut it off, and a long word ran over the figure beside it.
+
+- **A table and a code block have a place in the tab order, always.** Whether one scrolls depends on the width of the window,
+  and a static page has no program that measures it. So a box that does not scroll is a stop of the Tab key too.
+- **A table is named by its label, else by its caption.** `DataTable` takes `label`, which may be left out. The element
+  Table is the one block of a document that takes a label.
+- **A code block is named by its label**, which `Code` takes and which may be left out. The block is a group then, since an
+  assistive technology reads the name of a `pre` only with a role. The page writes no name of its own for one without a
+  label.
+- **The log of a run is one stop of the Tab key.** Its box scrolls; a line in it is a code block that breaks its text and
+  gets no place of its own.
+- **The rule between two key figures lies outside the second**, as a shadow of its edge. The row cuts off the rule of the
+  first figure of a line and nothing of the figure.
+- **A word longer than the place of its figure breaks in it.**
+- *Not chosen.* A tab stop set by the runtime while the box scrolls: a page without a live part has no runtime, and
+  a document is such a page.

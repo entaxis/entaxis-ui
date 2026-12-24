@@ -7,6 +7,7 @@
 //! decimals is exact.
 
 use crate::compile::{decimal_units, filled, header_row, holds_tag, kids_of, tag_of};
+use crate::html::segment_part;
 use serde_json::{Map, Value as Json, json};
 
 const ONE: i128 = 1_000_000_000;
@@ -189,6 +190,14 @@ fn holds(row: &Json, name: &str) -> bool {
     let mut found = Vec::new();
     let _ = cells(kids_of(row), &mut found);
     found.iter().any(|c| attribute(c, name).is_some())
+}
+
+/// The ID of the caption among the parts of a table, which [`table`] puts
+/// first, as an attribute of the table names it.
+pub(crate) fn caption_id(parts: &[Json]) -> Option<Json> {
+    let caption = parts.first().filter(|k| tag_of(k) == Some("caption"))?;
+    let id = segment_part(caption.get("id")?);
+    Some(json!([{ "path": 0, "s": "." }, id]))
 }
 
 /// A table's staged children as its parts, and whether the runtime counts or

@@ -668,7 +668,8 @@ fn a_table_has_its_caption_a_head_of_header_rows_and_a_body() {
     );
     assert_eq!(
         rendered("a table", &page_of(&table, "")),
-        "<table id=\"t\"><caption id=\"t.cap\">Prices</caption><thead><tr id=\"t.head\"><th \
+        "<table id=\"t\" aria-labelledby=\"t.cap\" tabindex=\"0\"><caption \
+         id=\"t.cap\">Prices</caption><thead><tr id=\"t.head\"><th \
          id=\"t.head.name\" scope=\"col\">Product</th><th id=\"t.head.price\" \
          scope=\"col\">Price</th></tr></thead><tbody><tr id=\"t.apple\"><th id=\"t.apple.name\" \
          scope=\"row\">Apple</th><td id=\"t.apple.price\">2</td></tr></tbody></table>"
@@ -684,7 +685,7 @@ fn a_table_has_its_caption_a_head_of_header_rows_and_a_body() {
     );
     assert_eq!(
         rendered("a table without a head", &page_of(&body_only, "")),
-        "<table id=\"t\"><tbody><tr id=\"t.apple\"><td id=\"t.apple.name\">Apple</td><td \
+        "<table id=\"t\" tabindex=\"0\"><tbody><tr id=\"t.apple\"><td id=\"t.apple.name\">Apple</td><td \
          id=\"t.apple.price\">2</td></tr></tbody></table>"
     );
 }
@@ -1007,7 +1008,7 @@ fn a_code_block_names_its_language_in_the_class_of_its_code() {
         assert_eq!(
             rendered(language, &code_block("Code", language, "fn main() {\n}")),
             format!(
-                "<pre id=\"root\"><code class=\"language-{language}\">fn main() {{\n}}</code></pre>"
+                "<pre id=\"root\" tabindex=\"0\"><code class=\"language-{language}\">fn main() {{\n}}</code></pre>"
             )
         );
     }

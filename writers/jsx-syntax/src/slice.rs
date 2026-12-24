@@ -781,8 +781,9 @@ fn element(
             {
                 None
             }
-            // The line of a Table without a row (records/console-design.md D225).
-            "emptyMessage" if kind == PortableKind::Table => None,
+            // The line of a Table without a row (records/console-design.md D225)
+            // and its name where it has no Caption (D228).
+            "emptyMessage" | "label" if kind == PortableKind::Table => None,
             "id" | "variant" if kind.is_document() => None,
             other if kind.is_document() && other != "key" => Some(undeclared(other, a.span)),
             // A chart takes its label, and its part its value and, in a ring,

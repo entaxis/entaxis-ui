@@ -99,7 +99,7 @@ ul.Column { list-style: none; padding: 0; }
    a rule at its start; a code block is framed on its own ground; a table is framed as wide as its
    content and at most its column, rules its rows and sets its header cells in small muted type
    (records/console-design.md D113). A code block and a table wider than the page scroll in their
-   own box, the page does not: the table is a block box around its rows and caption, which keep
+   own box, which the Tab key reaches (D228), the page does not: the table is a block box around its rows and caption, which keep
    their table semantics. The box is no taller than the window, so the bar that scrolls it sideways
    is in reach from every row; in it the head rows stay at the top and the first column at the start
    (D193). A cell that stays needs a ground of its own, so a table stands on the surface, and its
@@ -322,6 +322,8 @@ th[aria-sort="ascending"] > .ui-sort::after { content: "▲" / ""; }
   font-weight: var(--ui-weight-figure);
   line-height: var(--ui-leading-heading);
   font-variant-numeric: tabular-nums;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .kit-kpi-unit, .kit-kpi-label, .kit-kpi-trend { color: var(--ui-muted); font-size: var(--ui-text-small); }

@@ -371,16 +371,20 @@ fn each_page_names_the_runs_it_holds() {
     );
 }
 
-/// The log is a polite live region named by its label.
+/// The log is a polite live region named by its label. It scrolls as one box,
+/// so it has a place in the tab order, and a line in it has none (D228).
 #[test]
 fn the_log_is_a_live_region_named_by_its_label() {
     let m = model();
     let files = render(&m, &carrying(&m));
     let page = file(&files, "echo.html").text().expect("a page");
-    assert!(
-        page.contains("<div id=\"echo.program.log.log\" aria-label=\"Output\" class=\"Column kit-run-log\" role=\"log\">"),
-        "{page}"
-    );
+    for tag in [
+        "<div id=\"echo.program.log.log\" aria-label=\"Output\" class=\"Column kit-run-log\" \
+         role=\"log\" tabindex=\"0\">",
+        "<pre class=\"kit-run-line\" data-ui=",
+    ] {
+        assert!(page.contains(tag), "{tag}\n{page}");
+    }
 }
 
 /// A page that runs a program needs a cross-origin isolated page: a single

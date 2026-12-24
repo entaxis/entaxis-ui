@@ -391,7 +391,7 @@ fn blocks_and_runs_are_the_elements_and_inline_forms_of_the_ir() {
         "<ol id=\"guide.steps\"><li id=\"guide.steps.1\">Download the release</li><li \
          id=\"guide.steps.2\">Run <code>shop serve</code></li></ol>",
         // Code: a Text of role Code with its language, its line feed kept.
-        "<pre id=\"guide.serve\"><code class=\"language-sh\">shop serve --port 8080\n</code></pre>",
+        "<pre id=\"guide.serve\" tabindex=\"0\"><code class=\"language-sh\">shop serve --port 8080\n</code></pre>",
         // Quote, with a Link run to an external address.
         "<blockquote id=\"guide.note\">Read the <a href=\"https://example.org/shop/releases\" \
          rel=\"noopener\">release notes</a></blockquote>",
@@ -400,7 +400,8 @@ fn blocks_and_runs_are_the_elements_and_inline_forms_of_the_ir() {
          id=\"guide.platforms.2\">macOS</li></ul>",
         // Table: its caption first, a header row of its columns, a row per
         // Row, an Emphasis run, and a cell without runs.
-        "<table id=\"guide.support\"><caption id=\"guide.support.caption\">Support</caption><thead><tr \
+        "<table id=\"guide.support\" aria-labelledby=\"guide.support.caption\" tabindex=\"0\"><caption \
+         id=\"guide.support.caption\">Support</caption><thead><tr \
          id=\"guide.support.head\"><th \
          id=\"guide.support.head.1\" scope=\"col\">Platform</th><th id=\"guide.support.head.2\" \
          scope=\"col\">Status</th></tr></thead><tbody><tr id=\"guide.support.linuxRow\"><td \
@@ -627,7 +628,8 @@ fn a_table_s_caption_is_its_first_child() {
     let table = "block : Block {\n    kind = Table\n    columns = [\"A\"]\n    rows = [caption]\n    caption = \"Totals\"\n}\n\ncaption : Row {\n    cells = [[a]]\n}\n\na : Run {\n    text = \"a\"\n}\n";
     let files = render(&documents(&[("doc.spec", &with_block(table))]));
     let page = body(file(&files, "guide.html"));
-    let html = "<table id=\"doc.block\"><caption id=\"doc.block.caption\">Totals</caption><thead><tr \
+    let html = "<table id=\"doc.block\" aria-labelledby=\"doc.block.caption\" tabindex=\"0\"><caption \
+                id=\"doc.block.caption\">Totals</caption><thead><tr \
                 id=\"doc.block.head\"><th id=\"doc.block.head.1\" \
                 scope=\"col\">A</th></tr></thead><tbody><tr id=\"doc.block.caption-2\"><td \
                 id=\"doc.block.caption-2.1\">a</td></tr></tbody></table>";
@@ -652,7 +654,7 @@ fn a_code_block_s_text_is_verbatim_code_escaped_as_any_text() {
         "block : Block {{\n    kind = Code\n    text = [run]\n    language = \"html\"\n}}\n\n{run}"
     );
     let files = render(&documents(&[("doc.spec", &with_block(&block))]));
-    let html = "<pre id=\"doc.block\"><code class=\"language-html\">&lt;div \
+    let html = "<pre id=\"doc.block\" tabindex=\"0\"><code class=\"language-html\">&lt;div \
                 class=&quot;a_b&quot;&gt;*x* [`y`] \\ z&lt;/div&gt;\n</code></pre>";
     let page = body(file(&files, "guide.html"));
     assert!(page.contains(html), "{html}\nin {page}");
@@ -1011,7 +1013,8 @@ fn a_table_or_a_list_of_instances_is_the_block_spec_document_expands() {
     assert_eq!(m.impls.len(), 2);
     let files = render(&m);
     let page = body(file(&files, "guide.html"));
-    let table = "<table id=\"doc.Product_2ETabled\"><caption \
+    let table = "<table id=\"doc.Product_2ETabled\" \
+                 aria-labelledby=\"doc.Product_2ETabled.caption\" tabindex=\"0\"><caption \
                  id=\"doc.Product_2ETabled.caption\">Products</caption><thead><tr \
                  id=\"doc.Product_2ETabled.head\"><th id=\"doc.Product_2ETabled.head.1\" \
                  scope=\"col\">name</th><th id=\"doc.Product_2ETabled.head.2\" \
@@ -1034,7 +1037,7 @@ fn a_table_or_a_list_of_instances_is_the_block_spec_document_expands() {
         &with_impls(fields, MUG, &format!("{LISTED}\n{untitled}")),
     )]));
     let page = body(file(&files, "guide.html"));
-    let table = page.find("<table id=\"doc.Product_2ETabled\"><thead>");
+    let table = page.find("<table id=\"doc.Product_2ETabled\" tabindex=\"0\"><thead>");
     let list = page.find(list);
     assert!(list.is_some() && table.is_some() && list < table, "{page}");
     assert!(!page.contains("<caption"), "{page}");

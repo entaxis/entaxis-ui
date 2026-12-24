@@ -339,7 +339,9 @@ body:has(.kit-site) { padding: 0; }
   overflow: hidden;
 }
 
-.kit-site .kit-kpi { margin-inline-start: calc(0px - var(--ui-border)); border-inline-start: var(--ui-border) solid var(--ui-line); }
+/* The rule between two figures lies outside the second one, so the row cuts off the rule of the first
+   figure of a line and nothing of the figure itself (records/console-design.md D228). */
+.kit-site .kit-kpi { border-inline-start: 0; box-shadow: calc(0px - var(--ui-border)) 0 0 var(--ui-line); }
 
 .kit-split {
   display: grid;
