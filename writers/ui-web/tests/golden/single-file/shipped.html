@@ -1390,6 +1390,25 @@ form[aria-busy="true"] { cursor: progress; }
   font-variant-numeric: tabular-nums;
 }
 
+/* A strip of parts (D238): the drawing of a ring along one bar as wide as its place, its sum and what
+   it counts below, then the parts beside one another. */
+.ui-strip { gap: var(--ui-space-sm); }
+
+.ui-strip > .ui-ring-figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-sm);
+  align-self: stretch;
+  inline-size: auto;
+}
+
+.ui-strip .ui-ring-chart { align-self: stretch; inline-size: auto; block-size: var(--ui-space-md); border-radius: var(--ui-radius-lg); overflow: hidden; }
+.ui-strip .ui-ring-total { position: static; flex-direction: row; align-items: baseline; justify-content: start; gap: var(--ui-space-xs); }
+.ui-strip .ui-ring-sum { font-size: var(--ui-text-h3); }
+.ui-strip > .ui-ring-parts { display: flex; flex-wrap: wrap; gap: var(--ui-space-xs) var(--ui-space-lg); }
+.ui-strip .ui-ring-part { gap: var(--ui-space-xs); padding-block: 0; border-block-start: 0; }
+.ui-strip .ui-ring-value { margin-inline-start: 0; }
+
 /* The line of a figure's past (D219), quiet: the number stands on it at 4.5:1 on its color. */
 .ui-line { display: flex; block-size: calc(var(--ui-space-xl) + var(--ui-space-xl)); }
 .ui-line > svg { flex-grow: 1; min-inline-size: 0; overflow: visible; }

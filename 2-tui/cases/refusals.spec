@@ -49,6 +49,7 @@ system Refusals {
             refusedKind(ui::InstanceKind.Image) == ["ui-inexpressible: Image at screen/x"];
             refusedKind(ui::InstanceKind.Ring) == ["ui-inexpressible: Ring at screen/x"];
             refusedKind(ui::InstanceKind.RingPart) == ["ui-inexpressible: RingPart at screen/x"];
+            refusedKind(ui::InstanceKind.Strip) == ["ui-inexpressible: Strip at screen/x"];
             refusedKind(ui::InstanceKind.Graph) == ["ui-inexpressible: Graph at screen/x"];
             refusedKind(ui::InstanceKind.Host) == ["ui-inexpressible: Host at screen/x"];
             refusedKind(ui::InstanceKind.Column) == [];

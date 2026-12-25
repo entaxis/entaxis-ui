@@ -136,7 +136,7 @@ type Body {
 # was (D221); a description list of groups, each a
 # name and its value: a description term and its description details (D111);
 # and the graph of a state machine (D121).
-type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Ring | RingPart | Line | Time | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph | Stage
+type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Ring | RingPart | Strip | Line | Time | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph | Stage
 
 # An element: its local ID, kind, content, destination, layout request,
 # appearance, semantics, event bindings and ordered children. `anchor` binds
@@ -780,7 +780,7 @@ type Binding {
 
 # The kinds of a resolved instance: the element kinds, a host slot and an
 # embedded component instance (0.6.x page Card).
-type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Ring | RingPart | Line | Time | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph | Stage | Slot | Card
+type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Ring | RingPart | Strip | Line | Time | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph | Stage | Slot | Card
 
 # One resolved text run: the definition node it came from, its presentation
 # variant, its text, how it shows inline and, for a link, its resolved local

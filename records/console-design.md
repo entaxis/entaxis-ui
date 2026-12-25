@@ -2332,3 +2332,17 @@ script of the page cut the text into pieces.
 - A resolved run has no such form: it is resolved to runs of Plain and Code, which a terminal shows already.
 - *Not chosen.* A list of pieces in the data: each service or page would cut its texts itself. Reading every bound text
   this way: a page that shows a text as it is would lose its backquotes.
+
+**D238 A bar in parts (2026-12-25; fixture: `writers/fixtures/jsx/rings/Rings.jsx`; test:
+`writers/ui-web/tests/pieces.rs`).** *Before.* The kit showed the parts of a whole as a ring alone (D181). A page with a
+row of figures has no place for a ring as high as it is wide.
+
+- **The portable kind Strip and the component PartsBar show the parts of a whole along one bar.** Its children are
+  RingSlice components, so a page changes from one drawing to the other by one name.
+- **It is the ring's drawing on a straight line.** The shares, their order, the rounding, the sum, the tones and the list
+  that an assistive technology reads are those of D181. The runtime has no code of its own for it: it copies the track it
+  finds, a circle or a line.
+- The bar is as wide as its place. Below it stand the sum before the label, then the parts beside one another, on more
+  rows where the place is narrow.
+- *Not chosen.* A field of Ring that says how it is drawn: a writer that cannot draw one of the two refuses a kind by
+  its name, not a value of a field. Parts with a width of their own in the style sheet: a page has no inline style.

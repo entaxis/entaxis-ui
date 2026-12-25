@@ -332,7 +332,49 @@ fn a_ring_is_drawn_when_known_and_marked_when_live() {
         "{known}"
     );
     let program = serde_json::to_string(&live(&page)).expect("JSON");
-    assert_eq!(program.matches("\"ring\":true").count(), 1, "{program}");
+    assert_eq!(program.matches("\"ring\":true").count(), 2, "{program}");
+}
+
+/// A strip (D238) is the ring of the same parts along one bar: the same shares
+/// in the same order, the same sum and the same list, on a line instead of a
+/// circle. One the page fills holds its track alone, as a ring does.
+#[test]
+fn a_strip_is_a_ring_along_one_bar() {
+    let page = page_of("rings", &same);
+    let of = |id: &str| element(&page, id, "</ul>").to_string();
+    let (ring, strip) = (of("rings.status"), of("rings.statusBar"));
+    assert!(
+        strip.starts_with(
+            "<div id=\"rings.statusBar\" aria-label=\"parts\" \
+             class=\"ui-ring ui-strip kit-parts-bar\" role=\"group\">"
+        ),
+        "{strip}"
+    );
+    assert!(!strip.contains("<circle "), "{strip}");
+    let shares = |drawn: &str, mark: &str| -> Vec<Vec<String>> {
+        drawn
+            .split(mark)
+            .filter(|m| m.contains("ui-ring-arc"))
+            .map(|m| {
+                ["stroke-dasharray", "stroke-dashoffset", "data-tone"]
+                    .map(|name| {
+                        let from = m.split(&format!("{name}=\"")).nth(1).unwrap_or_default();
+                        from.split('"').next().unwrap_or_default().to_string()
+                    })
+                    .to_vec()
+            })
+            .collect()
+    };
+    assert_eq!(shares(&strip, "<path ").len(), 3, "{strip}");
+    assert_eq!(shares(&strip, "<path "), shares(&ring, "<circle "));
+    let texts = |drawn: &str| {
+        let from = drawn.find("<p class=\"ui-ring-total\">").expect("the sum");
+        drawn[from..].replace("rings.statusBar.", "rings.status.")
+    };
+    assert_eq!(texts(&strip), texts(&ring));
+    let live = element(&page, "rings.answer.visitsBar", "</ul>");
+    assert_eq!(live.matches("<path ").count(), 1, "{live}");
+    assert!(live.contains("class=\"ui-ring-track\""), "{live}");
 }
 
 /// The names in a text from the data (D237) are code. A text that is known
@@ -624,14 +666,17 @@ fn a_part_of_no_ring_and_a_ring_without_a_name_are_refused_by_name() {
         })
     };
     let alone = with("RingChart.spec", "    kind = Ring\n", "    kind = Column\n");
-    assert!(alone.contains("a RingPart is a child of a Ring"), "{alone}");
+    assert!(
+        alone.contains("a RingPart is a child of a Ring or a Strip"),
+        "{alone}"
+    );
     let bar = with(
         "RingSlice.spec",
         "    kind = RingPart\n",
         "    kind = Bar\n",
     );
     assert!(
-        bar.contains("a Bar in a ring, which holds elements of the kind RingPart"),
+        bar.contains("a Bar in a ring or a strip, which holds elements of the kind RingPart"),
         "{bar}"
     );
 }

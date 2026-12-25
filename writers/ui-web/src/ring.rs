@@ -3,11 +3,49 @@
 //! the middle, and the parts as a list of label and value beside it, which
 //! is what an assistive technology reads. The arcs and the sum are written
 //! here when every value is known, else by the runtime (`ringArcs`,
-//! `ringTotal` and `drawRing` in runtime/app.js) once it fills the list.
+//! `ringTotal` and `drawRing` in runtime/app.js) once it fills the list. A strip
+//! (D238) is the same drawing along one bar.
 
 use serde_json::{Value as Json, json};
 
 use crate::compile::decimal_units;
+
+/// How the parts of a whole are drawn: around their sum, or along one bar.
+#[derive(Clone, Copy)]
+pub(crate) enum Shape {
+    Ring,
+    Strip,
+}
+
+impl Shape {
+    /// The attributes of the chart. A ring is 100 units wide and high; a strip
+    /// is 100 units long and as wide and high as its style sheet says.
+    fn chart(self) -> Json {
+        match self {
+            Shape::Ring => json!({
+                "class": "ui-ring-chart", "viewBox": "0 0 100 100", "aria-hidden": "true",
+            }),
+            Shape::Strip => json!({
+                "class": "ui-ring-chart", "viewBox": "0 0 100 1", "preserveAspectRatio": "none",
+                "aria-hidden": "true",
+            }),
+        }
+    }
+
+    /// The track or an arc of the class `class`, from the start of the drawing
+    /// to its end: a ring starts at its top.
+    fn mark(self, class: &str) -> Json {
+        match self {
+            Shape::Ring => json!({ "el": "circle", "a": {
+                "class": class, "cx": "50", "cy": "50", "r": "42", "stroke-width": "14",
+                "transform": "rotate(-90 50 50)",
+            } }),
+            Shape::Strip => json!({ "el": "path", "a": {
+                "class": class, "d": "M0 .5H100", "stroke-width": "1",
+            } }),
+        }
+    }
+}
 
 /// The arc of a part on a ring of length 100: where it starts and how long
 /// it is, each a number with two digits after the point.
@@ -60,13 +98,17 @@ pub(crate) fn total(values: &[u128]) -> String {
 }
 
 /// The staged nodes of a ring of the staged parts `parts`, named `label`:
-/// the figure, its track, its arcs and the sum, and the list of the parts;
+/// the figure drawn as `shape`, its track, its arcs and the sum, and the list of the parts;
 /// and whether every part is known, so that the arcs and the sum stand in
 /// them. The refusal of a value names it.
-pub(crate) fn nodes(parts: Vec<Json>, label: Json) -> Result<(Vec<Json>, bool), String> {
+pub(crate) fn nodes(
+    parts: Vec<Json>,
+    label: Json,
+    shape: Shape,
+) -> Result<(Vec<Json>, bool), String> {
     let mut found = Vec::new();
     let known = known_parts(&parts, &mut found);
-    let mut circles = vec![json!({ "el": "circle", "a": circle("ui-ring-track") })];
+    let mut marks = vec![shape.mark("ui-ring-track")];
     let mut sum = String::new();
     if known {
         let mut values = Vec::new();
@@ -80,20 +122,19 @@ pub(crate) fn nodes(parts: Vec<Json>, label: Json) -> Result<(Vec<Json>, bool), 
         }
         sum = total(&values);
         for (arc, (_, tone)) in arcs(&values).into_iter().zip(&found) {
-            let mut a = circle("ui-ring-arc");
+            let mut mark = shape.mark("ui-ring-arc");
+            let a = &mut mark["a"];
             a["pathLength"] = json!("100");
             a["stroke-dasharray"] = json!(format!("{} 100", arc.length));
             a["stroke-dashoffset"] = json!(format!("-{}", arc.start));
             if let Some(tone) = tone {
                 a["data-tone"] = json!(tone);
             }
-            circles.push(json!({ "el": "circle", "a": a }));
+            marks.push(mark);
         }
     }
     let figure = json!({ "el": "div", "a": { "class": "ui-ring-figure" }, "c": [
-        { "el": "svg", "a": {
-            "class": "ui-ring-chart", "viewBox": "0 0 100 100", "aria-hidden": "true",
-        }, "c": circles },
+        { "el": "svg", "a": shape.chart(), "c": marks },
         { "el": "p", "a": { "class": "ui-ring-total" }, "c": [
             { "el": "span", "a": { "class": "ui-ring-sum" }, "c": [{ "t": sum }] },
             { "t": " " },
@@ -102,15 +143,6 @@ pub(crate) fn nodes(parts: Vec<Json>, label: Json) -> Result<(Vec<Json>, bool), 
     ] });
     let list = json!({ "el": "ul", "a": { "class": "ui-ring-parts" }, "c": parts });
     Ok((vec![figure, list], known))
-}
-
-/// The attributes of a circle of the ring, whose chart is 100 units wide;
-/// it starts at the top.
-fn circle(class: &str) -> Json {
-    json!({
-        "class": class, "cx": "50", "cy": "50", "r": "42", "stroke-width": "14",
-        "transform": "rotate(-90 50 50)",
-    })
 }
 
 /// The value and the tone of each staged part, in their order, through the

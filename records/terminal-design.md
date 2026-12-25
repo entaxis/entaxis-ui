@@ -198,7 +198,7 @@ The rule gives the element, its id, its component and the class of the refusal. 
 [headless writer](headless-writer.md).
 
 - **`ui-inexpressible`, no form in cells:** Image (a decorative one too: it is not left out silently), Ring, RingPart,
-  Graph, Host.
+  Strip, Graph, Host.
 - **`ui-unsupported`, not in the first step:** Stack, a second Scroll, and the controls Dialog, Menu, CodeEditor,
   OptionalField, ListField, MapField, Filtered, Filter and FilterCount.
 - **`ui-out-of-scope`, belongs to a page:** a Query, a Program, an action with an HTTP request, a link to a route or

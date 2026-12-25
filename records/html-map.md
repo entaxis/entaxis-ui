@@ -74,7 +74,7 @@ A class names a part of the old project's style sheet. The same name means diffe
 projects, so no table of this repository can say what it becomes. The project gives the reader a map from
 its classes to components of its own kit, and an element whose class is not in the map becomes the kind of
 the table above with an entry in the coverage. The kit has a component for the patterns that occur most in
-the 65 files: Badge, StatTile, Kpi, ChipRow, Card, CardGrid, Properties, Meter, RingChart and Panel.
+the 65 files: Badge, StatTile, Kpi, ChipRow, Card, CardGrid, Properties, Meter, RingChart, PartsBar and Panel.
 
 ## What has no kind
 
@@ -102,7 +102,7 @@ of the project. No kind of a drawing enters the model. The 65 files have four:
 
 | Drawing | Elements | Shows | Becomes |
 |---|---|---|---|
-| Two progress rings, `n` of `d` | 6 | data | A Meter with the value, the range and the text beside it. A RingChart when the parts of a whole are meant. |
+| Two progress rings, `n` of `d` | 6 | data | A Meter with the value, the range and the text beside it. A RingChart or a PartsBar when the parts of a whole are meant. |
 | The diagram of layers, systems and their links | 22 | data | The kit's graph, once it draws a graph without transitions: the gap `entaxis-ui-graph-draws-state-machines-only`. For a narrow screen the page also writes the layers, their systems and links as a list, and that list carries over now. |
 | The mark of a brand | 3 | nothing | A picture: the `logo` of the project's `Overlay`, or an Image of a declared resource (D161). |
 

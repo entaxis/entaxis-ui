@@ -155,13 +155,14 @@ struct Body {
 // cells; a bar list, the bars of label and value pairs in the order given,
 // each as long as its value's share of the largest value; a ring of its parts,
 // each an arc as long as its value's share of the sum of the values, which
-// stands in the middle; a line of the points of a figure's past, which lies
-// behind the figure's texts; how long something took or when it was; a
-// description list of groups, each a name and its value: a description term
-// and its description details; the graph of a state machine; and a drawing that
-// a script of the project makes in a frame of its own.
+// stands in the middle; a strip, one bar divided into such parts; a line of
+// the points of a figure's past, which lies behind the figure's texts; how long
+// something took or when it was; a description list of groups, each a name and
+// its value: a description term and its description details; the graph of a
+// state machine; and a drawing that a script of the project makes in a frame
+// of its own.
 #[seq(64)]
-enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, Line, Time, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph, Stage }
+enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, Strip, Line, Time, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph, Stage }
 
 // An element: its local ID, kind, content, destination, layout request,
 // appearance, semantics, event bindings and ordered children. `anchor` binds
@@ -911,7 +912,7 @@ struct Binding {
 // The kinds of a resolved instance: the element kinds, a host slot and an
 // embedded component instance (0.6.x page Card).
 #[seq(85)]
-enum InstanceKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, Line, Time, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph, Stage, Slot, Card }
+enum InstanceKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, Strip, Line, Time, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph, Stage, Slot, Card }
 
 // One resolved text run: the definition node it came from, its presentation
 // variant, its text, how it shows inline and, for a link, its resolved local

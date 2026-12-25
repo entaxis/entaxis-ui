@@ -149,7 +149,7 @@ fn refusals(n: ui::Instance) -> List<String> {
     let at = " at " + address(n);
     let kind = match n.kind {
         ui::InstanceKind.Image | ui::InstanceKind.Ring | ui::InstanceKind.RingPart
-            | ui::InstanceKind.Graph | ui::InstanceKind.Host => ["ui-inexpressible: " + str(n.kind) + at],
+            | ui::InstanceKind.Strip | ui::InstanceKind.Graph | ui::InstanceKind.Host => ["ui-inexpressible: " + str(n.kind) + at],
         ui::InstanceKind.Stack => ["ui-unsupported: " + str(n.kind) + at],
         _ => [],
     };

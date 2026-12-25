@@ -100,6 +100,7 @@ use crate::images::Picture;
 use crate::messages;
 use crate::model::{Ir, Obj};
 use crate::records::{self, NO_UNKNOWN, Unread};
+use crate::ring::Shape;
 use crate::routes::{self, FrontEnd, INVALID_ROUTE, Segment, held};
 use crate::run::Runs;
 use crate::stage::{self, Ground};
@@ -388,7 +389,7 @@ enum Parent {
     Row,
     /// A bar list, which holds bars (D107).
     Bars,
-    /// A ring, which holds its parts (D181).
+    /// A ring or a strip, which holds its parts (D181, D238).
     Ring,
     /// A description list, which holds description groups (D111).
     Descriptions,
@@ -413,7 +414,7 @@ impl Parent {
             Parent::Table => Some(("a table", &["Caption", "TableRow"])),
             Parent::Row => Some(("a row", &["HeaderCell", "Cell"])),
             Parent::Bars => Some(("a bar list", &["Bar"])),
-            Parent::Ring => Some(("a ring", &["RingPart"])),
+            Parent::Ring => Some(("a ring or a strip", &["RingPart"])),
             Parent::Descriptions => Some(("a description list", &["DescriptionGroup"])),
             Parent::DescriptionGroup => Some((
                 "a description group",
@@ -4194,7 +4195,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 Some(("a TableRow", matches!(place.parent, Some(Parent::Row))))
             }
             "Bar" => Some(("a BarList", matches!(place.parent, Some(Parent::Bars)))),
-            "RingPart" => Some(("a Ring", matches!(place.parent, Some(Parent::Ring)))),
+            "RingPart" => Some((
+                "a Ring or a Strip",
+                matches!(place.parent, Some(Parent::Ring)),
+            )),
             "DescriptionGroup" => Some((
                 "a DescriptionList",
                 matches!(place.parent, Some(Parent::Descriptions)),
@@ -4348,9 +4352,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 "a {kind} with a role: the kind of a bar list and of a bar is its semantics"
             )));
         }
-        if matches!(kind, "Ring" | "RingPart") && role.is_some() {
+        if matches!(kind, "Ring" | "RingPart" | "Strip") && role.is_some() {
             return Err(el.unsupported(format!(
-                "a {kind} with a role: the kind of a ring and of its part is its semantics"
+                "a {kind} with a role: the kind of a ring, of a strip and of its part is its semantics"
             )));
         }
         // A code block takes a label, the name of the box its lines scroll in
@@ -4640,7 +4644,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             ("Table", _) => Some(Parent::Table),
             ("TableRow", _) => Some(Parent::Row),
             ("BarList", _) => Some(Parent::Bars),
-            ("Ring", _) => Some(Parent::Ring),
+            ("Ring" | "Strip", _) => Some(Parent::Ring),
             ("DescriptionList", _) => Some(Parent::Descriptions),
             ("DescriptionGroup", _) => Some(Parent::DescriptionGroup),
             _ => None,
@@ -5560,24 +5564,30 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 node.kids = vec![name.json(), track.json(), shown.json()];
                 node.extra.insert("bar".into(), value);
             }
-            ("Ring", "") => {
+            ("Ring" | "Strip", "") => {
                 // A ring (D181): its arcs around the sum of its values, then
                 // the list of its parts, named by its label. The arcs and the
                 // sum are written here when every part is known, else marked
                 // for the runtime, which draws them once the list is filled.
+                // A strip is a ring whose arcs lie along one bar (D238).
+                let (shape, marks) = match kind {
+                    "Ring" => (Shape::Ring, vec![json!("ui-ring")]),
+                    _ => (Shape::Strip, vec![json!("ui-ring"), json!("ui-strip")]),
+                };
                 node.tag = "div";
-                node.attr("class", class(&[json!("ui-ring")], &variant));
+                node.attr("class", class(&marks, &variant));
                 node.attr("role", json!("group"));
-                let name = need_label("Ring")?;
+                let name = need_label(kind)?;
                 node.attr("aria-label", name.clone());
-                let (drawn, known) = crate::ring::nodes(kids, name).map_err(|m| el.invalid(m))?;
+                let (drawn, known) =
+                    crate::ring::nodes(kids, name, shape).map_err(|m| el.invalid(m))?;
                 node.kids = drawn;
                 if !known {
                     node.extra.insert("ring".into(), json!(true));
                 }
             }
             ("RingPart", "") => {
-                // A part of a ring (D181): its label and its value shown; its
+                // A part of a ring or a strip (D181): its label and its value shown; its
                 // dot and its arc take its tone.
                 node.tag = "li";
                 node.attr("class", class(&[json!("ui-ring-part")], &variant));

@@ -432,6 +432,7 @@ pub enum PortableKind {
     Bar,
     Ring,
     RingPart,
+    Strip,
     Line,
     Time,
     DescriptionList,
@@ -498,7 +499,7 @@ pub const TOTALS: [&str; 2] = ["sum", "largest"];
 
 impl PortableKind {
     /// Every portable kind of the slice.
-    pub const ALL: [PortableKind; 26] = [
+    pub const ALL: [PortableKind; 27] = [
         PortableKind::Column,
         PortableKind::Row,
         PortableKind::Text,
@@ -515,6 +516,7 @@ impl PortableKind {
         PortableKind::Bar,
         PortableKind::Ring,
         PortableKind::RingPart,
+        PortableKind::Strip,
         PortableKind::Line,
         PortableKind::Time,
         PortableKind::DescriptionList,
@@ -529,7 +531,7 @@ impl PortableKind {
 
     /// The tag and the `ui::ElementKind` member: `Column`, `Row`, `Text`,
     /// `OrderedList`, `UnorderedList`, `ListItem`, `Quote`, `Table`, `TableRow`,
-    /// `HeaderCell`, `Cell`, `Caption`, `BarList`, `Bar`, `Ring`, `RingPart`,
+    /// `HeaderCell`, `Cell`, `Caption`, `BarList`, `Bar`, `Ring`, `RingPart`, `Strip`,
     /// `Line`, `Time`, `DescriptionList`, `DescriptionGroup`, `DescriptionTerm`,
     /// `DescriptionDetails`, `Graph`, `Link`, `Image`, `Stage`.
     pub fn name(self) -> &'static str {
@@ -550,6 +552,7 @@ impl PortableKind {
             PortableKind::Bar => "Bar",
             PortableKind::Ring => "Ring",
             PortableKind::RingPart => "RingPart",
+            PortableKind::Strip => "Strip",
             PortableKind::Line => "Line",
             PortableKind::Time => "Time",
             PortableKind::DescriptionList => "DescriptionList",
@@ -601,6 +604,7 @@ impl PortableKind {
                 | PortableKind::Bar
                 | PortableKind::Ring
                 | PortableKind::RingPart
+                | PortableKind::Strip
                 | PortableKind::Line
                 | PortableKind::Time
                 | PortableKind::Graph
@@ -612,13 +616,13 @@ impl PortableKind {
 
     /// The attributes a chart and its parts take beside `id`, `variant` and
     /// `key`: a bar list's `label`, its accessible name, and a bar's `value`
-    /// (records/console-design.md D107); a ring's `label`, what its parts are
-    /// parts of, and a part's `value` and tone (D181); a line's `points` and the
+    /// (records/console-design.md D107); a ring's or a strip's `label`, what its
+    /// parts are parts of, and a part's `value` and tone (D181, D238); a line's `points` and the
     /// message that says them (D219); the times of a time (D221); none for
     /// another kind.
     pub fn chart_attributes(self) -> &'static [&'static str] {
         match self {
-            PortableKind::BarList | PortableKind::Ring => &["label"],
+            PortableKind::BarList | PortableKind::Ring | PortableKind::Strip => &["label"],
             PortableKind::Bar => &["value"],
             PortableKind::RingPart => &["value", "tone", "tones"],
             PortableKind::Line => &["points", "pastMessage"],
