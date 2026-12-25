@@ -233,9 +233,9 @@ struct RecordChecks {
     bindings: Map<String, RecordCheck>;
 }
 
-// The original values to check before a destructive replacement: `input`
-// the baseline values by field, each a value of any kind (0.6.x
-// `Map<String, Any>`; the built-in type Value, spec batch 2b).
+// The original values to check before a destructive replacement: `input` the
+// baseline values by field, each a value of any kind (0.6.x `Map<String,
+// Any>`; the built-in type Value).
 #[seq(30)]
 #[rules([
 !self.needsRead || self.valid

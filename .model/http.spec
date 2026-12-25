@@ -9,25 +9,22 @@ package ui;
 // inputs. Of the body members, `emptyRecords` are sent as the empty record
 // `{}` whatever the inputs (the facts and results of a service step), and
 // `records` take a record of named values (a form's draft), not a scalar.
-// `queryParameters` are the names and types of the query parameters of a
-// GET (spec batch 2b, A-8): each is sent once, as `name=` and the
-// percent-encoded JSON text of one tagged value (docs/contracts.md §1), and
-// a parameter given twice is `bad-input`.
+// `queryParameters` are the names and types of the query parameters of a GET:
+// each is sent once, as `name=` and the percent-encoded JSON text of one
+// tagged value, and a parameter given twice is `bad-input`.
 // The query parameters have distinct names.
-// A path is absolute (http_path_ok), or relative to the site's root, on
-// the origin that serves the front end; any path of spec docs/routes.md
-// §3's grammar (adr-0046, "Any path"), none assumed under `api/`: the
-// studio's routes lie under `_/studio` (records/console-design.md D67).
-// It never names another host (`//elsewhere`). The paths routes.md §3.1
-// holds, for health, the dev controls and the front end's files, are the
-// writer's to refuse: they depend on the origin and on the files it
-// writes, and a placeholder takes one only through its value. A path may
-// also be one placeholder of a whole path, `{field...}`: the use's field
-// holds the path of each call, a relative path of that grammar known
-// when the page is built, whose placeholders name other fields of the
-// use. The console's plans take so the paths of the service's route
-// table (`ServiceType.listPath`, `ServiceEvent.firePath`, spec
-// docs/routes.md §8.4, records/console-design.md D160).
+// A path is absolute (http_path_ok), or relative to the site's root, on the
+// origin that serves the front end; any path that a route of spec can have,
+// none assumed under `api/`: the studio's routes lie under `_/studio`.
+// It never names another host (`//elsewhere`). The paths that spec keeps for
+// itself, for health, the dev controls and the front end's files, are the
+// writer's to refuse: they depend on the origin and on the files it writes,
+// and a placeholder takes one only through its value. A path may also be one
+// placeholder of a whole path, `{field...}`: the use's field holds the path of
+// each call, a relative path of that grammar known when the page is built,
+// whose placeholders name other fields of the use. The console's plans take so
+// the paths of the service's route table (`ServiceType.listPath`,
+// `ServiceEvent.firePath`).
 // Every segment, after the leading `/` of an absolute path, is a literal
 // ^[a-zA-Z0-9._~-]+$ other than . and .., or a whole input placeholder
 // {id}, an input's name in braces (http_id); or the path is one
@@ -84,37 +81,35 @@ struct HttpBinding {
     supported: Bool;
 }
 
-// The model of the tagged values an HTTP use exchanges (spec
-// docs/contracts.md §1, records/console-design.md D144): spec-model/1
-// (`text`, `nat`, a member by its name, a Decimal as the member named by its
-// numeral, a Map as a list of pairs) or spec-model/2 (`string`, `int`,
-// `number`, `decimal`, `time`, a member with its enum's type, `record`,
-// `map`, `null`, and JSON `null` for an unknown value). A use names its
-// model, since a page may read one model's service and the other's
-// simulation; a value of the other model is refused by name.
+// The model of the tagged values an HTTP use exchanges: spec-model/1 (`text`,
+// `nat`, a member by its name, a Decimal as the member named by its numeral, a
+// Map as a list of pairs) or spec-model/2 (`string`, `int`, `number`,
+// `decimal`, `time`, a member with its enum's type, `record`, `map`, `null`,
+// and JSON `null` for an unknown value). A use names its model, since a page
+// may read one model's service and the other's simulation; a value of the
+// other model is refused by name.
 #[seq(37)]
 enum ValueModel { SpecModel1, SpecModel2 }
 
 // One use of a binding by a screen. Opening is an explicitly selected
-// input-free command. A front end without a service placement gives a use
-// its own `route` and the type of its `answer` (a host type, as
+// input-free command. A front end without a service placement gives a use its
+// own `route` and the type of its `answer` (a host type, as
 // Parameter.valueType). A query without a route whose answer is
 // `ui::PageTimes` asks no service: the page answers it with the times it
 // measured of itself (live.spec). A query may read again every `refresh` and
 // once after each answer of the commands in `after`. `timeout` bounds the wait
-// for an answer, after which the outcome is unknown (§8). `fields` names
-// the inputs a screen gives the use, none unless it says so.
-// `queryArguments` bind the values of the route's query parameters: each
-// names one and gives a literal text, a binding of a constant (`50`,
-// `true`) or a binding of one of the use's `fields`, whose value the screen
-// supplies as it supplies a path placeholder. `unread` names the keys the
-// records of its answer carry that the page does not read and the answer
-// type does not name, such as an instance's `type`, which no record type
-// can name since `type` is a keyword of spec; the page refuses an answer
-// that holds any other key its type does not name, by the key and its
-// place (records/console-design.md D109). `values` names the model whose
+// for an answer, after which the outcome is unknown. `fields` names the inputs
+// a screen gives the use, none unless it says so.
+// `queryArguments` bind the values of the route's query parameters: each names
+// one and gives a literal text, a binding of a constant (`50`, `true`) or a
+// binding of one of the use's `fields`, whose value the screen supplies as it
+// supplies a path placeholder. `unread` names the keys the records of its
+// answer carry that the page does not read and the answer type does not name,
+// such as an instance's `type`, which no record type can name since `type` is
+// a keyword of spec; the page refuses an answer that holds any other key its
+// type does not name, by the key and its place. `values` names the model whose
 // tagged values the answer's `Value` fields, the body's records and the
-// query's values carry (records/console-design.md D144).
+// query's values carry.
 // Only a query reads again, and only a query has query parameters.
 // Open: one argument per query parameter of the route, each a constant
 // of the parameter's type or a field of the use. Needs paths through

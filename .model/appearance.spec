@@ -1,13 +1,13 @@
 spec 0.3
 
-// Appearance (entaxis-ui.md §7): typed tokens, themes with named modes and
-// the presentation variant of an element. A theme changes presentation only.
+// Appearance: typed tokens, themes with named modes and the presentation
+// variant of an element. A theme changes presentation only.
 package ui;
 
 // What a token's value is: a color; the length of a spacing, a corner radius
 // or a border's width; a typographic value; the depth of an elevation; the
 // duration of a motion; the length of a measure of the layout, such as the
-// least width of a column of cards (records/console-design.md D112).
+// least width of a column of cards.
 #[seq(2)]
 enum TokenKind { Color, Spacing, Typography, Radius, Border, Elevation, Motion, Measure }
 
@@ -70,14 +70,14 @@ enum ColorScheme { Light, Dark }
 #[seq(6)]
 enum ThemeMode { Light, Dark, System }
 
-// A theme for one mode (0.6.x KitTheme, entaxis-ui.md §7): its tokens, one
-// per name. Two themes of one name are the two modes of one theme: they name
-// the same tokens, and those of kind Spacing, Typography, Radius, Border,
-// Motion and Measure hold the same values in both (one geometry in both
-// modes, as 0.6.x ThemePair has). `other` names the theme of the other mode, so a
-// page that takes one of them has both: a project that depends on this package
-// gets the declarations its pages refer to and no other. Without it a page finds
-// the other mode by the name of the theme alone.
+// A theme for one mode (0.6.x KitTheme): its tokens, one per name. Two themes
+// of one name are the two modes of one theme: they name the same tokens, and
+// those of kind Spacing, Typography, Radius, Border, Motion and Measure hold
+// the same values in both (one geometry in both modes, as 0.6.x ThemePair
+// has). `other` names the theme of the other mode, so a page that takes one of
+// them has both: a project that depends on this package gets the declarations
+// its pages refer to and no other. Without it a page finds the other mode by
+// the name of the theme alone.
 // Open: the pairs of foreground and background colors meet the contrast
 // floor (kit_palette: ink on background and surface, accent on
 // background and surface, on-accent on accent). Relative luminance needs
@@ -100,25 +100,23 @@ struct Theme {
     other: Theme?;
 }
 
-// A branding overlay (entaxis-ui.md §7: a layer over the theme): tokens laid
-// over the page's theme by name, the brand's name and its logo, and the mode
-// the pages show, laid over every page of a build without a change to its
-// screens or components (records/console-design.md D99). The writer ui-web
-// takes the overlay its option `overlay` names. `tokens` lie over both modes
-// of the theme, `light` and `dark` over one: a color or an elevation, as the
-// geometry, the type and the motion are one in both. Each names a token of
-// the theme, of its kind and its form of value. `logo` is the picture shown
-// beside `brand`, its text alternative: a `std::core::Resource` of placement
-// Product the build ships, an SVG or a raster image, written beside the pages
-// or into a single file as a data URL (records/console-design.md D161). `icon`
-// is the picture a browser shows for the page, in its tab and its bookmarks,
-// a resource as the logo is; it needs no name, as the page's title stands
-// beside it. `fonts` are the font files the build ships for the faces of the
-// tokens (records/console-design.md D194).
-// Open: a logo needs the brand's name; the brand's name is no empty
-// text; the logo is a Product resource of an SVG, PNG, JPEG, GIF, WebP
-// or AVIF image (records/console-design.md D161). Needs `present` at
-// check time and paths through `Option`.
+// A branding overlay, a layer over the theme: tokens laid over the page's
+// theme by name, the brand's name and its logo, and the mode the pages show,
+// laid over every page of a build without a change to its screens or
+// components. The writer ui-web takes the overlay its option `overlay` names.
+// `tokens` lie over both modes of the theme, `light` and `dark` over one: a
+// color or an elevation, as the geometry, the type and the motion are one in
+// both. Each names a token of the theme, of its kind and its form of value.
+// `logo` is the picture shown beside `brand`, its text alternative: a
+// `std::core::Resource` of placement Product the build ships, an SVG or a
+// raster image, written beside the pages or into a single file as a data URL.
+// `icon` is the picture a browser shows for the page, in its tab and its
+// bookmarks, a resource as the logo is; it needs no name, as the page's title
+// stands beside it. `fonts` are the font files the build ships for the faces
+// of the tokens.
+// Open: a logo needs the brand's name; the brand's name is no empty text; the
+// logo is a Product resource of an SVG, PNG, JPEG, GIF, WebP or AVIF image.
+// Needs `present` at check time and paths through `Option`.
 // Open: the icon is a Product resource of an image as the logo's is.
 // Needs paths through `Option`.
 // Open: a face of the theme's tokens, the overlay's laid over them,
@@ -163,12 +161,12 @@ struct Overlay {
 }
 
 // A font file the build ships for the family a token's face names, so that a
-// page shows the face where it is not installed (records/console-design.md
-// D194): `source` is a `std::core::Resource` of placement Product, a WOFF2,
-// WOFF, TrueType or OpenType file, written beside the pages or into a single
-// file as a data URL. `weight` is the weight its letters have; a variable
-// font has each weight from `weight` to `heaviest`. A family of several
-// weights or of an italic takes a file for each.
+// page shows the face where it is not installed: `source` is a
+// `std::core::Resource` of placement Product, a WOFF2, WOFF, TrueType or
+// OpenType file, written beside the pages or into a single file as a data URL.
+// `weight` is the weight its letters have; a variable font has each weight
+// from `weight` to `heaviest`. A family of several weights or of an italic
+// takes a file for each.
 // The name of one family, of letters, digits, spaces and `-`, as a face
 // writes it.
 // Open: the source is a Product resource of a font; `heaviest` is above
@@ -194,16 +192,14 @@ struct FontFile {
     italic: Bool;
 }
 
-// The presentation of an element: the variant the theme binds, literal (a
-// text role such as `label`, a kit variant such as `kit-card`) or bound (the
+// The presentation of an element: the variant the theme binds, literal (a text
+// role such as `label`, a kit variant such as `kit-card`) or bound (the
 // language of a kit Code listing), and its tone, neutral, ok, info, warn or
-// error, which colors a badge or a trend (records/console-design.md D100;
-// info since D119). With `tones`, `tone` is a value and `tones` maps
-// values to tones, `value=tone` entries joined by `,`, one of them
-// `*=tone`, the tone of any other value: a value known only at run time
-// takes its tone there (D101). `emphasis` is a button's: primary, on the
-// accent, the default; secondary, on the control color; or quiet, without
-// a ground (D142).
+// error, which colors a badge or a trend. With `tones`, `tone` is a value and
+// `tones` maps values to tones, `value=tone` entries joined by `,`, one of
+// them `*=tone`, the tone of any other value: a value known only at run time
+// takes its tone there. `emphasis` is a button's: primary, on the accent, the
+// default; secondary, on the control color; or quiet, without a ground.
 // Open: a tone is neutral, ok, info, warn or error; a mapping's entries
 // name distinct values and tones and its default. Needs paths through
 // `Option`, the value of a binding at check time and a rule over the

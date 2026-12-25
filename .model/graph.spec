@@ -1,14 +1,12 @@
 spec 0.3
 
-// A state machine's graph and what an element of kind Graph draws of it
-// (records/console-design.md D121 to D125). The graph has the shape of
-// entaxis-studio's data (`graph` of each machine in
-// schema/studio-data-1.schema.json at 781ea5e); the writer ui-web derives the
-// same from a service type's machine (ServiceType.graph). Where its nodes
-// and edges are drawn is no IR: the layout library ui-layout gives the
-// positions (`diagram::graph_place`, writers/layout), whose JSON is held by
-// writers/ui-web/runtime/positions.schema.json, since spec 0.1 has neither
-// signed integers nor binary64 numbers.
+// A state machine's graph and what an element of kind Graph draws of it. The
+// graph has the shape in which a studio's data holds a machine; the writer
+// ui-web derives the same from a service type's machine (ServiceType.graph).
+// Where its nodes and edges are drawn is no IR: the layout library ui-layout
+// gives the positions (`diagram::graph_place`, writers/layout), whose JSON is
+// held by writers/ui-web/runtime/positions.schema.json, since spec 0.1 has
+// neither signed integers nor binary64 numbers.
 package ui;
 
 // A node of a state graph: a state, by its name, and whether it is the
@@ -79,31 +77,30 @@ struct StateGraph {
     edges: List<GraphEdge>;
 }
 
-// What an element of kind Graph draws and marks (records/console-design.md
-// D121): `graph` binds its StateGraph, known when the page is built or live;
-// `current` binds the id of the current node, a Text; `enabled` the indices
-// of the transitions enabled now, a List<Natural>; `taken` the index of the
-// transition the last step took, a Natural, absent before the first step;
-// `maybe` the indices of the transitions whose guard cannot be decided now,
-// such as one that reads the event's arguments, and `failing` those whose
-// guard stopped with a run error, each a List<Natural> (D168). An index
-// lies in at most one of `enabled`, `maybe` and `failing`: the writer
-// refuses two that share one when it knows both, the runtime when it reads
-// them. An edge takes one state, the first its transitions hold of
-// `failing`, `enabled` and `maybe`, and is taken when its transitions hold
-// the one taken; a mark left out marks nothing.
-// `messages` are the element's texts, each filled with the machine values
-// of its node or edge: `node` (placeholder `id`) the name of a node,
-// `initial` (`id`) the name of the initial node, and `edge` (`from`, `to`,
-// `labels`, the edge's labels joined by `, `) the name of an edge, `maybe`
-// and `failing` (the same placeholders) the name of an edge in that state,
-// and `layout` (`detail`) the text a graph known at run time alone shows in
-// its place when the runtime cannot place it, the reason a machine value
-// (D125): the layout module that did not load, a value that is no graph, a
-// label without a place. `legendCurrent`, `legendEnabled`, `legendTaken`,
-// `legendMaybe` and `legendFailing` are the texts of the legend's entries,
-// one per mark the graph binds, which the legend lists while a node or an
-// edge carries it (D168). A node shows its id.
+// What an element of kind Graph draws and marks: `graph` binds its StateGraph,
+// known when the page is built or live; `current` binds the id of the current
+// node, a Text; `enabled` the indices of the transitions enabled now, a
+// List<Natural>; `taken` the index of the transition the last step took, a
+// Natural, absent before the first step; `maybe` the indices of the
+// transitions whose guard cannot be decided now, such as one that reads the
+// event's arguments, and `failing` those whose guard stopped with a run error,
+// each a List<Natural>. An index lies in at most one of `enabled`, `maybe` and
+// `failing`: the writer refuses two that share one when it knows both, the
+// runtime when it reads them. An edge takes one state, the first its
+// transitions hold of `failing`, `enabled` and `maybe`, and is taken when its
+// transitions hold the one taken; a mark left out marks nothing.
+// `messages` are the element's texts, each filled with the machine values of
+// its node or edge: `node` (placeholder `id`) the name of a node, `initial`
+// (`id`) the name of the initial node, and `edge` (`from`, `to`, `labels`, the
+// edge's labels joined by `, `) the name of an edge, `maybe` and `failing`
+// (the same placeholders) the name of an edge in that state, and `layout`
+// (`detail`) the text a graph known at run time alone shows in its place when
+// the runtime cannot place it, the reason a machine value: the layout module
+// that did not load, a value that is no graph, a label without a place.
+// `legendCurrent`, `legendEnabled`, `legendTaken`, `legendMaybe` and
+// `legendFailing` are the texts of the legend's entries, one per mark the
+// graph binds, which the legend lists while a node or an edge carries it. A
+// node shows its id.
 #[seq(34)]
 #[rules([
 spec01::unique(self.messages),

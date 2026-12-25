@@ -1,14 +1,13 @@
 spec 0.3
 
-// What a page shows of the declarations of the model it is built from
-// (records/console-design.md D235): a system with the values its params
-// declare, their units and their sources, and a system that refines another
-// as a level, with the figures spec judged it by. An argument of form
-// Declared gives them to a parameter of the page's entry. No unit declares
-// an instance of Quantity, DeclaredParameter, System, LevelStep, PartFigure,
-// RolledUp, Abstracted, Fidelity, Increase or Level: the writer gives the
-// value from the writer's request, so a page types no value and no unit of
-// the model a second time.
+// What a page shows of the declarations of the model it is built from: a
+// system with the values its params declare, their units and their sources,
+// and a system that refines another as a level, with the figures spec judged
+// it by. An argument of form Declared gives them to a parameter of the page's
+// entry. No unit declares an instance of Quantity, DeclaredParameter, System,
+// LevelStep, PartFigure, RolledUp, Abstracted, Fidelity, Increase or Level:
+// the writer gives the value from the writer's request, so a page types no
+// value and no unit of the model a second time.
 // Open: no two items of one list hold one identity, so a repetition keys them
 // by it. Needs a rule over the items of a list that holds the record.
 package ui;

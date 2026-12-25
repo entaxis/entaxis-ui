@@ -1,13 +1,11 @@
 spec 0.3
 
-// The tutorial chapter card of the reviewed record records/chapter/chapter.json
-// (schema entaxis:ui/1, symbol ChapterLink, root open) as IR instances: the
-// definition, before a chapter is supplied. The bindings and their
-// dependencies are those of records/chapter/source-map.json; each reads a
-// text field of the chapter card (fixtures/entaxis-ui-chapter-jsx.spec
-// ChapterCard). They are the library's own instances, as 0.6.x
-// `eui_chapter_definition` is one of the package entaxis-ui, so they belong
-// to the IR's package, beside the kit's theme of theme.spec.
+// The tutorial chapter card (symbol ChapterLink, root open) as IR instances:
+// the definition, before a chapter is supplied. Each binding reads a text
+// field of the chapter card, a ChapterCard. They are the library's own
+// instances, as 0.6.x `eui_chapter_definition` is one of the package
+// entaxis-ui, so they belong to the IR's package, beside the kit's theme of
+// theme.spec.
 package ui;
 
 Module chapterModule {

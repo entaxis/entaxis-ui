@@ -1,7 +1,7 @@
 spec 0.3
 
-// A page that calls no service (records/console-design.md D211): the answers
-// recorded with a build, which its pages show in place of their origin's.
+// A page that calls no service: the answers recorded with a build, which its
+// pages show in place of their origin's.
 package ui;
 
 // One recorded answer: what the page's origin answered to a request for

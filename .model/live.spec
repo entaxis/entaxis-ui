@@ -1,18 +1,16 @@
 spec 0.3
 
-// The live scopes a screen binds: the answers of a Query and the
-// submissions of a form. The runtime drives each scope's phase by the
-// transitions below; the screens read its fields. A scope whose node is
-// removed is disposed, and an answer after that is refused (§8).
+// The live scopes a screen binds: the answers of a Query and the submissions
+// of a form. The runtime drives each scope's phase by the transitions below;
+// the screens read its fields. A scope whose node is removed is disposed, and
+// an answer after that is refused.
 package ui;
 
 // What a Query binds under its `as` name: the last answer of its HttpUse and
-// the phase of the current read. A read that fails keeps the last data, so
-// the screen keeps the previous valid view (entaxis-ui.md §4); `data` is
-// absent until the first answer. `error` is the reason of a failure, the
-// Query's message of its case filled with its machine values
-// (records/console-design.md D83), and empty in every other phase but
-// Disposed.
+// the phase of the current read. A read that fails keeps the last data, so the
+// screen keeps the previous valid view; `data` is absent until the first
+// answer. `error` is the reason of a failure, the Query's message of its case
+// filled with its machine values, and empty in every other phase but Disposed.
 #[lifted("Loaded.phase")]
 enum Loaded_phase_Inline { Loading, Ready, Failed, Disposed }
 
@@ -82,20 +80,19 @@ system Loaded<T> {
 
 // What a form binds under its `as` name (Element.as): the phase of its last
 // submission, the answer of the last answered one, the reason of a failure,
-// the form's message of its case (Semantics.messages, records/console-design.md
-// D83), and, when the service stopped the step with a named run error (adr-0044,
-// run.md rev 5: 500 `{code: "run-error", error, runError}`), that run
-// error's own code, such as `number-overflow`; empty for any other failure.
-// `note` is the form's message `unknown` when the page does not know what became
-// of a request, and `repeated` when the answer came to a request sent before
-// under the key the form kept (records/console-design.md D208); else empty.
-// A submission is an activation of the §8 protocol of `Offer`: refused while
-// one is pending (concurrency Exclusive); a failure, also one whose
-// outcome is unknown, is reconciled by the reload of each source whose
-// `after` names the action. The draft is the values of the form's controls
-// by their `field` (Element.field), each a value of the type its control
-// edits (the built-in type Value, spec batch 2b), read when the form is
-// submitted and sent as the action's arguments.
+// the form's message of its case (Semantics.messages), and, when the service
+// stopped the step with a named run error (500 `{code: "run-error", error,
+// runError}`), that run error's own code, such as `number-overflow`; empty for
+// any other failure. `note` is the form's message `unknown` when the page does
+// not know what became of a request, and `repeated` when the answer came to a
+// request sent before under the key the form kept; else empty.
+// A submission is an activation in the protocol of `Offer`: refused while one
+// is pending (concurrency Exclusive); a failure, also one whose outcome is
+// unknown, is reconciled by the reload of each source whose `after` names the
+// action. The draft is the values of the form's controls by their `field`
+// (Element.field), each a value of the type its control edits (the built-in
+// type Value), read when the form is submitted and sent as the action's
+// arguments.
 #[lifted("FormScope.phase")]
 enum FormScope_phase_Inline { Idle, Pending, Answered, Failed, Disposed }
 
@@ -184,19 +181,16 @@ system FormScope<A> {
     invariant !(state.phase == FormScope_phase_Inline.Idle || state.phase == FormScope_phase_Inline.Pending) || state.note == "";
 }
 
-// What a Program scope binds under its `as` name (records/run-host-design.md
-// §2): the phase of the page's run of its ProgramRun, the exit status once it
-// ended, the primitive whose refusal ended it, the scope's message of the
-// failure or the end (records/console-design.md D83), the last `keep` lines
-// of its output with the count of those dropped before them, and the
-// listeners the run holds, and the requirement keys its host admitted open
-// (entaxis-host docs/web-host.md §4, `admitted`: a program whose names the
-// host could not derive, admitted by the grant without them). The run is the
-// page's: two scopes of one
-// ProgramRun show one run, and a scope that is disposed leaves it running.
-// `wrote` and `listened` give the whole new window and list, so no update
-// appends. A start after the end starts a new run with a fresh state and an
-// empty log.
+// What a Program scope binds under its `as` name: the phase of the page's run
+// of its ProgramRun, the exit status once it ended, the primitive whose
+// refusal ended it, the scope's message of the failure or the end, the last
+// `keep` lines of its output with the count of those dropped before them, and
+// the listeners the run holds, and the requirement keys its host admitted open
+// (`admitted`: a program whose names the host could not derive, admitted by
+// the grant without them). The run is the page's: two scopes of one ProgramRun
+// show one run, and a scope that is disposed leaves it running. `wrote` and
+// `listened` give the whole new window and list, so no update appends. A start
+// after the end starts a new run with a fresh state and an empty log.
 #[lifted("RunState.phase")]
 enum RunState_phase_Inline { Idle, Starting, Running, Stopping, Ended, Failed }
 
@@ -326,13 +320,13 @@ system RunState {
     invariant !(state.phase == RunState_phase_Inline.Idle || state.phase == RunState_phase_Inline.Starting || state.phase == RunState_phase_Inline.Running || state.phase == RunState_phase_Inline.Stopping) || state.error == "" && state.refusal == "";
 }
 
-// The times a page measures of itself (records/console-design.md D212), in
-// milliseconds with one digit after the point, each absent until it is known:
-// from the start of the navigation to the end of the load event, `load`, and
-// to the end of the first render of an answer, `firstRender`; how long the last
-// render took, `lastRender`; and the number of renders. A render of an answer is
-// the runtime's update of the page after a read or a command was answered or
-// failed, without the layout and the paint of the browser after it.
+// The times a page measures of itself, in milliseconds with one digit after
+// the point, each absent until it is known: from the start of the navigation
+// to the end of the load event, `load`, and to the end of the first render of
+// an answer, `firstRender`; how long the last render took, `lastRender`; and
+// the number of renders. A render of an answer is the runtime's update of the
+// page after a read or a command was answered or failed, without the layout
+// and the paint of the browser after it.
 #[seq(146)]
 struct PageTimes {
     load: String?;

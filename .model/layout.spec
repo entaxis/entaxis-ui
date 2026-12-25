@@ -1,11 +1,11 @@
 spec 0.3
 
-// Layout requests (entaxis-ui.md §6): what an element asks of its parent.
+// Layout requests: what an element asks of its parent.
 // Only the declared requests are here. Where layout is computed is open, and
 // nothing in this unit computes it.
 package ui;
 
-// How an extent is requested on one axis (§6 Sizing).
+// How an extent is requested on one axis.
 #[seq(89)]
 enum SizeKind { Hug, Fixed, Fill, Fraction }
 
@@ -13,9 +13,8 @@ enum SizeKind { Hug, Fixed, Fill, Fraction }
 // remaining space by `weight`, Fraction reserves `fraction` of the parent's
 // definite inner extent, Hug takes the preferred content extent. `min` and
 // `max` clamp the request; `max` absent is unbounded.
-// Nonpositive weights and fractions outside [0, 1] are errors; a fixed
-// size cannot contradict explicit limits (§6). Decimals are never
-// negative.
+// Nonpositive weights and fractions outside [0, 1] are errors; a fixed size
+// cannot contradict explicit limits. Decimals are never negative.
 #[seq(90)]
 #[rules([
 !(self.kind == SizeKind.Fill) || self.weight > 0.0,
@@ -55,7 +54,7 @@ struct Length {
 }
 
 // Alignment of a child in its slot on the cross axis; a cross-axis Fill
-// stretches instead (§6).
+// stretches instead.
 #[seq(92)]
 enum Align { Start, Center, End }
 
@@ -63,8 +62,8 @@ enum Align { Start, Center, End }
 #[seq(93)]
 enum Distribute { Start, Center, End, SpaceBetween }
 
-// The overflow policy: keep content visible and emit a finding, or an
-// explicit scroll, clip or text ellipsis (§6 Overflow and adaptation).
+// The overflow policy: keep content visible and emit a finding, or an explicit
+// scroll, clip or text ellipsis.
 #[seq(94)]
 enum Overflow { Visible, Scroll, Clip, Ellipsis }
 
@@ -72,15 +71,15 @@ enum Overflow { Visible, Scroll, Clip, Ellipsis }
 #[seq(95)]
 enum Axis { Inline, Block }
 
-// The inline direction; source order stays the reading order (§6).
+// The inline direction; source order stays the reading order.
 #[seq(96)]
 enum Direction { LeftToRight, RightToLeft }
 
 // The layout request of an element. Absent sizes are Hug; an absent gap,
-// padding or border is zero; declared sizes include padding and border (§6
-// defaults). `scroll` is the scrollable axis of a Scroll viewport,
-// `direction` the inline direction a container declares for its content,
-// `responsive` the variants that select a frame by an offered width.
+// padding or border is zero; declared sizes include padding and border.
+// `scroll` is the scrollable axis of a Scroll viewport, `direction` the inline
+// direction a container declares for its content, `responsive` the variants
+// that select a frame by an offered width.
 #[seq(97)]
 struct Layout {
     width: Size?;
@@ -144,10 +143,9 @@ struct Frame {
 }
 
 // Responsive variants (0.6.x PageLayout): the first frame whose bound holds
-// for the offered inline extent wins, and the final frame is the
-// unconditional default. The extent is the one offered to the named
-// `ancestor`, else the viewport's, before the selected branch is measured
-// (§6 Overflow and adaptation).
+// for the offered inline extent wins, and the final frame is the unconditional
+// default. The extent is the one offered to the named `ancestor`, else the
+// viewport's, before the selected branch is measured.
 // The name is a safe selector name.
 // Open: bounds strictly increase and only the last frame has bound 0.
 // Needs indexed access to list items (each frame's neighbour).

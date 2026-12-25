@@ -1,8 +1,8 @@
 spec 0.3
 
-// Interactions (entaxis-ui.md §8): event bindings, and the policies of
-// 0.6.x as events and guarded transitions. A `require` here is a state
-// invariant the executors hold after every step.
+// Interactions: event bindings, and the policies of 0.6.x as events and
+// guarded transitions. A `require` here is a state invariant the executors
+// hold after every step.
 package ui;
 
 // The event of an element that invokes an action. Its JSX attribute is `on`
@@ -16,18 +16,17 @@ enum UiEvent { Press, Submit, Change }
 enum Concurrency { Exclusive, Concurrent }
 
 // A host operation an element may request; the host derives the principal,
-// rechecks permission and applies its concurrency policy (§8). `transport`
-// is the HTTP use that carries the request, for a front end that calls its
-// service directly; `run` and `command` start or stop the page's run of a
-// program instead (records/run-host-design.md §3.1).
+// rechecks permission and applies its concurrency policy. `transport` is the
+// HTTP use that carries the request, for a front end that calls its service
+// directly; `run` and `command` start or stop the page's run of a program
+// instead.
 // Open: a transport is a command whose inputs are the action's
 // parameters: not transport.query, and the parameter names are
 // transport.fields. Needs paths through `Option` (transport.query,
 // transport.fields).
-// Open: an action has a transport or a run, never both; it has a
-// command exactly when it has a run; an action on a run takes no
-// parameters (records/run-host-design.md §3.1). Needs `present` and
-// `absent` evaluated at check time.
+// Open: an action has a transport or a run, never both; it has a command
+// exactly when it has a run; an action on a run takes no parameters. Needs
+// `present` and `absent` evaluated at check time.
 #[undeclared]
 fn commandTransport(parameters: List<Parameter>, transport: HttpUse?) -> Bool;
 
@@ -51,7 +50,7 @@ struct Action {
 }
 
 // An event of an element bound to an action with typed arguments, each named
-// by the parameter it fills (§5 EventBinding).
+// by the parameter it fills.
 // One argument per parameter of the action.
 #[seq(43)]
 #[rules([
@@ -69,8 +68,8 @@ struct EventBinding {
     concurrency: Concurrency;
 }
 
-// Whether an offer can be taken (§8: unavailable and unknown are distinct;
-// unknown disables submission and offers a refresh path).
+// Whether an offer can be taken (unavailable and unknown are distinct; unknown
+// disables submission and offers a refresh path).
 #[seq(44)]
 enum OfferState { Available, Unavailable, Unknown }
 
@@ -78,14 +77,13 @@ enum OfferState { Available, Unavailable, Unknown }
 #[seq(45)]
 enum OfferRefusal { NotAvailable, Stale, Busy }
 
-// An offer rendered against a known state revision (0.6.x BorrowView), and
-// the interaction protocol of §8: an activation captures the revision and
-// disables repeat submission while pending; success and conflict project the
-// new public state, a rejection gives a permitted message, a timeout leaves
-// the outcome unknown until it is reconciled, and responses after disposal
-// are refused.
-// Open: two readers activating the same offer yield exactly one effect
-// (§8 race fixture). A property of concurrent activations at run time:
+// An offer rendered against a known state revision (0.6.x BorrowView), and the
+// protocol of an interaction: an activation captures the revision and disables
+// repeat submission while pending; success and conflict project the new public
+// state, a rejection gives a permitted message, a timeout leaves the outcome
+// unknown until it is reconciled, and responses after disposal are refused.
+// Open: two readers activating the same offer yield exactly one effect. A
+// property of concurrent activations at run time:
 // needs a rule over several instances that executors evaluate; a check
 // over all instances is read at check time only.
 #[undeclared]

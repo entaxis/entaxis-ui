@@ -1,9 +1,9 @@
 spec 0.3
 
-// The portable view IR (entaxis-ui.md §5): the typed contract between
-// authoring and realization. A definition keeps its bindings, branches and
-// repetitions; an Instance records one projection of it. Records refer to
-// each other by instance name, as spec 0.1 has no record literals.
+// The portable view IR: the typed contract between authoring and realization.
+// A definition keeps its bindings, branches and repetitions; an Instance
+// records one projection of it. Records refer to each other by instance name,
+// as spec 0.1 has no record literals.
 //
 // Conventions of this package:
 // - A rule over the values one instance declares is a `check`: `spec check`
@@ -43,8 +43,8 @@ struct Module {
     themes: List<Theme>;
 }
 
-// What a component or a slot holds: a block of elements, or inline text
-// runs (§4: a string in a label slot becomes a text run).
+// What a component or a slot holds: a block of elements, or inline text runs
+// (a string in a label slot becomes a text run).
 #[seq(57)]
 enum ResultKind { Block, Inline }
 
@@ -52,15 +52,14 @@ enum ResultKind { Block, Inline }
 #[seq(58)]
 enum Cardinality { One, Optional, Many }
 
-// A typed parameter of a component or an action; `valueType` names a host
-// type (`ChapterCard`). `default` is the text a call that gives no argument
-// binds a Text parameter of a component to, written in its `.jsx` file as
-// `name: Text = "text"`; it is empty for a parameter every call gives
-// (records/console-design.md D80). A Value parameter, a value of any kind,
-// takes a default too, which binds it to that text (D141): a Badge's tone,
-// which its mapping maps whatever its kind. A parameter of type `Option<T>`
-// takes no argument from a call that gives none and is then absent; an
-// attribute bound to it alone is left out (D105).
+// A typed parameter of a component or an action; `valueType` names a host type
+// (`ChapterCard`). `default` is the text a call that gives no argument binds a
+// Text parameter of a component to, written in its `.jsx` file as `name: Text
+// = "text"`; it is empty for a parameter every call gives. A Value parameter,
+// a value of any kind, takes a default too, which binds it to that text: a
+// Badge's tone, which its mapping maps whatever its kind. A parameter of type
+// `Option<T>` takes no argument from a call that gives none and is then
+// absent; an attribute bound to it alone is left out.
 #[seq(59)]
 #[rules([
 self.name != "",
@@ -74,7 +73,7 @@ struct Parameter {
     default: String;
 }
 
-// A slot a component declares (§4, Named slots).
+// A named slot a component declares.
 #[seq(60)]
 #[rules([
 self.name != ""
@@ -90,9 +89,9 @@ struct SlotDecl {
 // A component: its symbol, parameters, slots, result kind and body. The body
 // is the locally addressed root of the definition.
 // Parameter and slot names are distinct.
-// Open: local IDs are unique in the definition and every node is reached
-// once from the body (identity, §5). Needs recursion over the nodes a
-// body reaches, and paths through `Option`.
+// Open: local IDs are unique in the definition and every node is reached once
+// from the body. Needs recursion over the nodes a body reaches, and paths
+// through `Option`.
 #[undeclared]
 fn rootedTree(body: Body) -> Bool;
 
@@ -117,12 +116,11 @@ struct Component {
     body: Body;
 }
 
-// The forms of a body (§5: Body = Element | Call | TextRuns | Choose | Repeat
-// | SlotRef, and Query, a live data source, and Program, the scope of a run
-// in the page, records/run-host-design.md §2). spec 0.1 has no union of record
-// types (`unsupported-union`), and an instance of a refining type does not
-// fit a field of the refined type, so a Body is tagged by its form and holds
-// the record of that form.
+// The forms of a body (Body = Element | Call | TextRuns | Choose | Repeat |
+// SlotRef, and Query, a live data source, and Program, the scope of a run in
+// the page). spec 0.1 has no union of record types (`unsupported-union`), and
+// an instance of a refining type does not fit a field of the refined type, so
+// a Body is tagged by its form and holds the record of that form.
 #[seq(62)]
 enum BodyForm { Element, Call, TextRuns, Choose, Repeat, SlotRef, Query, Program }
 
@@ -151,18 +149,16 @@ struct Body {
     program: ProgramScope?;
 }
 
-// The primitives an element can be (§6 Primitives, the JSX elements and the
-// 0.6.x node kinds), and the blocks of a document (records/console-design.md
-// D51 to D58): an ordered or unordered list of list items, a quote, a table
-// of an optional caption and rows of header cells and cells; a bar
-// list, the bars of label and value pairs in the order given, each as long
-// as its value's share of the largest value (D107); a ring of its parts,
+// The primitives an element can be (the JSX elements and the 0.6.x node
+// kinds), and the blocks of a document: an ordered or unordered list of list
+// items, a quote, a table of an optional caption and rows of header cells and
+// cells; a bar list, the bars of label and value pairs in the order given,
+// each as long as its value's share of the largest value; a ring of its parts,
 // each an arc as long as its value's share of the sum of the values, which
-// stands in the middle (D181); a line of the points of a figure's past, which
-// lies behind the figure's texts (D219); how long something took or when it
-// was (D221); a description list of groups, each a
-// name and its value: a description term and its description details (D111);
-// and the graph of a state machine (D121).
+// stands in the middle; a line of the points of a figure's past, which lies
+// behind the figure's texts; how long something took or when it was; a
+// description list of groups, each a name and its value: a description term
+// and its description details; and the graph of a state machine.
 #[seq(64)]
 enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, Line, Time, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph }
 
@@ -170,107 +166,97 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // appearance, semantics, event bindings and ordered children. `anchor` binds
 // the page-unique ID a caller supplies (a kit component's `id` parameter);
 // the resolved Instance takes it, else the local ID. `fragment` is a second
-// ID, written as it is: a link from outside the site finds the element by
-// it, such as one that an earlier page of the same address gave. It is
-// known when the page is built and unique in the page like every ID
-// (records/console-design.md D218). `text` holds the runs
-// of a Text, Heading, Link, Host, ListItem, Quote, HeaderCell, Cell,
+// ID, written as it is: a link from outside the site finds the element by it,
+// such as one that an earlier page of the same address gave. It is known when
+// the page is built and unique in the page like every ID. `text` holds the
+// runs of a Text, Heading, Link, Host, ListItem, Quote, HeaderCell, Cell,
 // Caption, DescriptionTerm or DescriptionDetails; a Cell, a ListItem and a
-// DescriptionDetails hold runs or children, such as a badge, a form or a
-// list (records/console-design.md D143, D215);
+// DescriptionDetails hold runs or children, such as a badge, a form or a list;
 // `capability` names the leaf the application supplies for a Host;
 // `enabled` binds the availability of a Button, and `available` whether a
-// Disclosure's action is available, a Bool known when the page is built
-// or from the data: in a row of actions a closed disclosure shows only
-// while it is available, and the first available one is the row's primary
-// action; one that holds an Available note is available too, and an
-// absent or false `available` leaves the notes to say it
-// (records/console-design.md D116, D173). `as` names the FormScope a
-// form binds for its content (JSX `as="form"`). `field` is the key of a
-// control's value in its form's draft (JSX `name`; 0.6.x FormControl.key);
-// `required` binds whether a TextField, a NaturalField or a Choice needs a
-// value, which it does when absent (the 0.6.x kit TextField is required); a
-// DecimalField and a DurationField always need one, written as contracts §1
-// reads a decimal or a duration, and take no `required`
-// (records/console-design.md D76), nor does an IntegerField, which always
-// needs a whole number (D145). An OptionalField's children are the
-// control of its value, shown while the person gives one: the control
-// whose `field` is `value` in them gives it, and an absent one gives the
-// draft no value under the OptionalField's key (records/console-design.md
-// D77). A ListField's children are the control of one item, repeated once
-// per item the person adds and gone with each one removed: the control whose
-// `field` is `item` in each gives that item, in their order (D78). A
+// Disclosure's action is available, a Bool known when the page is built or
+// from the data: in a row of actions a closed disclosure shows only while it
+// is available, and the first available one is the row's primary action; one
+// that holds an Available note is available too, and an absent or false
+// `available` leaves the notes to say it. `as` names the FormScope a form
+// binds for its content (JSX `as="form"`). `field` is the key of a control's
+// value in its form's draft (JSX `name`; 0.6.x FormControl.key); `required`
+// binds whether a TextField, a NaturalField or a Choice needs a value, which
+// it does when absent (the 0.6.x kit TextField is required); a DecimalField
+// and a DurationField always need one, written as spec reads a decimal or a
+// duration, and take no `required`, nor does an IntegerField, which always
+// needs a whole number. An OptionalField's children are the control of its
+// value, shown while the person gives one: the control whose `field` is
+// `value` in them gives it, and an absent one gives the draft no value under
+// the OptionalField's key. A ListField's children are the control of one item,
+// repeated once per item the person adds and gone with each one removed: the
+// control whose `field` is `item` in each gives that item, in their order. A
 // MapField's children are the controls of one entry, repeated as a
 // ListField's: the controls whose `field` is `key` and `value` in each give
-// that entry, and two entries of one key are refused by name (D79);
-// `value` is the value an Option gives its Choice, else its resolved ID
-// (0.6.x Choice), the measured value of a meter, a Text of role Meter, and
-// the value of a Bar or of a RingPart, each a number written as digits with
-// an optional point and digits (D105, D107, D181). `language` names the
-// language of a code block, a Text of role Code (records/console-design.md
-// D57; 0.6.x CodeBlock `language`). `closedSet` names the closed set or enum the
-// members of a Choice belong to, which a member of spec-model/2 names
-// beside its own name (spec contracts §1, spec-model/2: `member{type,
-// name}`); a Choice without one gives spec-model/1's member, its name
-// alone (records/console-design.md D150); one bound to data, such as a
-// parameter's enum, is filled when the page runs (D151). `facet` names what
-// a Filter chooses rows by, and on a Text that its text is its row's value
-// of that facet, one of several when a row has several (D187). `min` and `max`
-// bound a meter's range, `low` and `high` its low and high part, and
-// `optimum` is its best value, each such a number; an absent one takes the
-// browser's default (HTML meter, D105).
-// `points` binds the points a Line draws, a list of `Point`
-// (records/console-design.md D219). A Line has no children and no label:
+// that entry, and two entries of one key are refused by name;
+// `value` is the value an Option gives its Choice, else its resolved ID (0.6.x
+// Choice), the measured value of a meter, a Text of role Meter, and the value
+// of a Bar or of a RingPart, each a number written as digits with an optional
+// point and digits. `language` names the language of a code block, a Text of
+// role Code (0.6.x CodeBlock `language`). `closedSet` names the closed set or
+// enum the members of a Choice belong to, which a member of spec-model/2 names
+// beside its own name (`member{type, name}`); a Choice without one gives
+// spec-model/1's member, its name alone; one bound to data, such as a
+// parameter's enum, is filled when the page runs. `facet` names what a Filter
+// chooses rows by, and on a Text that its text is its row's value of that
+// facet, one of several when a row has several. `min` and `max` bound a
+// meter's range, `low` and `high` its low and high part, and `optimum` is its
+// best value, each such a number; an absent one takes the browser's default
+// (HTML meter).
+// `points` binds the points a Line draws, a list of `Point`. A Line has no
+// children and no label:
 // its text is the message `past` of its semantics, filled with the first,
 // last, lowest and highest value.
-// `since`, `until` and `asOf` bind times of a Time (records/console-design.md
-// D221), each milliseconds since 1970 in UTC: how long something took, from
-// `since` to `until`, or without an `until` how long it has run, which counts
-// on. `asOf` is the time of the answer that holds `since`, by the clock of its
-// service; without one the clock of the page counts. `at` binds a time instead,
-// which the Time shows by the clock of its reader. A Time has no children, no
-// role and no label: its text is what it shows.
+// `since`, `until` and `asOf` bind times of a Time, each milliseconds since
+// 1970 in UTC: how long something took, from `since` to `until`, or without an
+// `until` how long it has run, which counts on. `asOf` is the time of the
+// answer that holds `since`, by the clock of its service; without one the
+// clock of the page counts. `at` binds a time instead, which the Time shows by
+// the clock of its reader. A Time has no children, no role and no label: its
+// text is what it shows.
 // `number` binds the figure a Cell shows, a number or a text that holds one,
 // with its `unit` and, when `digits` is given, that many digits after its
 // point; `duration` binds a duration instead, in milliseconds, which has its
 // own units; `total` says what the figures of the Cell's column in the rows
 // that show come to, in one of the last rows of its Table. A figure the data
 // does not have shows the message `unknown`, and so does a total of a column
-// without one. Below a total stands the message `missing`, filled with how many
-// figures are missing, and below the largest one `largest`, as it is no sum. A
-// Cell shows one figure, or its runs or children. `sorts` lets the reader of a
-// Table sort its rows by the column of a HeaderCell
-// (records/console-design.md D222).
-// `diagram` is what a Graph draws and marks: a state machine's graph and
-// its current node, enabled and taken transitions (graph.spec Diagram,
-// records/console-design.md D121). `markers` binds the live list of
-// `ui::Marker` (editor.spec) a CodeEditor or a CodeView draws over its
-// text, a field of a Query's answer, `lines` the live list of
-// `ui::CodeLine` a CodeView shows and a CodeEditor highlights, and `file`
-// the file they show, whose markers alone they draw; `tabIndents` a Bool
-// known when the page is built: whether the Tab key inserts indentation in
-// a CodeEditor, where it moves the focus without it; `initial` the live
-// text a TextField's or a CodeEditor's draft takes from the data until the
-// person edits it (records/console-design.md D129, D131, D134 to D136).
+// without one. Below a total stands the message `missing`, filled with how
+// many figures are missing, and below the largest one `largest`, as it is no
+// sum. A Cell shows one figure, or its runs or children. `sorts` lets the
+// reader of a Table sort its rows by the column of a HeaderCell.
+// `diagram` is what a Graph draws and marks: a state machine's graph and its
+// current node, enabled and taken transitions (graph.spec Diagram). `markers`
+// binds the live list of `ui::Marker` (editor.spec) a CodeEditor or a CodeView
+// draws over its text, a field of a Query's answer, `lines` the live list of
+// `ui::CodeLine` a CodeView shows and a CodeEditor highlights, and `file` the
+// file they show, whose markers alone they draw; `tabIndents` a Bool known
+// when the page is built: whether the Tab key inserts indentation in a
+// CodeEditor, where it moves the focus without it; `initial` the live text a
+// TextField's or a CodeEditor's draft takes from the data until the person
+// edits it.
 // `rows` is how many rows a TextField with several lines shows at most, a
-// Natural of at least 1; without it a TextField has one line and takes no
-// line break (records/terminal-design.md §4).
+// Natural of at least 1; without it a TextField has one line and takes no line
+// break.
 // `source` is the picture of an Image: a `std::core::Resource` of placement
-// Product that the build ships (spec docs/resources.md), whose bytes a
-// writer's request carries; ui-web writes an SVG into the page and any other
-// image beside it, its bytes as a data URL in a single file, and names it by
-// the semantics' label, its text alternative, unless it is decorative
-// (records/console-design.md D161). No image comes from an external URL.
+// Product that the build ships, whose bytes a writer's request carries; ui-web
+// writes an SVG into the page and any other image beside it, its bytes as a
+// data URL in a single file, and names it by the semantics' label, its text
+// alternative, unless it is decorative. No image comes from an external URL.
 // Text, headings, quotes, header cells, captions, bars and the terms of a
-// description list hold runs, not children; a data cell, a list item and
-// the details of a term hold runs or children, not both (D143, D215);
-// images, host leaves and graphs have no children (§4).
-// Open: a line, and only a line, draws points (D219). Needs `present`
+// description list hold runs, not children; a data cell, a list item and the
+// details of a term hold runs or children, not both;
+// images, host leaves and graphs have no children.
+// Open: a line, and only a line, draws points. Needs `present` evaluated at
+// check time.
+// Open: a Time, and only a Time, has times, `since` or `at` and not both.
+// Needs `present` evaluated at check time.
+// Open: a Cell shows one figure, or its runs or children. Needs `present`
 // evaluated at check time.
-// Open: a Time, and only a Time, has times, `since` or `at` and not both
-// (D221). Needs `present` evaluated at check time.
-// Open: a Cell shows one figure, or its runs or children (D222). Needs
-// `present` evaluated at check time.
 // Open: a graph, and only a graph, draws a diagram. Needs `present`
 // evaluated at check time.
 // Open: the rules below read through the optional semantics. Needs paths
@@ -278,10 +264,10 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // in its comment.
 // kind == Link implies semantics.role == Link
 // kind == Button implies semantics.role == Button
-// Decorative imagery is explicitly marked, on an image (§7):
-// semantics.decorative implies kind == Image
-// An image shows the picture of its source, and only an image has one
-// (records/console-design.md D161): kind == Image implies
+// Decorative imagery is explicitly marked, on an image: semantics.decorative
+// implies kind == Image
+// An image shows the picture of its source, and only an image has one: kind ==
+// Image implies
 // present(source), and present(source) implies kind == Image. Needs
 // `present` evaluated at check time.
 // Each control is declared on one kind of primitive, also in an
@@ -323,8 +309,8 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 //   or semantics.control == NaturalField or semantics.control == Choice
 // present(value) implies semantics.control == Option
 //   or semantics.role == Meter or kind == Bar or kind == RingPart
-// A meter's range, parts and best value belong to a meter, which has
-// its value and its label (records/console-design.md D105):
+// A meter's range, parts and best value belong to a meter, which has its value
+// and its label:
 // present(min) or present(max) or present(low) or present(high)
 //   or present(optimum) implies semantics.role == Meter, and
 // semantics.role == Meter implies kind == Text and present(value)
@@ -333,19 +319,17 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // present(language) implies semantics.role == Code, and the language
 // is ^[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}$. Also needs `present` evaluated
 // at check time and the text of a bound run, known only at run time.
-// A form scope belongs to a form, which submits exclusively (§8):
+// A form scope belongs to a form, which submits exclusively:
 // present(as) implies semantics.control == Form, and each event binding
 // of event Submit has concurrency Exclusive. Also needs `present`
 // evaluated at check time: both parts hold where `as` is present.
-// An element binds only the events its kind raises (Core ES463, corpus
-// row 25):
+// An element binds only the events its kind raises:
 // Submit on a form (semantics.control == Form), Press on a Button or an
 // ActionButton, Change on a TextField, a NaturalField, an IntegerField, a
 // DecimalField, a DurationField, a CodeEditor, a Checkbox or a Choice.
-// The markers, the lines and the file belong to a code editor or a code
-// view, the Tab key's indentation to a code editor, and a first text
-// from the data to a code editor or a text field
-// (records/console-design.md D129, D131, D134 to D136):
+// The markers, the lines and the file belong to a code editor or a code view,
+// the Tab key's indentation to a code editor, and a first text from the data
+// to a code editor or a text field:
 // present(markers) or present(lines) or present(file)
 //   implies semantics.control == CodeEditor
 //   or semantics.control == CodeView;
@@ -360,29 +344,26 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // form scope appear only on the kinds that take them. Needs `present`
 // evaluated at check time. The writer holds `available` to a
 // Disclosure.
-// A layout container (§6 Primitives) holds no bare text runs (§4).
-// Open: a link or button contains no other interactive control (§4).
+// A layout container holds no bare text runs.
+// Open: a link or button contains no other interactive control.
 // Needs recursion over the descendants of an element, and paths through
 // `Option` (Body.element).
-// Open: an ordered or unordered list holds list items, and a list item
-// is a child of a list (records/console-design.md D52). Needs the parent
-// of an element, recursion through the calls, slots, choices and
-// repetitions between them, and paths through `Option`.
+// Open: an ordered or unordered list holds list items, and a list item is a
+// child of a list. Needs the parent of an element, recursion through the
+// calls, slots, choices and repetitions between them, and paths through
+// `Option`.
 // Open: a table holds at most one caption, its first child, then rows;
-// a row holds header cells and cells; a caption and a row are children
-// of a table, a cell of a row (records/console-design.md D54); a cell
-// holds runs or children, not both, and none of them is a part of a
-// table (D143). Needs the parent of an element, recursion through what
-// lies between them, paths through `Option`, `present` evaluated at
-// check time and indexed access to list items.
-// Open: a bar list holds bars, a bar is a child of a bar list and has
-// its value, and a bar list has its label (records/console-design.md
-// D107). Needs the parent of an element, recursion through what lies
-// between them and paths through `Option`.
-// Open: a description list holds description groups, a group holds
-// description terms and description details, and each of these is a
-// child of its parent (records/console-design.md D111). Needs the
-// parent of an element, recursion through the calls, slots, choices
+// a row holds header cells and cells; a caption and a row are children of a
+// table, a cell of a row; a cell holds runs or children, not both, and none of
+// them is a part of a table. Needs the parent of an element, recursion through
+// what lies between them, paths through `Option`, `present` evaluated at check
+// time and indexed access to list items.
+// Open: a bar list holds bars, a bar is a child of a bar list and has its
+// value, and a bar list has its label. Needs the parent of an element,
+// recursion through what lies between them and paths through `Option`.
+// Open: a description list holds description groups, a group holds description
+// terms and description details, and each of these is a child of its parent.
+// Needs the parent of an element, recursion through the calls, slots, choices
 // and repetitions between them, and paths through `Option`.
 #[undeclared]
 fn linkHasLinkRole(kind: ElementKind, semantics: Semantics?) -> Bool;
@@ -548,8 +529,8 @@ struct Element {
     children: List<Body>;
 }
 
-// A registered application route (§2: the chapter route resolves a chapter
-// ID through the application's route table).
+// A registered application route (the chapter route resolves a chapter ID
+// through the application's route table).
 #[seq(66)]
 #[rules([
 self.name != "",
@@ -562,23 +543,21 @@ struct Route {
 }
 
 // Where a link goes: a registered route with its argument binding, a local
-// page link, or an external address outside the site
-// (records/console-design.md D56); a link and an address are literal or
-// bound.
+// page link, or an external address outside the site; a link and an address
+// are literal or bound.
 // Open: a route with its argument, an href or an external address, one
 // of them. Needs `present` and `absent` evaluated at check time.
 // Open: an href is a document of the site, named from the site's root
 // directory as Page.file is, an anchor of the page, or both,
-// ^(([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html)?(#[a-zA-Z0-9_.-]*)?$
-// (page.spec supported_node; records/console-design.md D58), or a file
-// the build ships beside them, named so, ^([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)+$
-// and no `.html` document, which is the path of a std::core::Resource of
-// placement Product (D108); and an external address an absolute http or
-// https URL, a local server's among them, whose host [::1] is the one
-// IPv6 address it names (D108),
+// ^(([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html)?(#[a-zA-Z0-9_.-]*)?$ (page.spec
+// supported_node), or a file the build ships beside them, named so,
+// ^([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+([.][a-zA-Z0-9_-]+)+$ and no `.html`
+// document, which is the path of a std::core::Resource of placement Product;
+// and an external address an absolute http or https URL, a local server's
+// among them, whose host [::1] is the one IPv6 address it names,
 // ^https?://([A-Za-z0-9-]+([.][A-Za-z0-9-]+)*|\[::1\])(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\[\]-]*)?$.
-// Needs paths through `Option` (the address is an Option of TextRuns)
-// and the text of a bound run, known only at run time.
+// Needs paths through `Option` (the address is an Option of TextRuns) and the
+// text of a bound run, known only at run time.
 #[undeclared]
 fn localPageLink(href: TextRuns?) -> Bool;
 
@@ -604,31 +583,28 @@ struct Destination {
 // A typed argument of a call, an action or a message: the parameter it fills
 // and its value, a literal text (`id="console"`), a binding
 // (`label={type.name}`) or, for a call, a message filled when the page is
-// built (`label={itemLabel(label: label)}`, records/console-design.md D83).
-// Literal and bound values are distinct forms, so a literal needs no
-// escaping and its span is the quoted text (records/jsx-corpus.md, decision
-// 4). Tagged as Body is.
+// built (`label={itemLabel(label: label)}`). Literal and bound values are
+// distinct forms, so a literal needs no escaping and its span is the quoted
+// text. Tagged as Body is.
 //
-// An argument of a page gives an entry's parameter the model's records too
-// (records/page-values-design.md §2.2, records/console-design.md D170):
-// Record gives a parameter of a record type the one instance `record`
-// names, and Instances gives a parameter of type `List<T>` every instance of
-// exactly the record type `T`, in the model's order; it names nothing.
-// `record` is a text, the instance's name as a unit writes it: spec 0.1 has
-// no type for a reference to an instance of any type, so the writer holds
-// the name to an instance of the parameter's type and refuses any other by
-// name. No JSX form writes these two: a page is library source
-// (`page.spec`), and a call, an action and a message take the other three.
-// `filter` leaves records out of Instances (records/console-design.md D185):
+// An argument of a page gives an entry's parameter the model's records too:
+// Record gives a parameter of a record type the one instance `record` names,
+// and Instances gives a parameter of type `List<T>` every instance of exactly
+// the record type `T`, in the model's order; it names nothing. `record` is a
+// text, the instance's name as a unit writes it: spec 0.1 has no type for a
+// reference to an instance of any type, so the writer holds the name to an
+// instance of the parameter's type and refuses any other by name. No JSX form
+// writes these two: a page is library source (`page.spec`), and a call, an
+// action and a message take the other three. `filter` leaves records out of
+// Instances:
 // a binding with a Boolean result that reads one record under the name
 // `record`, `record.status == Open`. The parameter takes the records it is
-// true for. `order` puts them in order (D189): its first key decides, the
-// next one among the records that are equal by it, and the model's order
-// among the rest.
-// Declared gives a parameter of type `ui::System` or `ui::Level` one system
-// of the model as it is declared, and a parameter of a list of them every
-// system that `declared` names, in its order (facts.spec,
-// records/console-design.md D235). No other form names one.
+// true for. `order` puts them in order: its first key decides, the next one
+// among the records that are equal by it, and the model's order among the
+// rest.
+// Declared gives a parameter of type `ui::System` or `ui::Level` one system of
+// the model as it is declared, and a parameter of a list of them every system
+// that `declared` names, in its order (facts.spec). No other form names one.
 #[seq(68)]
 enum ArgumentForm { Literal, Binding, Message, Record, Instances, Declared }
 
@@ -688,21 +664,19 @@ struct SlotFill {
 
 // A call of another component, or an application's previously checked
 // subtree (JSX Include). `key` identifies the instance among its siblings.
-// A call of a component whose body is a form binds that form's scope and
-// its submission (records/console-design.md D142): `as` names the
-// FormScope the content it gives sees, and `events` the action it submits,
-// so a screen binds a form without writing its element (JSX
-// `<Form as="run" onSubmit={action(...)}>`).
+// A call of a component whose body is a form binds that form's scope and its
+// submission: `as` names the FormScope the content it gives sees, and `events`
+// the action it submits, so a screen binds a form without writing its element
+// (JSX `<Form as="run" onSubmit={action(...)}>`).
 // Open: a call binds a scope and events only on a component whose body
 // is one element, a form (semantics.control == Form) that binds neither
-// of its own; it binds Submit once, with its scope, exclusively (§8).
+// of its own; it binds Submit once, with its scope, exclusively.
 // Needs paths through `Option` (Body.element, Element.semantics) and
 // `present` evaluated at check time.
-// One argument per parameter of the called component, or none for a
-// parameter with a default (D80) or of type `Option<T>`, which a call
-// that gives no argument leaves absent (D105), and slot fills that name
-// its declared slots, each singleton slot once and every required slot
-// filled (§4).
+// One argument per parameter of the called component, or none for a parameter
+// with a default or of type `Option<T>`, which a call that gives no argument
+// leaves absent, and slot fills that name its declared slots, each singleton
+// slot once and every required slot filled.
 #[undeclared]
 fn formCall(component: Component, as: String?, events: List<EventBinding>) -> Bool;
 
@@ -733,9 +707,9 @@ struct Call {
     events: List<EventBinding>;
 }
 
-// Ordered text content (§4): literals, bindings, localized messages and the
-// content of an inline slot, in reading order. A text value that may be
-// literal or bound (an href, a variant) is TextRuns too.
+// Ordered text content: literals, bindings, localized messages and the content
+// of an inline slot, in reading order. A text value that may be literal or
+// bound (an href, a variant) is TextRuns too.
 #[seq(73)]
 #[rules([
 spec01::nonempty(self.runs)
@@ -744,18 +718,17 @@ struct TextRuns {
     runs: List<Run>;
 }
 
-// The forms of a run (§5: Literal | Binding | Message, and SlotRef for the
-// inline slot a component's text shows, as `<Text>{children}</Text>` of the
-// kit), tagged as Body is.
+// The forms of a run (Literal | Binding | Message, and SlotRef for the inline
+// slot a component's text shows, as `<Text>{children}</Text>` of the kit),
+// tagged as Body is.
 #[seq(74)]
 enum RunForm { Literal, Binding, Message, SlotRef }
 
-// How a run shows inline (records/console-design.md D55): Plain text, or
-// Emphasis, Strong, Code, or a Link to the run's destination. It is apart
-// from the run's form, which says where its text comes from, so a binding or
-// a slot's content may be emphasized. A document's text comes as such runs,
-// never as markup: a literal holding `*`, `_`, a backquote, `[`, `<` or `\`
-// is text with those characters.
+// How a run shows inline: Plain text, or Emphasis, Strong, Code, or a Link to
+// the run's destination. It is apart from the run's form, which says where its
+// text comes from, so a binding or a slot's content may be emphasized. A
+// document's text comes as such runs, never as markup: a literal holding `*`,
+// `_`, a backquote, `[`, `<` or `\` is text with those characters.
 #[seq(75)]
 enum InlineForm { Plain, Emphasis, Strong, Code, Link }
 
@@ -782,14 +755,13 @@ struct Run {
 }
 
 // A localized message with named typed arguments, so translators can reorder
-// phrases (§4). `key` names the message's text: a Text in scope, a
-// parameter of the component, whose value is its default or a caller's
-// argument. The text's placeholders, each a name in braces (`{label}`, an
-// identifier), are filled by the arguments of those names when the page is
-// built; a text holds no other brace (records/console-design.md D83). An
-// argument may be live, such as a field of a row: the message is then a
-// text the page shows, an accessible name or a text run, whose placeholder
-// the runtime fills for each row, never a value (D146).
+// phrases. `key` names the message's text: a Text in scope, a parameter of the
+// component, whose value is its default or a caller's argument. The text's
+// placeholders, each a name in braces (`{label}`, an identifier), are filled
+// by the arguments of those names when the page is built; a text holds no
+// other brace. An argument may be live, such as a field of a row: the message
+// is then a text the page shows, an accessible name or a text run, whose
+// placeholder the runtime fills for each row, never a value.
 #[seq(77)]
 #[rules([
 self.key != "",
@@ -803,13 +775,13 @@ struct Message {
 }
 
 // A message the runtime shows when it meets a case that its element or its
-// Query names (records/console-design.md D83): `code` names the case (an
-// entry a decimal field does not take, `negative`; a key a map's entries
-// hold twice, `duplicate`; an answer of an HTTP status, `http`) and `text`
-// is the message, known when the page is built, whose placeholders, as a
-// Message's text holds them, the runtime fills with the machine values of
-// the case: a label, the entry as a JSON text, a position, a status, a code.
-// Those stay untranslated; the words around them are the IR's.
+// Query names: `code` names the case (an entry a decimal field does not take,
+// `negative`; a key a map's entries hold twice, `duplicate`; an answer of an
+// HTTP status, `http`) and `text` is the message, known when the page is
+// built, whose placeholders, as a Message's text holds them, the runtime fills
+// with the machine values of the case: a label, the entry as a JSON text, a
+// position, a status, a code. Those stay untranslated; the words around them
+// are the IR's.
 #[seq(78)]
 #[rules([
 self.code != ""
@@ -820,7 +792,7 @@ struct MessageText {
 }
 
 // A conditional: only the chosen branch is evaluated, and an absent branch
-// contributes no item or gap (§4, Dynamic composition).
+// contributes no item or gap.
 #[seq(79)]
 struct Choose {
     predicate: Binding;
@@ -835,14 +807,14 @@ struct Choose {
 // with `check identity(<field>)` (service.spec), an open obligation: that no
 // two items of a list share the field needs a rule over each list that holds
 // the records; a rule over all instances of the type is another rule.
-// A position is no stable key (§5): a stateful or actionable node keeps
-// neither its draft nor its focus when the list moves, so a live list keyed
-// by position holds none.
+// A position is no stable key: a stateful or actionable node keeps neither its
+// draft nor its focus when the list moves, so a live list keyed by position
+// holds none.
 #[seq(80)]
 enum RepeatKey { Identity, Index }
 
 // A keyed repetition. A repeated stateful or actionable node needs a stable
-// key unique among its siblings (§4).
+// key unique among its siblings.
 // Open: a key by identity names its path and a key by position none.
 // Needs `present` and `absent` evaluated at check time.
 #[seq(81)]
@@ -874,14 +846,13 @@ struct SlotRef {
 // named `as`, a Loaded<T> with T the use's answer. A binding is live when
 // its root is a Query scope, a form scope (Element.as) or the item of a
 // live repetition; every other binding is resolved at production.
-// `messages` are the texts of the scope's `error` when a read fails
-// (records/console-design.md D83): `http` (placeholders `status`, `code`,
-// `error`) for an answer of a status other than 2xx with the API's error
-// body, `httpText` (`status`, `text`) for one with another body,
-// `httpEmpty` (`status`) for one without a body, `network` (`reason`) when
-// no answer arrives, `answer` (`detail`) for an answer that breaks its
-// declared type and `input` (`detail`) for a request the page cannot build.
-// One argument per input of the use, named by its fields.
+// `messages` are the texts of the scope's `error` when a read fails: `http`
+// (placeholders `status`, `code`, `error`) for an answer of a status other
+// than 2xx with the API's error body, `httpText` (`status`, `text`) for one
+// with another body, `httpEmpty` (`status`) for one without a body, `network`
+// (`reason`) when no answer arrives, `answer` (`detail`) for an answer that
+// breaks its declared type and `input` (`detail`) for a request the page
+// cannot build. One argument per input of the use, named by its fields.
 #[seq(83)]
 #[rules([
 self.source.query,
@@ -903,21 +874,19 @@ struct Query {
     messages: List<MessageText>;
 }
 
-// A host expression retained until the instance has its inputs: the
-// expression text, its result type and the snapshot fields it reads. A
-// reader without a model gives `resultType` only where the position fixes
-// it (a test is Bool, a repetition's collection a List); absent, the writer
-// types the expression against the model. The text is spec 0.1's canonical
-// text of the forms a screen writes (records/ir-mapping.md, Expressions of
-// a binding): a field path, a text, natural or Boolean literal, a member,
-// `==` and `!=`, `count(path)`, the number of items of a list or
-// entries of a map (records/console-design.md D140), `count(path, value)`, of
-// the items that equal the value (D178), `present(path)` and
+// A host expression retained until the instance has its inputs: the expression
+// text, its result type and the snapshot fields it reads. A reader without a
+// model gives `resultType` only where the position fixes it (a test is Bool, a
+// repetition's collection a List); absent, the writer types the expression
+// against the model. The text is spec 0.1's canonical text of the forms a
+// screen writes: a field path, a text, natural or Boolean literal, a member,
+// `==` and `!=`, `count(path)`, the number of items of a list or entries of a
+// map, `count(path, value)`, of the items that equal the value,
+// `present(path)` and
 // `absent(path)`, whether a value is there, which `!=` and `==` beside the
-// literal `absent` ask too (D191), and the orderings `<`,
-// `<=`, `>` and `>=` (D141), and a decimal and a duration literal as an
-// operand of a comparison, in their canonical texts: `1.5`, and `1500ms`
-// for the `1.5s` a screen writes (D148).
+// literal `absent` ask too, and the orderings `<`, `<=`, `>` and `>=`, and a
+// decimal and a duration literal as an operand of a comparison, in their
+// canonical texts: `1.5`, and `1500ms` for the `1.5s` a screen writes.
 #[seq(84)]
 #[rules([
 self.expression != "",
@@ -971,13 +940,13 @@ struct ResolvedRun {
     external: String?;
 }
 
-// A point of a figure's past (records/console-design.md D219): when, and the
-// value it had then. `at` is a number, a duration, or a text that holds one, a
-// date or a time with its zone (RFC 3339), the points of one line of one of
-// these; `value` is a number or a duration, or a text that holds one, also one
-// below 0. A point without a value is a gap: nothing was measured, which is
-// not 0. A Line binds a list of them (Element.points), in any order, and a
-// type of the same fields fits, its other fields unread.
+// A point of a figure's past: when, and the value it had then. `at` is a
+// number, a duration, or a text that holds one, a date or a time with its zone
+// (RFC 3339), the points of one line of one of these; `value` is a number or a
+// duration, or a text that holds one, also one below 0. A point without a
+// value is a gap: nothing was measured, which is not 0. A Line binds a list of
+// them (Element.points), in any order, and a type of the same fields fits, its
+// other fields unread.
 #[seq(148)]
 struct Point {
     at: Any;
@@ -1012,9 +981,9 @@ struct RouteIntent {
 }
 
 // An action of a resolved instance: the event that takes it, its name and the
-// values of its arguments, by parameter. `stroke` names the one key that
-// takes it on a target with keys: a printable character, or `up`, `escape`
-// or `ctrl-r` (records/terminal-design.md §4).
+// values of its arguments, by parameter. `stroke` names the one key that takes
+// it on a target with keys: a printable character, or `up`, `escape` or
+// `ctrl-r`.
 #[seq(147)]
 #[rules([
 self.action != "",
@@ -1029,11 +998,11 @@ struct ResolvedAction {
     stroke: String?;
 }
 
-// A resolved instance (§5 Instance): the result of one projection for one
-// input and state revision. `path` is the instance path, `id` the local ID
-// unique in its page, `name` the accessible name, `content` the resolved runs
-// in reading order, `href` the resolved local address of the destination
-// and `external` its external address.
+// A resolved instance: the result of one projection for one input and state
+// revision. `path` is the instance path, `id` the local ID unique in its page,
+// `name` the accessible name, `content` the resolved runs in reading order,
+// `href` the resolved local address of the destination and `external` its
+// external address.
 // `field`, `required` and `value` are the resolved form key, requirement and
 // option value of Element, `value` also a meter's or a bar's value; `level`
 // the resolved level of a heading (Semantics.level); `language` the

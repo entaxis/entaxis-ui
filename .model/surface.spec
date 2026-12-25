@@ -20,10 +20,10 @@ struct SurfaceProfile {
 #[seq(139)]
 enum TermOp { Control, Binding, Record, List, NonemptyText, Field, Slot, Literal, Missing, Reference, Not, If, Different, Or, Fallback }
 
-// A literal or a typed reference to earlier terms of the component: `args`
-// are indices of earlier terms, `keys` name the operands of a control or a
-// record, and `value` is the literal of a Literal term, a value of any kind
-// (0.6.x `Any`; the built-in type Value, spec batch 2b).
+// A literal or a typed reference to earlier terms of the component: `args` are
+// indices of earlier terms, `keys` name the operands of a control or a record,
+// and `value` is the literal of a Literal term, a value of any kind (0.6.x
+// `Any`; the built-in type Value).
 // No key names an inherited object property (surface_term).
 // Open: operands refer to earlier terms only, a control and a binding
 // are named by the profile with a matching arity, and a reference

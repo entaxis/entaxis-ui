@@ -1,21 +1,19 @@
 spec 0.3
 
 // The default theme of the kit, `night`, in its two modes: a dark canvas with
-// panels, ruled by thin lines, a green accent for the primary action and
-// small muted labels, the default mode (nightTheme); and a light canvas
-// with white panels, its colors chosen for the same roles above the
-// contrast floor (nightLightTheme). A Page without a theme takes
-// nightTheme in its dark mode, whatever the reader prefers; the light mode
-// only where the page asks for it (records/console-design.md D86, D114).
-// Every value a page's look takes is one of these tokens (D85): the colors
-// of each mode, and the type, spacing, radii, borders, elevation, motion and
-// the layout's measures both modes share: the least width of a column of
-// panels or cards, and the width of the names of ruled rows and of a
-// description list (D112, D113). A code editor's tones and the grounds of
-// its marked code are colors of each mode, its least height a spacing both
-// share (D132); so are the colors of spec's highlight classes,
-// `syntax-<class>` (D135). The line of a figure's past is a color of each
-// mode too: the figure's texts stand on it at 4.5:1 (D219).
+// panels, ruled by thin lines, a green accent for the primary action and small
+// muted labels, the default mode (nightTheme); and a light canvas with white
+// panels, its colors chosen for the same roles above the contrast floor
+// (nightLightTheme). A Page without a theme takes nightTheme in its dark mode,
+// whatever the reader prefers; the light mode only where the page asks for it.
+// Every value a page's look takes is one of these tokens: the colors of each
+// mode, and the type, spacing, radii, borders, elevation, motion and the
+// layout's measures both modes share: the least width of a column of panels or
+// cards, and the width of the names of ruled rows and of a description list. A
+// code editor's tones and the grounds of its marked code are colors of each
+// mode, its least height a spacing both share; so are the colors of spec's
+// highlight classes, `syntax-<class>`. The line of a figure's past is a color
+// of each mode too: the figure's texts stand on it at 4.5:1.
 package ui;
 
 Theme nightTheme {
@@ -1346,7 +1344,7 @@ Token nightEditorHeight {
     units: 240;
 }
 
-// A tap on a coarse pointer covers at least this much on each axis (D174).
+// A tap on a coarse pointer covers at least this much on each axis.
 Token nightTouchTarget {
     name: "touch-target";
     kind: TokenKind.Spacing;

@@ -1,20 +1,19 @@
 spec 0.3
 
-// The markers and the lines of code of a code editor and a code view
-// (records/console-design.md D129 to D136), in the shapes entaxis-studio
-// answers them (its schema studio-data/1 and ui/studio.spec, branch model2):
-// a marker is studio's diagnostic of spec's, its place studio's `place`
-// with its line and column, and a line of code studio's line of runs cut at
-// the offsets of `spec tokens --json`. A CodeEditor and a CodeView
+// The markers and the lines of code of a code editor and a code view, in the
+// shapes a studio answers them:
+// a marker is studio's diagnostic of spec's, its place studio's `place` with
+// its line and column, and a line of code studio's line of runs cut at the
+// offsets of `spec tokens --json`. A CodeEditor and a CodeView
 // (semantics.spec) bind a live list of each (Element.markers, Element.lines,
-// ir.spec) and draw them without touching a draft. A type of the same
-// fields fits each, its other fields unread (D134).
+// ir.spec) and draw them without touching a draft. A type of the same fields
+// fits each, its other fields unread.
 package ui;
 
 // The range of a marker: from a line and column up to an end line and end
 // column, excluded, each counted from 1, the columns in Unicode code points
-// from the start of the line, as spec places a diagnostic (D130): studio's
-// `at` of a place, by spec's line_col of its byte span's two ends.
+// from the start of the line, as spec places a diagnostic: studio's `at` of a
+// place, by spec's line_col of its byte span's two ends.
 #[seq(11)]
 #[rules([
 self.line >= spec01::natural(1),
@@ -38,11 +37,10 @@ struct MarkerSpan {
     at: MarkerRange?;
 }
 
-// A marker: a check's finding, its severity, `error`, `warning` or `note`
-// as spec writes them (contracts §8), its message and its place; studio's
-// diagnostic, whose code and rendering stay unread. A marker without a
-// place, without a range, or in another file than the one an editor or a
-// view names, is not drawn (D134).
+// A marker: a check's finding, its severity, `error`, `warning` or `note` as
+// spec writes them, its message and its place; studio's diagnostic, whose code
+// and rendering stay unread. A marker without a place, without a range, or in
+// another file than the one an editor or a view names, is not drawn.
 #[seq(13)]
 #[rules([
 self.severity == "error" || self.severity == "warning" || self.severity == "note"
@@ -55,9 +53,9 @@ struct Marker {
 
 // A run of a line of code: its text and its highlight class, one of spec's
 // (`spec tokens --json`, spec_syntax::Class: keyword, type, field, state,
-// event, instance, call, text, number, comment, operator, punctuation,
-// name), none for the text between two tokens. A class the theme has no
-// color of, also one spec adds later, shows as plain code (D135).
+// event, instance, call, text, number, comment, operator, punctuation, name),
+// none for the text between two tokens. A class the theme has no color of,
+// also one spec adds later, shows as plain code.
 #[seq(14)]
 struct CodeRun {
     text: String;
