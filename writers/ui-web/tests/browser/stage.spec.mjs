@@ -121,13 +121,18 @@ test("the drawing takes the size of its place and its picture stays when it is s
   await page.setViewportSize({width: 500, height: 900})
   await expect.poll(async () => await worker.evaluate("canvas.width") === await width()).toBe(true)
   await settled(page)
-  const before = await canvas(page).screenshot()
+  // Without the edge: Chromium rounds the pixels of the frame's round corners up or down from one picture to the next.
+  const picture = async () => {
+    const {x, y, width, height} = await canvas(page).boundingBox()
+    return page.screenshot({clip: {x: x + 8, y: y + 8, width: width - 16, height: height - 16}})
+  }
+  const before = await picture()
   const button = page.getByRole("button", {name: "Stop the drawing"})
   await button.click()
   await expect(button).toBeDisabled()
   await expect.poll(() => page.workers().length).toBe(0)
   await page.mouse.move(0, 0)
-  expect(await canvas(page).screenshot()).toEqual(before)
+  expect(await picture()).toEqual(before)
   await press(page, 1)
   await settled(page)
   expect(await hash(page)).toBe("")

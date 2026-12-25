@@ -243,3 +243,21 @@ For the decision whether the step retires with the 0.6.x Studio (adr-0027). The 
 - Load still sets the stage's time. Apart from the interaction test's negative checks, the removed clocks cost no time while they held; past one, a slow step failed. On d9ccd5d the stage passed in 1,206 s at a mean load of 25.6 and in 973 s at 23.7. Another branch's stage, whose Studio steps are those of b335211, ran beside the first and passed in 1,112 s at 22.7. The steps' time is their work: the website's 119 page and width checks, the review's stateful walks and its website evolution.
 - Capacity. The two passing stages took 1,809 s and 1,658 s at a mean load of 36.7 and 35.0. The first is 9 s over the gate's 30-minute limit, and both are over 25 minutes. At a mean load of 42.3, `ui-studio/review` alone ran past the Studio plan's own 30-minute step limit: about 12 minutes of stateful walks and about 18 minutes of website evolution (two searches and two paired verifications of 28 views). Whether the gate gets more capacity or a lighter step is for org.
 - Two failures are not explained. At a mean load of 34.9 (f3ae922), Studio hid Retry without edits again; the same flow with its reports kept passed at 45.5. At 30.0 (4abd039), the website's first browser job failed about 2 minutes into the evolution; the same verification replayed outside Studio passed three times at 43.5. Studio's dev server does not keep a job's error. Since 4abd039 and baa078f the test names the blocked views and adds the failed job's record, so the next occurrence says why.
+
+## writers:browser, hub.spec.mjs: the menu stays open (2026-12-25)
+
+- Revision: b3e9ec4, half of the gate with a browser. 276 tests passed, one failed: "a click outside a menu or on its link closes it", at its first click outside.
+- The menu of `hub.html` opens without a script. Only the click outside needs `app.js`, so a page whose script did not come shows this and nothing else.
+- **Cause.** Chromium drops every running request with `net::ERR_NETWORK_CHANGED` when a network link of the machine appears or goes. Each container that starts on the same machine makes one and removes it. Playwright waits for the `load` event, which comes without the script too.
+- Proof, in a network namespace of its own on one machine: with a quiet network 100 of 100 loads had their script. While a link came and went, 40 of 100 had lost it, all 40 with that error. The test itself passed 35 of 60 times there.
+- That a container started during the failed run is inferred: the run kept no trace of its requests.
+- **Fix.** The browser tests run in a network namespace of their own (`unshare --net`), at each of the four places that start Playwright. `writers/ui-web/tests/browser/network.mjs` switches its loopback link on and adds a second link that leads nowhere. With a link that came and went outside, the test passed 60 of 60 times.
+- The first form had the loopback link alone, and the gate refused it: 277 passed, one failed, "the script has no WebRTC, which a document has". Its second half asks a STUN server on this machine from the document, and Chromium asks none when the machine has no other link. So the namespace gets one.
+- Without `unshare`, on a system other than Linux, `npx playwright test` in `writers/ui-web/tests/browser` runs the same tests.
+
+## writers:browser, stage.spec.mjs: the picture differs after the stop (2026-12-25)
+
+- Revision: on main since 47046e7. The test compared two pictures of the drawing, before and after its script was stopped. With 12 of them side by side 92 of 200 failed.
+- **Cause.** The drawing is the same. The pictures differ in four pixels at the lower left corner of its frame, by 1 of 255: Chromium rounds the blended pixels of a round corner up or down from one picture to the next.
+- A wait for two more frames of the script did not help: 122 of 200 failed.
+- **Fix.** The test compares the drawing without 8 pixels at its edge. 400 of 400 passed under the same load.

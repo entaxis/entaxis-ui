@@ -23,7 +23,7 @@ tasks:
     env:
       UI_SERVED_RUNNER: '{{.ROOT_DIR}}/{{.HOST_TOOLS}}/bin/entaxis-host-run'
     cmds:
-      - npx playwright test --config playwright.served.config.mjs --workers=1
+      - unshare --map-root-user --net npx playwright test --config playwright.served.config.mjs --workers=1
 
   catalog:
     desc: Check out the catalog revision CATALOG_REV into build/catalog, whose package browser-app the page is written over, unless it is there. The catalog is private, so a machine without access to it needs the directory from one that has it

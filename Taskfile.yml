@@ -63,7 +63,7 @@ tasks:
     deps: [writers:browser:tools, run-host]
     dir: writers/ui-web/tests/browser
     cmds:
-      - npx playwright test --workers=2
+      - unshare --map-root-user --net npx playwright test --workers=2
 
   writers:tools:test:
     desc: Check the writer fixture and tool selection rules
@@ -170,7 +170,7 @@ tasks:
     internal: true
     dir: writers/ui-web/tests/browser
     cmds:
-      - npx playwright test --config playwright.old.config.mjs --workers=1
+      - unshare --map-root-user --net npx playwright test --config playwright.old.config.mjs --workers=1
 
   writers:serve:
     desc: Test the development server writers/ui-web/serve.mjs against a stub upstream

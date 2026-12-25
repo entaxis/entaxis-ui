@@ -340,10 +340,13 @@ fn playwright_receives_the_checked_spec_and_every_site_and_service() {
     }
     assert_eq!(ci.get_program(), "npm");
     assert_eq!(args(&ci), ["ci", "--no-audit", "--no-fund"]);
-    assert_eq!(browser.get_program(), "npx");
+    assert_eq!(browser.get_program(), "unshare");
     assert_eq!(
         args(&browser),
         [
+            "--map-root-user",
+            "--net",
+            "npx",
             "playwright",
             "test",
             "--config",

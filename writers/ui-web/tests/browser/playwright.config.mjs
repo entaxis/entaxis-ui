@@ -6,6 +6,7 @@ import {defineConfig} from "playwright/test"
 
 export default defineConfig({
   testDir: ".",
+  globalSetup: "./network.mjs",
   testMatch: "*.spec.mjs",
   testIgnore: ["old.spec.mjs", "served.spec.mjs", "service.spec.mjs", "site.spec.mjs"],
   outputDir: "../../../../build/writers/ui-web/browser-results",

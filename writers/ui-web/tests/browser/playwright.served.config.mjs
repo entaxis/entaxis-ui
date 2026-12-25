@@ -4,6 +4,7 @@ import {defineConfig} from "playwright/test"
 
 export default defineConfig({
   testDir: ".",
+  globalSetup: "./network.mjs",
   testMatch: "served.spec.mjs",
   outputDir: "../../../../build/writers/ui-web/browser-served-results",
   reporter: "list",

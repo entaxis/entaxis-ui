@@ -386,7 +386,9 @@ impl Build {
             .env("SPEC", &self.spec)
             .current_dir(&cwd)
             .args(["ci", "--no-audit", "--no-fund"]);
-        let mut cmd = Command::new("npx");
+        // A network of its own, as in task writers:browser: Chromium drops each running request when a link of the
+        // machine comes or goes.
+        let mut cmd = Command::new("unshare");
         let todo = self.root.join(TODO);
         cmd.current_dir(cwd)
             .env("SPEC", &self.spec)
@@ -398,6 +400,9 @@ impl Build {
             .env("UI_WEB_SITE", self.root.join(LIVE))
             .env("UI_WEB_GAUGES", self.root.join(gauges::SITE))
             .args([
+                "--map-root-user",
+                "--net",
+                "npx",
                 "playwright",
                 "test",
                 "--config",
