@@ -40,7 +40,15 @@ fn spans_hold_what_their_kind_says() {
 }
 
 /// The kit's components that compose others and declare no slot.
-const COMPOSED: [&str; 3] = ["RunLog", "RunStatus", "Step"];
+const COMPOSED: [&str; 7] = [
+    "DeclaredTable",
+    "DerivedTable",
+    "LevelList",
+    "RollUpTable",
+    "RunLog",
+    "RunStatus",
+    "Step",
+];
 
 /// Each component is `kit<Name>` with its `children` slot, shown inline by
 /// a Text and as a block by a Column or a Row, and its root binds `id` as
@@ -48,7 +56,8 @@ const COMPOSED: [&str; 3] = ["RunLog", "RunStatus", "Step"];
 /// which holds no children, so it declares no slot (D121), and KpiLine's
 /// is a Line, which holds none either (D219), as the
 /// Time of Age and ClockTime (D221); RunLog, RunStatus
-/// and Step compose the kit's components and declare none.
+/// and Step compose the kit's components and declare none, as do the tables
+/// and the list of what a model declares (D235).
 #[test]
 fn every_component_declares_its_slot_and_anchors_its_root() {
     let (_, answer) = answer("kit");
@@ -106,8 +115,9 @@ fn every_component_declares_its_slot_and_anchors_its_root() {
             assert!(!fields.contains_key("slots") && !el.contains_key("children"));
             continue;
         }
-        // The views of a run in the page compose the kit's own components
-        // and take no children (records/run-host-design.md §3.2).
+        // The views of a run in the page and of what a model declares compose
+        // the kit's own components and take no children
+        // (records/run-host-design.md §3.2, D235).
         if COMPOSED.contains(&name) {
             assert!(!fields.contains_key("slots"), "{name}");
             assert!(el.contains_key("children"), "{name}");

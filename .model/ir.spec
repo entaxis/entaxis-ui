@@ -625,8 +625,12 @@ struct Destination {
 // true for. `order` puts them in order (D189): its first key decides, the
 // next one among the records that are equal by it, and the model's order
 // among the rest.
+// Declared gives a parameter of type `ui::System` or `ui::Level` one system
+// of the model as it is declared, and a parameter of a list of them every
+// system that `declared` names, in its order (facts.spec,
+// records/console-design.md D235). No other form names one.
 #[seq(68)]
-enum ArgumentForm { Literal, Binding, Message, Record, Instances }
+enum ArgumentForm { Literal, Binding, Message, Record, Instances, Declared }
 
 // Open: the value the form names is present and no other. Needs
 // `present` and `absent` evaluated at check time.
@@ -639,7 +643,11 @@ self.parameter != "",
 !(self.form == ArgumentForm.Record) || spec01::present(self.record) && spec01::absent(self.literal) && spec01::absent(self.value) && spec01::absent(self.message) && spec01::absent(self.filter),
 !(self.form == ArgumentForm.Instances) || spec01::absent(self.literal) && spec01::absent(self.value) && spec01::absent(self.message) && spec01::absent(self.record),
 !(self.form == ArgumentForm.Record) || self.record != "",
-!(self.form != ArgumentForm.Instances) || self.order == []
+!(self.form != ArgumentForm.Instances) || self.order == [],
+!(self.form == ArgumentForm.Declared) || self.declared != [] && spec01::absent(self.literal) && spec01::absent(self.value) && spec01::absent(self.message) && spec01::absent(self.record) && spec01::absent(self.filter),
+!(self.form != ArgumentForm.Declared) || self.declared == [],
+spec01::unique(self.declared),
+spec01::unique(map(self.declared, |item| item.key))
 ])]
 struct Argument {
     parameter: String;
@@ -651,6 +659,8 @@ struct Argument {
     filter: Binding?;
     #[default([])]
     order: List<OrderKey>;
+    #[default([])]
+    declared: List<Declared>;
 }
 
 // One key the records of an argument are in order by: `by` reads one record

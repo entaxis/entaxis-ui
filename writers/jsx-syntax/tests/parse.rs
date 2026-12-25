@@ -469,10 +469,20 @@ fn every_kit_component_is_in_the_kit_extension() {
             names.push(name);
             continue;
         }
-        // The views of a run in the page compose the kit's own components
-        // under one portable root that binds `id`, and declare no slot
-        // (records/run-host-design.md §3.2).
-        if ["RunLog.jsx", "RunStatus.jsx", "Step.jsx"].contains(&name.as_str()) {
+        // The views of a run in the page and of what a model declares compose
+        // the kit's own components under one portable root that binds `id`,
+        // and declare no slot (records/run-host-design.md §3.2, D235).
+        if [
+            "DeclaredTable.jsx",
+            "DerivedTable.jsx",
+            "LevelList.jsx",
+            "RollUpTable.jsx",
+            "RunLog.jsx",
+            "RunStatus.jsx",
+            "Step.jsx",
+        ]
+        .contains(&name.as_str())
+        {
             assert!(c.slot().is_none(), "{name}");
             let Node::Element(root) = &c.root else {
                 panic!("{name}: a portable root")
@@ -514,7 +524,7 @@ fn every_kit_component_is_in_the_kit_extension() {
         assert_eq!(c.root.preorder().len(), 1 + root.children.len(), "{name}");
         names.push(name);
     }
-    assert_eq!(names.len(), 113);
+    assert_eq!(names.len(), 117);
 }
 
 #[test]

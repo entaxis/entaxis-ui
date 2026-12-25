@@ -509,7 +509,11 @@ type Destination {
 # true for. `order` puts them in order (D189): its first key decides, the
 # next one among the records that are equal by it, and the model's order
 # among the rest.
-type ArgumentForm = Literal | Binding | Message | Record | Instances
+# Declared gives a parameter of type `ui::System` or `ui::Level` one system
+# of the model as it is declared, and a parameter of a list of them every
+# system that `declared` names, in its order (facts.spec,
+# records/console-design.md D235). No other form names one.
+type ArgumentForm = Literal | Binding | Message | Record | Instances | Declared
 
 type Argument {
     parameter : Text
@@ -520,6 +524,7 @@ type Argument {
     record : Option<Text>
     filter : Option<Binding>
     order : List<OrderKey> = []
+    declared : List<Declared> = []
 
     check parameter != ""
     # Open: the value the form names is present and no other. Needs
@@ -531,6 +536,10 @@ type Argument {
     check form == Instances implies absent(literal) and absent(value) and absent(message) and absent(record)
     check form == Record implies record != ""
     check form != Instances implies order == []
+    check form == Declared implies declared != [] and absent(literal) and absent(value) and absent(message) and absent(record) and absent(filter)
+    check form != Declared implies declared == []
+    check unique(declared)
+    check unique(declared.key)
 }
 
 # One key the records of an argument are in order by: `by` reads one record

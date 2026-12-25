@@ -21,6 +21,9 @@ package ui;
 // model's order, from an argument of form Instances: the page then reads
 // what the model stores for them, a field, a field through a reference and
 // the number of items of a list (records/page-values-design.md §2.2, D170).
+// A parameter of type `System` or `Level`, or of a list of one of them, takes
+// what the model declares of the systems an argument of form Declared names
+// (facts.spec, D235).
 // An entry parameter of type `Service` takes the service view of the model
 // and no argument (records/console-design.md §2.1, D47), and one of type
 // `Model` the model the page is built from and no argument (D171).

@@ -2254,3 +2254,28 @@ and a small text was hard to read all the same where a steep part of the line cr
 - axe finds 5 texts over a drawing on the page of the test, one for each number with a line. It found 12 before.
 - *Not chosen.* A ground behind each small text: it cuts the line where a text stands. A lighter line: it leaves the texts
   on it.
+
+**D235 A page shows what a model declares of its systems (2026-12-25, order of entaxis-org; fixture:
+`writers/fixtures/jsx/levels`).** *Before.* A page that shows a param, its source, a level of fidelity or a rolled up
+quantity took each from a text somebody typed, or from a function that a program outside the model answered. A page
+could name a stored record or an evaluated instance, and no declaration.
+
+- **An argument has the form `Declared`.** It names systems by `declared`, each a `Declared` with a `key`, the system,
+  a variant of it if one is meant, and the params to show in their order, each with what the page calls it. The
+  parameter is a `ui::System` or a `ui::Level`, or a list of one of them.
+- **The page types no value.** It names a param and the writer reads the value where the model declares it: the
+  default, or what the variant gives. A param that has no literal value is refused by name, because the writer
+  evaluates nothing (D214).
+- **A value is a `Quantity`**: the number as the model writes it, its unit, and the text a person reads. `0.0006` and
+  `W` is `0.6 mW`. A page has no form for a number with a fraction or below 0, so its texts are made at the build.
+- **A `Level` is the record that Spec makes of a system that refines another**: what it refines, the way up to the
+  top, the quantities it rolls up and derives again, the scenarios it keeps, what it holds and what it adds. The
+  writer computes none of them. Until the request to a writer carries that record, a parameter of type `Level` is
+  refused by name.
+- `Declared.key` is the name an entry has on the page, so a link to it stays when a system is renamed. It is the key
+  of the repetition as well.
+- A variant names no source of its own in the model, so `Declared.source` names the one its changed values cite.
+- **Four kit components show them**: DeclaredTable, RollUpTable, DerivedTable and LevelList. Each word is a parameter
+  with an English default. A difference that has no share, because the declared value is 0, says so in words.
+- *Not chosen.* A function in the language that reads the model: a unit would then depend on the checker that reads
+  it. A form for each table in the writer: the page could not choose its words or its order.
