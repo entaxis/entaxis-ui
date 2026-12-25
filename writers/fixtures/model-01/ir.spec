@@ -394,7 +394,9 @@ type Element {
     # row 25):
     # Submit on a form (semantics.control == Form), Press on a Button or an
     # ActionButton, Change on a TextField, a NaturalField, an IntegerField, a
-    # DecimalField, a DurationField, a CodeEditor, a Checkbox or a Choice.
+    # DecimalField, a DurationField, a CodeEditor, a Checkbox or a Choice, or on
+    # a form, which raises it as the person changes one of its entries and binds
+    # it in place of Submit.
     check raisedEvents(kind, semantics, events)
     # The markers, the lines and the file belong to a code editor or a code
     # view, the Tab key's indentation to a code editor, and a first text

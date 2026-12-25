@@ -217,7 +217,8 @@ The resolved element, `ui::Instance`, has the words since step 1: `actions` (a l
 the name, the arguments and the `stroke`), `tone`, `initial`, the first text of a field or the first option of a choice
 (D244), and `rows`. It has no word for a button that stays pressed (D245): the screen shows such a button as any other,
 until step 2 gives `ui::Instance` the field. `ui::Element` has `rows`, the most rows a TextField with several lines
-shows. A page shows that many (D240).
+shows. A page shows that many (D240). On a Choice `rows` of 1 makes a list that opens in a page (D247); the resolved
+choice has no `rows`, and the screen shows every option.
 
 1. **An action without a service.** An `ui::Action` with neither `transport` nor `run` is the program's own: the screen
    emits its name with its arguments, and the application takes the event. The model allows it today. The page writer

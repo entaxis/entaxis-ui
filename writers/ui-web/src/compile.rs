@@ -19,12 +19,14 @@
 //!
 //! - node: `{"el": tag, "id"?: parts, "a"?: {attribute: parts},
 //!   "b"?: {attribute: bool | expr}, "c"?: [node], "scope"?: var,
-//!   "submit"?: action, "press"?: action, "local"?: var, "present"?: var,
+//!   "submit"?: action, "changes"?: true, "press"?: action, "local"?: var, "present"?: var,
 //!   "add"?: var, "remove"?: {"of": var, "key": expr}, "messages"?:
 //!   messages, "label"?: parts, "marks"?: {"current"?: expr, "enabled"?:
 //!   expr, "taken"?: expr, "maybe"?: expr, "failing"?: expr}, "editor"?:
 //!   editor, "fragments"?: [text], "names"?: parts}` (`marks`: the live marks
 //!   of a Graph's SVG, records/console-design.md D121, D123, D168;
+//!   `changes`: a form that sends its submission as the person changes an
+//!   entry, records/page-decisions.md D246;
 //!   `fragments`: IDs of places at the start of the element, D218; `names`: a
 //!   live text whose names the runtime writes as code, D237),
 //!   `{"t": parts}`,
@@ -381,8 +383,9 @@ struct FormUse {
 enum Parent {
     /// The tab set; `placed` tells whether its first tab is placed.
     Tabs(Rc<Cell<bool>>),
-    /// The choice: whether an option is required.
-    Choice { required: Json },
+    /// The choice: whether an option is required, and whether it is a list
+    /// that opens (records/page-decisions.md D247).
+    Choice { required: Json, opens: bool },
     /// An ordered or unordered list, which holds list items.
     List,
     /// A table, which holds its caption and its rows.
@@ -636,6 +639,8 @@ struct Forward {
     name: String,
     var: String,
     submit: Json,
+    /// Whether the form sends itself as an entry changes (D246).
+    changes: bool,
 }
 
 impl<'m, 'i> Compiler<'m, 'i> {
@@ -1527,8 +1532,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
 
     /// How many lines a TextField shows (`ui::Element.rows`, D240), a Natural
     /// of at least 1 known when the page is built, or none for a field of one
-    /// line. Apart from the element's compile, whose frame each level of a
-    /// page's nesting takes.
+    /// line; of a Choice 1, for a list that opens, or none where it shows
+    /// every option (records/page-decisions.md D247). Apart from the
+    /// element's compile, whose frame each level of a page's nesting takes.
     #[inline(never)]
     fn rows(
         &mut self,
@@ -1555,10 +1561,17 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 ));
             }
         };
-        if control != "TextField" {
-            return Err(el.invalid("several lines (`rows`) belong to a TextField"));
+        match control {
+            "TextField" => Ok(Some(rows)),
+            "Choice" if rows == 1 => Ok(Some(rows)),
+            "Choice" => Err(el.unsupported(format!(
+                "a Choice of {rows} lines (`rows`): a choice shows every option, or with \
+                 rows={{1}} the chosen one in a list that opens"
+            ))),
+            _ => {
+                Err(el.invalid("lines (`rows`) belong to a TextField, or as rows={1} to a Choice"))
+            }
         }
-        Ok(Some(rows))
     }
 
     /// The language of a code block (`ui::Element.language`), known when the
@@ -2689,7 +2702,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
     /// The form scope and the submission a call binds (`Call.as`,
     /// `Call.events`, records/console-design.md D142), none when it binds
     /// neither: the body of its component is one element, a form that binds
-    /// neither of its own; the call binds Submit once, exclusively, with its
+    /// neither of its own; the call binds Submit, or Change in its place
+    /// (records/page-decisions.md D246), once, exclusively, with its
     /// scope, which each slot fill of the call sees as the content of a
     /// form's own scope does, and its action sees too.
     /// Apart from the call's compile, whose frame each level of a page's
@@ -2711,14 +2725,16 @@ impl<'m, 'i> Compiler<'m, 'i> {
         let symbol = component.req_text("symbol")?;
         let (Some(name), [event]) = (name, events.as_slice()) else {
             return Err(call.invalid(format!(
-                "a call of {symbol} binds a form scope (`as`) and one Submit together, or neither"
+                "a call of {symbol} binds a form scope (`as`) and one Submit or Change together, \
+                 or neither"
             )));
         };
         let eb = ir.obj(event, "ui::EventBinding")?;
-        if eb.req_member("event")? != "Submit" {
+        let event = eb.req_member("event")?;
+        if !matches!(event, "Submit" | "Change") {
             return Err(eb.unsupported(format!(
-                "the event {}: a call binds Submit on the form its component's body is",
-                eb.req_member("event")?
+                "the event {event}: a call binds Submit or Change on the form its component's \
+                 body is"
             )));
         }
         if eb.req_member("concurrency")? != "Exclusive" {
@@ -2739,14 +2755,14 @@ impl<'m, 'i> Compiler<'m, 'i> {
         };
         let Some(root) = root.filter(|_| control == Some("Form")) else {
             return Err(call.invalid(format!(
-                "a call of {symbol} binds a form scope and Submit on the root of its body, which \
+                "a call of {symbol} binds a form scope and {event} on the root of its body, which \
                  is no Form"
             )));
         };
         if root.has("as") || !root.references("events")?.is_empty() {
             return Err(root.invalid(format!(
                 "the form of {symbol} binds a scope or an event of its own, which a call that \
-                 binds its scope and Submit would hide"
+                 binds its scope and {event} would hide"
             )));
         }
         let var = self.fresh();
@@ -2767,6 +2783,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             name: name.to_string(),
             var,
             submit,
+            changes: event == "Change",
         }))
     }
 
@@ -4624,11 +4641,22 @@ impl<'m, 'i> Compiler<'m, 'i> {
         // Events.
         let mut submit = None;
         let mut press = None;
+        // A form that binds Change in place of Submit sends itself as the
+        // person changes an entry (records/page-decisions.md D246).
+        let mut changes = forward.as_ref().is_some_and(|f| f.changes);
         for eb in el.references("events")? {
             let eb = ir.obj(eb, "ui::EventBinding")?;
             let event = eb.req_member("event")?;
             let slot = match event {
-                "Submit" if control == "Form" => &mut submit,
+                "Submit" | "Change" if control == "Form" => {
+                    if submit.is_some() {
+                        return Err(
+                            eb.invalid("a form binds one event: Submit, or Change in its place")
+                        );
+                    }
+                    changes = event == "Change";
+                    &mut submit
+                }
                 "Press" if kind == "Button" || control == "ActionButton" => &mut press,
                 "Submit" | "Press" => {
                     return Err(eb.invalid(format!(
@@ -4642,15 +4670,22 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 }
                 other => {
                     return Err(eb.unsupported(format!(
-                        "the event {other}: the page binds Submit on a form and Press on a button"
+                        "the event {other} on {what}: the page binds Submit or Change on a form \
+                         and Press on a button"
                     )));
                 }
             };
             if slot.is_some() {
                 return Err(eb.invalid(format!("a second binding of {event}")));
             }
-            if as_name.is_some() && eb.req_member("concurrency")? != "Exclusive" {
-                return Err(eb.invalid("a form with a scope submits exclusively"));
+            if (as_name.is_some() || event == "Change")
+                && eb.req_member("concurrency")? != "Exclusive"
+            {
+                return Err(eb.invalid(if event == "Change" {
+                    "a form that sends itself on Change sends one request at a time: Exclusive"
+                } else {
+                    "a form with a scope submits exclusively"
+                }));
             }
             *slot = Some(eb);
         }
@@ -4747,6 +4782,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             (_, "Tabs") => Some(Parent::Tabs(Rc::new(Cell::new(false)))),
             (_, "Choice") => Some(Parent::Choice {
                 required: required.clone(),
+                opens: rows.is_some(),
             }),
             (_, "Disclosure") => Some(Parent::Disclosure),
             (_, "Summary") => Some(Parent::Summary),
@@ -4842,6 +4878,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             codes,
             texts,
             submit,
+            changes,
             press,
             scope_var,
             landmark,
@@ -4896,6 +4933,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             codes,
             texts,
             submit,
+            changes,
             press,
             scope_var,
             landmark,
@@ -4953,6 +4991,45 @@ impl<'m, 'i> Compiler<'m, 'i> {
                         "el": "li", "a": { "class": "ui-empty" }, "c": [{ "t": text }],
                     });
                     node.kids.insert(0, line);
+                }
+            }
+            (_, "Choice") if rows.is_some() => {
+                // A list that opens (records/page-decisions.md D247): one
+                // line under its label, whose first option stands for no
+                // answer and is no entry of the list.
+                node.attr("class", variant_class(&[json!("ui-field")]));
+                let mut list = El::new("select", None);
+                list.attr("id", json!([{ "path": 0, "s": "-input" }]));
+                list.attr("name", need_field("Choice")?);
+                list.attr("data-value", json!("member"));
+                if let Some(set) = &closed_set {
+                    list.attr("data-closed-set", set.clone());
+                }
+                list.bools.insert("required".into(), required.clone());
+                list.kids = vec![json!({
+                    "el": "option",
+                    "a": { "value": "" },
+                    "b": { "hidden": true },
+                    "c": [{ "t": "\u{2013}" }],
+                })];
+                list.kids.extend(kids);
+                let first = initial.is_some();
+                if let Some(first) = initial {
+                    node.attr("data-draft", json!(""));
+                    list.extra.insert("initial".into(), first);
+                    list.extra.insert("messages".into(), Json::Object(texts));
+                    list.extra.insert("label".into(), need_label("Choice")?);
+                }
+                node.kids = vec![
+                    json!({
+                        "el": "label",
+                        "a": { "for": [{ "path": 0, "s": "-input" }] },
+                        "c": [{ "t": need_label("Choice")? }],
+                    }),
+                    list.json(),
+                ];
+                if first {
+                    node.kids.push(changed_note());
                 }
             }
             (_, "Choice") => {
@@ -5425,11 +5502,30 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 node.kids = vec![input.json()];
                 node.kids.extend(text_nodes());
             }
+            ("Text", "Option")
+                if matches!(place.parent, Some(Parent::Choice { opens: true, .. })) =>
+            {
+                // An entry of a list that opens (records/page-decisions.md
+                // D247): the browser draws it, as plain text alone.
+                let text = text_nodes();
+                if text.iter().any(|part| part.get("t").is_none()) {
+                    return Err(el.unsupported(
+                        "an Option with more than plain text in a Choice of one line \
+                         (rows={1}): the browser draws the entries of its list as text",
+                    ));
+                }
+                node.tag = "option";
+                if variant.is_some() {
+                    node.attr("class", variant_class(&[]));
+                }
+                node.attr("value", value.clone().unwrap_or(json!([{ "path": 0 }])));
+                node.kids = text;
+            }
             ("Text", "Option") => {
                 // An Option of a Filter without a value stands for every row,
                 // and the first one is chosen until the person chooses (D187).
                 let (required, own, first) = match &place.parent {
-                    Some(Parent::Choice { required }) => {
+                    Some(Parent::Choice { required, .. }) => {
                         (required.clone(), json!([{ "path": 0 }]), false)
                     }
                     Some(Parent::Filter(placed)) => {
@@ -5942,6 +6038,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if let Some(action) = submit {
             node.extra.insert("submit".into(), action);
         }
+        if changes {
+            node.extra.insert("changes".into(), json!(true));
+        }
         if let Some(action) = press {
             node.extra.insert("press".into(), action);
         }
@@ -6038,6 +6137,7 @@ struct Before<'m> {
     codes: Option<&'static [messages::Code]>,
     texts: Map<String, Json>,
     submit: Option<Json>,
+    changes: bool,
     press: Option<Json>,
     scope_var: Option<String>,
     landmark: Option<&'static str>,

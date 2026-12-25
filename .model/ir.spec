@@ -250,7 +250,8 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // chooses.
 // `rows` is how many rows a TextField with several lines shows at most, a
 // Natural of at least 1; without it a TextField has one line and takes no line
-// break.
+// break. A Choice of one row shows the option it has chosen and opens the list
+// of them; without `rows` it shows them all.
 // `source` is the picture of an Image: a `std::core::Resource` of placement
 // Product that the build ships, whose bytes a writer's request carries; ui-web
 // writes an SVG into the page and any other image beside it, its bytes as a
@@ -337,7 +338,9 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // An element binds only the events its kind raises:
 // Submit on a form (semantics.control == Form), Press on a Button or an
 // ActionButton, Change on a TextField, a NaturalField, an IntegerField, a
-// DecimalField, a DurationField, a CodeEditor, a Checkbox or a Choice.
+// DecimalField, a DurationField, a CodeEditor, a Checkbox or a Choice, or on a
+// form, which raises it as the person changes one of its entries and binds it
+// in place of Submit.
 // The markers, the lines and the file belong to a code editor or a code view,
 // the Tab key's indentation to a code editor, and a first text from the data
 // to a code editor, a text field or a choice:
@@ -349,8 +352,9 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 //   or semantics.control == TextField or semantics.control == Choice;
 // a CodeView has lines.
 // Also needs `present` evaluated at check time.
-// Several lines belong to a text field: present(rows) implies
-// semantics.control == TextField. Needs `present` evaluated at check time.
+// Lines belong to a text field, and one line to a choice: present(rows) implies
+// semantics.control == TextField, or semantics.control == Choice and rows == 1.
+// Needs `present` evaluated at check time.
 // Open: text, a destination, a capability, `enabled`, `available` and a
 // form scope appear only on the kinds that take them. Needs `present`
 // evaluated at check time. The writer holds `available` and `opened` to a
@@ -479,7 +483,7 @@ severalRows(self.semantics, self.rows),
 !spec01::present(self.lines) || self.kind == ElementKind.Text,
 !spec01::present(self.file) || self.kind == ElementKind.Text,
 !spec01::present(self.initial) || (self.kind == ElementKind.Text || self.kind == ElementKind.Column),
-!spec01::present(self.rows) || self.kind == ElementKind.Text,
+!spec01::present(self.rows) || (self.kind == ElementKind.Text || self.kind == ElementKind.Column),
 !spec01::present(self.enabled) || self.kind == ElementKind.Button,
 !spec01::present(self.available) || self.kind == ElementKind.Column,
 !spec01::present(self.opened) || self.kind == ElementKind.Column,

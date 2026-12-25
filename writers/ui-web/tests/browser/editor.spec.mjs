@@ -3,7 +3,8 @@
 // (tests/golden/editor-page), with the console's app.css and the runtime, served by routes of the
 // case's own browser context, which answer GET _/editor/check with the check the case sets, in the
 // shapes entaxis-studio answers (its ui/studio.spec, src/source.rs and src/document.rs, branch
-// model2), and take POST _/editor/source. The page clock is installed, so a poll happens when the
+// model2), and take POST _/editor/source, and POST _/editor/find of the form that sends itself
+// (records/page-decisions.md D246), whose answer waits while the case holds it. The page clock is installed, so a poll happens when the
 // case runs the clock. Each case reads the texts it expects from the page's live program (D83),
 // never holding a message of its own. The look is written as screenshots for review, in both modes,
 // at several font sizes and zoom levels, and the overlay's text is held to cover the textarea's text
@@ -26,7 +27,8 @@ const PATH = LOOK.source.path
 
 /** A check as GET _/editor/check answers it: an empty source of PATH that passes, and no markers, with `over`. */
 const check = (over = {}) => ({
-  caption: "", source: {index: 0, path: PATH, text: "", lines: []}, diagnostics: [], notes: [], verdict: "passes", held: false, ...over,
+  caption: "", source: {index: 0, path: PATH, text: "", lines: []}, diagnostics: [], notes: [], verdict: "passes", held: false, part: "all",
+  parts: [{name: "types", title: "The types"}, {name: "views", title: "The views"}], ...over,
 })
 
 /** The routes of the page in `context`: its files, the check `svc.check` and the posts, which `svc.posted` keeps. */
@@ -46,6 +48,17 @@ async function serve(context, svc) {
       if (svc.afterPost) svc.check = svc.afterPost
       return route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({revision: svc.posted.length})})
     }
+    if (request.method() === "POST" && pathname === "/_/editor/find") {
+      const {args} = JSON.parse(request.postData())
+      svc.finds.push(args)
+      await svc.waits
+      if (svc.drops) {
+        svc.drops = false
+        return route.abort()
+      }
+      const body = JSON.stringify({word: args.word.value, lines: args.word.value.length})
+      return route.fulfill({status: 200, contentType: "application/json", body})
+    }
     if (request.method() === "POST" && pathname === "/_/editor/hold") {
       svc.check = {...svc.check, held: !svc.check.held}
       return route.fulfill({status: 200, contentType: "application/json", body: "{}"})
@@ -55,7 +68,7 @@ async function serve(context, svc) {
 }
 
 const test = base.extend({
-  svc: async ({}, use) => use({check: check(), posted: [], afterPost: null}),
+  svc: async ({}, use) => use({check: check(), posted: [], afterPost: null, finds: [], waits: null, drops: false}),
   editor: async ({browser, svc}, use) => {
     const context = await browser.newContext({viewport: {width: 1100, height: 900}})
     await serve(context, svc)
@@ -519,6 +532,105 @@ test("a choice takes its first option from the data until the person chooses, an
   await page.getByRole("button", {name: "Save and check"}).click()
   await expect.poll(() => svc.posted.length).toBe(1)
   expect(JSON.parse(svc.posted[0]).args.verdict).toEqual({kind: "member", name: "back"})
+})
+
+/** The form that finds a word, what it was sent and the words of it, in order. */
+function finder(page, svc) {
+  const form = page.getByRole("form", {name: "Find"})
+  return {
+    form,
+    word: form.getByRole("textbox", {name: "Word"}),
+    part: form.getByRole("combobox", {name: "Look in"}),
+    words: () => svc.finds.map(args => args.word.value),
+  }
+}
+
+test("a form that binds Change sends itself, one request at a time, and always the last change", async ({editor: page, svc}) => {
+  const {form, word, words} = finder(page, svc)
+  let answer
+  svc.waits = new Promise(done => { answer = done })
+  await word.pressSequentially("type")
+  // The first letter is under way; the others wait for its answer and go together.
+  await expect.poll(words).toEqual(["t"])
+  await expect(form).toHaveAttribute("aria-busy", "true")
+  svc.waits = null
+  answer()
+  await expect(form.getByText("4 lines hold type")).toBeVisible()
+  expect(words()).toEqual(["t", "type"])
+  await expect(word).toBeFocused()
+  await expect(word).toHaveValue("type")
+  // A reading of the data sends nothing, Enter sends at once and leaves the page where it is.
+  svc.check = check({caption: "Read again", part: "types"})
+  await page.clock.runFor(2000)
+  await expect(page.getByRole("textbox", {name: "Caption"})).toHaveValue("Read again")
+  expect(words()).toEqual(["t", "type"])
+  await word.press("Enter")
+  await expect.poll(words).toEqual(["t", "type", "type"])
+  expect(page.url()).toBe(`${ORIGIN}editor.html`)
+})
+
+test("a form that binds Change sends no entry that does not hold, marks it, and sends an optional one as it comes and goes", async ({editor: page, svc}) => {
+  const {form, word, words} = finder(page, svc)
+  const most = form.getByRole("checkbox", {name: "Only the first lines"})
+  const count = form.getByRole("textbox", {name: "How many"})
+  await most.check()
+  await count.fill("x")
+  await expect(count).not.toHaveAttribute("aria-invalid", "true")
+  await count.press("Tab")
+  await expect(count).toHaveAttribute("aria-invalid", "true")
+  await word.fill("a")
+  expect(words()).toEqual([])
+  await count.fill("3")
+  await expect(count).not.toHaveAttribute("aria-invalid", "true")
+  await expect.poll(() => svc.finds.map(args => args.most)).toEqual([{kind: "nat", value: 3}])
+  await expect(form.getByText("1 lines hold a")).toBeVisible()
+  await most.uncheck()
+  await expect.poll(() => svc.finds.map(args => args.most)).toEqual([{kind: "nat", value: 3}, undefined])
+})
+
+test("a change waits for the reads after a request of unknown outcome, and is sent then", async ({editor: page, svc}) => {
+  const {form, word, words} = finder(page, svc)
+  let answer
+  svc.waits = new Promise(done => { answer = done })
+  svc.drops = true
+  await word.pressSequentially("ab")
+  await expect.poll(words).toEqual(["a"])
+  const read = page.waitForResponse(r => r.url().endsWith("/_/editor/check"))
+  svc.waits = null
+  answer()
+  await read
+  await expect(form.getByText("2 lines hold ab")).toBeVisible()
+  expect(words()).toEqual(["a", "ab"])
+})
+
+test("a choice of one line is a list that opens, whose entries come from the data", async ({editor: page, svc}) => {
+  const {form, part} = finder(page, svc)
+  const chosen = () => part.evaluate(el => el.selectedOptions[0].textContent)
+  const poll = async over => {
+    svc.check = check(over)
+    await Promise.all([page.waitForResponse(r => r.url().endsWith("/_/editor/check")), page.clock.runFor(2000)])
+  }
+  await expect(part.getByRole("option")).toHaveText(["The whole source", "The types", "The views"])
+  await expect.poll(chosen).toBe("The whole source")
+  // Untouched, it follows the data. A value that no entry has chooses none, which the browser refuses to send.
+  await poll({part: "views"})
+  await expect(part).toHaveValue("views")
+  await poll({part: "gone"})
+  await expect(part).toHaveValue("")
+  expect(await part.evaluate(el => el.validity.valueMissing)).toBe(true)
+  await poll({part: "views"})
+  await expect(part).toHaveValue("views")
+  expect(svc.finds).toEqual([])
+  // The person chooses, and the form sends the member. A poll keeps it, also as the entries change around it.
+  await part.selectOption("types")
+  await expect.poll(() => svc.finds.map(args => args.part)).toEqual([{kind: "member", name: "types"}])
+  await poll({part: "views", parts: [{name: "tests", title: "The tests"}, {name: "types", title: "The types"}]})
+  await expect(part.getByRole("option")).toHaveText(["The whole source", "The tests", "The types"])
+  await expect(part).toHaveValue("types")
+  // Its entry is gone: there is no answer of the person's left, and it follows the data again.
+  await poll({part: "tests", parts: [{name: "tests", title: "The tests"}]})
+  await expect(part).toHaveValue("tests")
+  await expect(form.getByRole("status")).toHaveText([""])
 })
 
 test("a button that stays pressed says whether what it chose holds, and shows it", async ({editor: page, svc}) => {

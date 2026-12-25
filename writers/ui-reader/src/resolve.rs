@@ -504,8 +504,9 @@ impl<'a> Resolver<'a> {
                     self.problem(
                         "call",
                         format!(
-                            "<{tag}> binds onSubmit and its scope on the root of its body, which \
-                             is no Form"
+                            "<{tag}> binds {} and its scope on the root of its body, which is \
+                             no Form",
+                            a.name
                         ),
                         a.span,
                     );

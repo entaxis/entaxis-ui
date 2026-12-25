@@ -332,7 +332,11 @@ fn a_text_field_and_a_code_editor_take_their_first_text_from_the_data() {
     let page = text("writers/ui-web/tests/golden/editor-page/editor.html");
     let program = live(&page);
     let found = drafts(&program);
-    assert_eq!(found.len(), 3, "the caption, the source and the verdict");
+    assert_eq!(
+        found.len(),
+        4,
+        "the caption, the source, the verdict and the part"
+    );
     let path = |b: &Json| b["initial"]["p"].as_array().expect("a path")[1..].to_vec();
     assert_eq!(path(found[0]), [json!("data"), json!("caption")]);
     assert_eq!(
@@ -351,11 +355,11 @@ fn a_text_field_and_a_code_editor_take_their_first_text_from_the_data() {
     assert_eq!(found[1]["label"], json!("Source"));
     // Each wrapper holds the note the runtime fills, empty until then.
     let note = "<p class=\"ui-changed\" data-changed=\"\" role=\"status\"></p>";
-    assert_eq!(page.matches(note).count(), 3);
+    assert_eq!(page.matches(note).count(), 4);
     assert!(page.contains(
         "<div id=\"editor.live.form.caption\" class=\"ui-field kit-field\" data-draft=\"\">"
     ));
-    assert_eq!(page.matches("data-draft=\"\"").count(), 3);
+    assert_eq!(page.matches("data-draft=\"\"").count(), 4);
 }
 
 /// A Choice takes its first option from the data as a field its first text
@@ -391,6 +395,123 @@ fn a_choice_takes_its_first_option_from_the_data() {
     assert!(
         choice.ends_with("<p class=\"ui-changed\" data-changed=\"\" role=\"status\"></p>"),
         "{choice}"
+    );
+}
+
+/// A form that binds Change in place of Submit sends itself (D246): its
+/// binding says so beside the action, which reads its draft; the form that
+/// binds Submit says nothing of it.
+#[test]
+fn a_form_that_binds_change_sends_itself() {
+    let page = text("writers/ui-web/tests/golden/editor-page/editor.html");
+    let program = live(&page);
+    let forms: Vec<&Json> = program["bindings"]
+        .as_array()
+        .expect("the bindings")
+        .iter()
+        .filter(|b| b.get("submit").is_some())
+        .collect();
+    assert_eq!(forms.len(), 2, "the form that saves and the one that finds");
+    assert_eq!(forms[0].get("changes"), None);
+    assert_eq!(forms[1]["changes"], json!(true));
+    assert_eq!(forms[1]["submit"]["use"], json!("find"));
+    assert_eq!(forms[1]["submit"]["exclusive"], json!(true));
+
+    let unit = "editor/Editor.spec";
+    let bound = "    event = Change\n    action = findWord\n    arguments = [editor_n20_x_args]\n    \
+                 concurrency = Exclusive\n";
+    let (code, message) = refusal(&edited(
+        unit,
+        bound,
+        &bound.replace("Exclusive", "Concurrent"),
+    ));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert!(
+        message.contains("sends one request at a time: Exclusive"),
+        "{message}"
+    );
+    let (code, message) = refusal(&edited(
+        unit,
+        "events = [editor_n20_change]",
+        "events = [editor_n20_change, editor_n6_submit]",
+    ));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert!(
+        message.contains("a form binds one event: Submit, or Change in its place"),
+        "{message}"
+    );
+    // A control alone has no scope for the phase, the answer and the error.
+    let (code, message) = refusal(&edited(
+        "kit/TextField.spec",
+        "    field = kitTextField_n0_name\n",
+        "    field = kitTextField_n0_name\n    events = [editor::editor_n20_change]\n",
+    ));
+    assert_eq!(code, "ui-web-unsupported", "{message}");
+    assert!(
+        message
+            .contains("the event Change on a TextField: the page binds Submit or Change on a form"),
+        "{message}"
+    );
+}
+
+/// A Choice of one line is the browser's own list (D247), which holds the
+/// form key, the closed set, the first option from the data and, before the
+/// entries, the hidden one that stands for no answer.
+#[test]
+fn a_choice_of_one_line_is_a_list_that_opens() {
+    let page = text("writers/ui-web/tests/golden/editor-page/editor.html");
+    let program = live(&page);
+    let part = drafts(&program)[3].clone();
+    assert_eq!(
+        part["initial"]["p"].as_array().expect("a path")[1..],
+        [json!("data"), json!("part")]
+    );
+    assert_eq!(part["label"], json!("Look in"));
+    let list = page.split("<select ").nth(1).expect("the list");
+    assert_eq!(page.matches("<select ").count(), 1);
+    let (tag, entries) = list.split_once('>').expect("its start");
+    for has in [
+        "id=\"editor.live.find.part-input\"",
+        "name=\"part\"",
+        "data-value=\"member\"",
+        " required",
+    ] {
+        assert!(tag.contains(has), "{has}: {tag}");
+    }
+    assert!(page.contains("<label for=\"editor.live.find.part-input\">Look in</label><select "));
+    assert!(
+        entries.starts_with("<option value=\"\" hidden>\u{2013}</option><option "),
+        "{}",
+        &entries[..120]
+    );
+    let entries = &entries[..entries.find("</select>").expect("its end")];
+    assert!(entries.contains("value=\"all\""), "{entries}");
+    assert!(
+        entries.contains("<template data-ui="),
+        "the parts: {entries}"
+    );
+    assert!(!entries.contains("type=\"radio\""), "{entries}");
+
+    let unit = "editor/Editor.spec";
+    let (code, message) = refusal(&edited(
+        unit,
+        "editor_n22_a_rows_v : Binding {\n    expression = \"1\"\n",
+        "editor_n22_a_rows_v : Binding {\n    expression = \"2\"\n",
+    ));
+    assert_eq!(code, "ui-web-unsupported", "{message}");
+    assert!(
+        message.contains("a Choice of 2 lines (`rows`)"),
+        "{message}"
+    );
+    let (code, message) = refusal(&edited(
+        unit,
+        "    form = Literal\n    literal = \"The whole source\"\n",
+        "    form = Literal\n    literal = \"The whole source\"\n    inline = Strong\n",
+    ));
+    assert_eq!(code, "ui-web-unsupported", "{message}");
+    assert!(
+        message.contains("an Option with more than plain text in a Choice of one line"),
+        "{message}"
     );
 }
 

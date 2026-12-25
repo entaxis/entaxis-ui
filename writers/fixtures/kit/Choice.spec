@@ -4,10 +4,10 @@ package ui::kit
 
 use ui::{Appearance, Binding, Body, Component, Element, MessageText, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# One required member of a closed set, none selected at first, or with initial the option of that value, which the choice follows in the data until the person chooses; then a poll never changes it, and changedMessage notes that the data changed under it. The draft holds the value of the selected option under its form key, with the name of its closed set when closedSet names one, as a member of spec-model/2 needs; for spec-model/1 leave closedSet out.
+# One required member of a closed set, none selected at first, or with initial the option of that value, which the choice follows in the data until the person chooses; then a poll never changes it, and changedMessage notes that the data changed under it. It shows every option, or with rows of 1 the chosen one in a list that opens, whose options are plain text. The draft holds the value of the selected option under its form key, with the name of its closed set when closedSet names one, as a member of spec-model/2 needs; for spec-model/1 leave closedSet out.
 kitChoice : Component {
     symbol = "Choice"
-    parameters = [kitChoice_p_id, kitChoice_p_name, kitChoice_p_label, kitChoice_p_closedSet, kitChoice_p_initial, kitChoice_p_changedMessage]
+    parameters = [kitChoice_p_id, kitChoice_p_name, kitChoice_p_label, kitChoice_p_closedSet, kitChoice_p_rows, kitChoice_p_initial, kitChoice_p_changedMessage]
     slots = [kitChoice_s_children]
     body = kitChoice_n0
 }
@@ -30,6 +30,11 @@ kitChoice_p_label : Parameter {
 kitChoice_p_closedSet : Parameter {
     name = "closedSet"
     valueType = "Option<Text>"
+}
+
+kitChoice_p_rows : Parameter {
+    name = "rows"
+    valueType = "Option<Natural>"
 }
 
 kitChoice_p_initial : Parameter {
@@ -60,6 +65,7 @@ kitChoice_n0_el : Element {
     field = kitChoice_n0_name
     closedSet = kitChoice_n0_closedSet
     initial = kitChoice_n0_initial
+    rows = kitChoice_n0_rows
     appearance = kitChoice_n0_app
     semantics = kitChoice_n0_sem
     children = [kitChoice_n1]
@@ -101,6 +107,11 @@ kitChoice_n0_closedSet_r0_v : Binding {
 kitChoice_n0_initial : Binding {
     expression = "initial"
     dependencies = ["initial"]
+}
+
+kitChoice_n0_rows : Binding {
+    expression = "rows"
+    dependencies = ["rows"]
 }
 
 kitChoice_n0_app : Appearance {

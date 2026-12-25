@@ -372,13 +372,14 @@ fn attribute(src: &str, raw: &RawAttr, host: Host) -> Result<Attribute, Refusal>
                  other events",
             ),
             Host::Plain => Some("the slice binds events on a Column"),
-            // A call binds onSubmit on the form its component's body is
-            // (records/console-design.md D142), or onPress on its button
+            // A call binds onSubmit or onChange on the form its component's
+            // body is (records/console-design.md D142,
+            // records/page-decisions.md D246), or onPress on its button
             // (records/run-host-design.md §3.1).
-            Host::Call if name == "onSubmit" || name == "onPress" => None,
+            Host::Call if matches!(name.as_str(), "onSubmit" | "onChange" | "onPress") => None,
             Host::Call => Some(
-                "a call binds onSubmit on the form its component's body is, or onPress on its \
-                 button; the IR binds onChange on a portable kind",
+                "a call binds onSubmit or onChange on the form its component's body is, or \
+                 onPress on its button",
             ),
             Host::Control => {
                 Some("an event binds on a portable kind, not through a component's arguments")
@@ -845,11 +846,12 @@ fn element(
             // A code editor's and a code view's markers, lines and file, the
             // Tab key's indentation and a draft's first text (D129, D131, D134
             // to D136), and the lines of a text field (D240), on its Text, each
-            // a binding. A Choice's first answer stands on its Column (D244).
-            "markers" | "tabIndents" | "lines" | "file" | "rows" if kind != PortableKind::Text => {
+            // a binding. A Choice's first answer (D244) and its one line where
+            // it is a list that opens (D247) stand on its Column.
+            "markers" | "tabIndents" | "lines" | "file" if kind != PortableKind::Text => {
                 Some(undeclared(&a.name, a.span))
             }
-            "initial" if !matches!(kind, PortableKind::Text | PortableKind::Column) => {
+            "initial" | "rows" if !matches!(kind, PortableKind::Text | PortableKind::Column) => {
                 Some(undeclared(&a.name, a.span))
             }
             "markers" | "tabIndents" | "lines" | "file" | "initial" | "rows" if literal => {
@@ -1231,17 +1233,17 @@ fn call(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
             }
         }
     }
-    // A call binds the submission of the form its component's body is with
-    // the scope it names, both or neither (records/console-design.md D142);
-    // a press of its button binds no scope (records/run-host-design.md §3.1).
-    let submit = attrs
+    // A call binds the submission of the form its component's body is, by
+    // onSubmit or by onChange, with the scope it names, both or neither
+    // (records/console-design.md D142, records/page-decisions.md D246); a
+    // press of its button binds no scope (records/run-host-design.md §3.1).
+    let events: Vec<&Attribute> = attrs
         .iter()
-        .find(|a: &&Attribute| matches!(a.value, Value::Action { .. }) && a.name == "onSubmit");
-    let press = attrs
-        .iter()
-        .find(|a: &&Attribute| matches!(a.value, Value::Action { .. }) && a.name == "onPress");
+        .filter(|a| matches!(a.value, Value::Action { .. }))
+        .collect();
+    let submit = events.iter().find(|a| a.name != "onPress");
     let scope = attrs.iter().find(|a: &&Attribute| a.name == "as");
-    if let (Some(_), Some(b)) = (submit, press) {
+    if let Some(b) = events.get(1) {
         refusals.push(unsupported(
             "attribute:event",
             "a second event on one element",
@@ -1255,11 +1257,11 @@ fn call(src: &str, raw: RawNode, parent: Parent, refusals: &mut Vec<Refusal>) ->
             a.span,
         )),
         (Some(a), None) => Some((
-            "a call's onSubmit binds the form scope it names: as=\"name\"",
+            "a call's onSubmit or onChange binds the form scope it names: as=\"name\"",
             a.span,
         )),
         (None, Some(a)) => Some((
-            "a call's form scope, as, belongs to the onSubmit it binds",
+            "a call's form scope, as, belongs to the onSubmit or onChange it binds",
             a.span,
         )),
         _ => None,

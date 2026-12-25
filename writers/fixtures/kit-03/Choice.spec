@@ -4,10 +4,10 @@ package ui::kit;
 
 use ui;
 
-// One required member of a closed set, none selected at first, or with initial the option of that value, which the choice follows in the data until the person chooses; then a poll never changes it, and changedMessage notes that the data changed under it. The draft holds the value of the selected option under its form key, with the name of its closed set when closedSet names one, as a member of spec-model/2 needs; for spec-model/1 leave closedSet out.
+// One required member of a closed set, none selected at first, or with initial the option of that value, which the choice follows in the data until the person chooses; then a poll never changes it, and changedMessage notes that the data changed under it. It shows every option, or with rows of 1 the chosen one in a list that opens, whose options are plain text. The draft holds the value of the selected option under its form key, with the name of its closed set when closedSet names one, as a member of spec-model/2 needs; for spec-model/1 leave closedSet out.
 Component kitChoice {
     symbol: "Choice";
-    parameters: [kitChoice_p_id, kitChoice_p_name, kitChoice_p_label, kitChoice_p_closedSet, kitChoice_p_initial, kitChoice_p_changedMessage];
+    parameters: [kitChoice_p_id, kitChoice_p_name, kitChoice_p_label, kitChoice_p_closedSet, kitChoice_p_rows, kitChoice_p_initial, kitChoice_p_changedMessage];
     slots: [kitChoice_s_children];
     body: kitChoice_n0;
 }
@@ -30,6 +30,11 @@ Parameter kitChoice_p_label {
 Parameter kitChoice_p_closedSet {
     name: "closedSet";
     valueType: "Option<Text>";
+}
+
+Parameter kitChoice_p_rows {
+    name: "rows";
+    valueType: "Option<Natural>";
 }
 
 Parameter kitChoice_p_initial {
@@ -60,6 +65,7 @@ Element kitChoice_n0_el {
     field: kitChoice_n0_name;
     closedSet: kitChoice_n0_closedSet;
     initial: kitChoice_n0_initial;
+    rows: kitChoice_n0_rows;
     appearance: kitChoice_n0_app;
     semantics: kitChoice_n0_sem;
     children: [kitChoice_n1];
@@ -101,6 +107,11 @@ Binding kitChoice_n0_closedSet_r0_v {
 Binding kitChoice_n0_initial {
     expression: "initial";
     dependencies: ["initial"];
+}
+
+Binding kitChoice_n0_rows {
+    expression: "rows";
+    dependencies: ["rows"];
 }
 
 Appearance kitChoice_n0_app {

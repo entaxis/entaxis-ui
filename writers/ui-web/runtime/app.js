@@ -2762,15 +2762,34 @@ function controlsOf(scope) {
 }
 
 /**
- * A Choice, its fieldset: the value of its checked radio, checked when one is, and the closed set
+ * A Choice: the value of the option it has chosen, checked when it has one, and the closed set
  * its members belong to when the page names it (data-closed-set, records/console-design.md D150),
  * which a member of spec-model/2 names: written by the writer, or by the live program from the data
  * (D151), and read here when the form drafts; an empty one names none.
  */
 function memberControl(el, name) {
-  const radio = [...el.querySelectorAll('input[type="radio"]')].find(r => r.checked)
+  const chosen = chosenOption(el)
   const closedSet = el.getAttribute("data-closed-set") || undefined
-  return {name, kind: "member", value: radio?.value ?? "", checked: radio !== undefined, closedSet, el}
+  return {name, kind: "member", value: chosen?.value ?? "", checked: chosen !== undefined, closedSet, el}
+}
+
+/**
+ * The options of a Choice: the radios of its fieldset, or the entries of a list that opens
+ * (records/page-decisions.md D247), whose hidden first one stands for no answer.
+ */
+function optionsOf(el) {
+  return el.localName === "select" ? [...el.options].filter(o => !o.hidden) : [...el.querySelectorAll('input[type="radio"]')]
+}
+
+/** The option of a Choice the person or the data chose, or undefined. */
+function chosenOption(el) {
+  return optionsOf(el).find(o => el.localName === "select" ? o.selected : o.checked)
+}
+
+/** Chooses the option of a Choice with the value `value`, or none when no option has it. */
+function chooseOption(el, value) {
+  if (el.localName === "select") el.selectedIndex = optionsOf(el).find(o => o.value === value)?.index ?? 0
+  else for (const r of optionsOf(el)) r.checked = r.value === value
 }
 
 /** The entries an entry control holds: the elements marked data-entry outside another control. */
@@ -2806,9 +2825,14 @@ function checkEntries(form, only = null) {
   return first
 }
 
-/** The element of a control that takes the focus: an input, or the first input of a Choice. */
+/** Marks a field without a message of its own as invalid while the browser refuses its entry, as it does an empty one. */
+function markEntry(field) {
+  if (field.validity && !field.hasAttribute("aria-errormessage")) toggleState(field, "aria-invalid", field.validity.valid ? null : "true")
+}
+
+/** The element of a control that takes the focus: an input or a list, or the first input of a Choice. */
 function focusable(el) {
-  return el.matches("input") ? el : el.querySelector("input") ?? el
+  return el.matches("input, select") ? el : el.querySelector("input, select") ?? el
 }
 
 // The local state of the entry controls (records/console-design.md D77), by the record a `local`
@@ -3820,7 +3844,7 @@ function elementView(el, b, env, rt) {
     if (b.marks) markGraph(el, b.marks, inner)
   }
   apply()
-  const kids = bind([...el.childNodes], inner, rt)
+  const kids = bind([...el.childNodes], inner, b.changes ? {...rt, changed} : rt)
   // After its children: the first option of a Choice is one of them.
   const draft = b.initial ? draftView(el, b, inner) : null
   if (draft) draft.update()
@@ -3861,6 +3885,7 @@ function elementView(el, b, env, rt) {
     },
     dispose() {
       disposed = true
+      rt.reads.heard.delete(answered)
       if (holder) holder.state = formStep(holder.state, {event: "dispose"}) ?? holder.state
       // A graph's load or wait that ends after this draws nothing and watches nothing.
       if (graph) {
@@ -3885,6 +3910,26 @@ function elementView(el, b, env, rt) {
   // with, absent once the service calls that key expired, and `at`, the reads begun before the loss.
   let lost
   const note = code => Object.hasOwn(b.messages ?? {}, code) ? fill(b.messages[code], {}) : code
+  // A form that binds Change sends itself as the person changes an entry (records/page-decisions.md
+  // D246), one request at a time. `owed` tells that a change came while one was pending, or while the
+  // page did not know the outcome of the last one: it is sent once that is over, with the entries of
+  // then, so the last change is always sent.
+  let owed = false
+  const unread = () => lost !== undefined && !rt.readSince(b.submit.use, lost.at)
+  function changed() {
+    if (disposed) return
+    owed = pending || unread()
+    if (owed && !pending) {
+      rt.reads.heard.add(answered)
+      rt.reloadAfter(b.submit.use)
+    } else if (!owed && el.checkValidity() && entryChecks(controlsOf(el)).every(c => !c.message)) act(b.submit)
+  }
+  /** Sends the change that is owed, once the reads after a request of unknown outcome are there. */
+  function answered() {
+    if (unread()) return
+    rt.reads.heard.delete(answered)
+    if (owed) changed()
+  }
   async function act(action) {
     // Start and Stop of a run in the page (records/run-host-design.md §4.3, §4.6).
     if (Object.hasOwn(action, "run")) {
@@ -3948,6 +3993,10 @@ function elementView(el, b, env, rt) {
       finish({event: "failed", error: errorText(e, b.messages), runError: runErrorOf(e), note: lost ? note("unknown") : ""})
     } finally {
       rt.reloadAfter(action.use)
+      if (owed && !disposed) {
+        rt.reads.heard.add(answered)
+        answered()
+      }
     }
   }
   // A form submits only when every entry it checks holds; a field shown in error is checked again as
@@ -3960,14 +4009,28 @@ function elementView(el, b, env, rt) {
       else act(b.submit)
     })
     // A map shown in error is checked again as an entry in it changes.
-    el.addEventListener("input", event => {
-      const only = new Set()
-      if (event.target.getAttribute?.("aria-invalid") === "true") only.add(event.target)
-      for (let at = event.target.parentElement; at && at !== el; at = at.parentElement) {
-        if (at.getAttribute("data-value") === "map" && at.getAttribute("aria-invalid") === "true") only.add(at)
+    const checked = target => {
+      const out = [target]
+      for (let at = target.parentElement; at && at !== el; at = at.parentElement) {
+        if (at.getAttribute("data-value") === "map") out.push(at)
       }
+      return out
+    }
+    el.addEventListener("input", event => {
+      const only = new Set(checked(event.target).filter(c => c.getAttribute("aria-invalid") === "true"))
       if (only.size) checkEntries(el, only)
+      if (!b.changes) return
+      if (event.target.getAttribute("aria-invalid") === "true") markEntry(event.target)
+      changed()
     })
+    // An entry that does not hold is not sent. A form that sends itself marks it once the person has
+    // finished it, so an older answer never stands beside it as if it were the answer to it.
+    if (b.changes) {
+      el.addEventListener("change", event => {
+        checkEntries(el, new Set(checked(event.target)))
+        markEntry(event.target)
+      })
+    }
   }
   if (b.press) el.addEventListener("click", () => act(b.press))
   // A list's Add button appends an entry under a new key; an entry's Remove button takes its key out.
@@ -3976,6 +4039,7 @@ function elementView(el, b, env, rt) {
     el.addEventListener("click", () => {
       local.state.items = [...local.state.items, local.state.next++]
       local.refresh()
+      rt.changed?.()
     })
   }
   if (b.remove) {
@@ -3984,13 +4048,15 @@ function elementView(el, b, env, rt) {
       const key = evaluate(b.remove.key, env)
       local.state.items = local.state.items.filter(k => k !== key)
       local.refresh()
+      rt.changed?.()
     })
   }
   // The checkbox of an OptionalField: checked, its entry shows the control of the value.
   if (b.present) {
     const local = localOf(env, b.present)
     el.checked = local.state.present
-    el.addEventListener("change", () => {
+    // Before its form hears of it, so a form that sends itself reads the entry of now.
+    el.addEventListener("input", () => {
       local.state.present = el.checked
       local.refresh()
     })
@@ -4067,18 +4133,17 @@ function stageView(el, entries = {}) {
  * text, which the field takes while the person has not edited it (draftStep). Once edited, a poll
  * never overwrites it; while the data's text differs from the text the draft started from, the note
  * of the field's wrapper (data-draft, its data-changed) shows the IR's message `changed`, filled
- * with the label, and is empty otherwise. A Choice, a fieldset, does the same with the option it has
- * chosen, by its value (D244). It has no answer of the person once the option they chose is gone, and
- * chooses none while no option has the data's value.
+ * with the label, and is empty otherwise. A Choice does the same with the option it has chosen, by
+ * its value (D244). It has no answer of the person once the option they chose is gone, and chooses
+ * none while no option has the data's value.
  */
 function draftView(el, b, env) {
-  const radios = () => [...el.querySelectorAll('input[type="radio"]')]
-  const field = el.localName !== "fieldset"
+  const field = el.getAttribute("data-value") !== "member"
     ? {read: () => el.value, take: text => { el.value = text }, gone: () => false}
     : {
-      read: () => radios().find(r => r.checked)?.value ?? "",
-      take: text => { for (const r of radios()) r.checked = r.value === text },
-      gone: () => !radios().some(r => r.checked),
+      read: () => chosenOption(el)?.value ?? "",
+      take: text => chooseOption(el, text),
+      gone: () => chosenOption(el) === undefined,
     }
   let state = {data: undefined, base: undefined, edited: false}
   const note = el.closest("[data-draft]")?.querySelector("[data-changed]") ?? null
@@ -4502,10 +4567,12 @@ function queryView(anchor, b, env, rt) {
     onData(json) {
       entry.answered = begun
       step({event: "answered", data: decodeAnswer(rt.program.types, use.answer, json, use.unread, valueOptions(rt, use))})
+      for (const hear of [...rt.reads.heard]) hear()
     },
     onError(e) {
       if (!outcomeUnknown(e) && !e.unsent) entry.answered = begun
       step({event: "failed", error: errorText(e, b.messages)})
+      for (const hear of [...rt.reads.heard]) hear()
     },
     // A recorded answer is the same each time.
     every: rt.program.recorded && !use.base ? null : use.refresh ?? null,
@@ -4599,7 +4666,8 @@ export function mount(program, root, io) {
     },
     timers: io.timers,
     queries,
-    reads: {begun: 0},
+    // How many reads began, and what waits for one the service answered (D246).
+    reads: {begun: 0, heard: new Set()},
     times: pageTimes(io.performance, reread),
     ages: ages({clock: io.performance, timers: io.timers}),
     wall: () => io.now(),

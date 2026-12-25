@@ -799,7 +799,7 @@ th[aria-sort="ascending"] > .ui-sort::after { content: "▲" / ""; }
 
 .ui-error:empty { display: none; }
 
-input[type="text"], .ui-field > textarea {
+input[type="text"], .ui-field > textarea, .ui-field > select {
   font: inherit;
   font-size: var(--ui-text-control);
   color: inherit;
@@ -811,7 +811,7 @@ input[type="text"], .ui-field > textarea {
 
 .ui-field > textarea { resize: vertical; }
 
-input[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-error); }
+:is(input, select, textarea)[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-error); }
 
 input[type="checkbox"], input[type="radio"] { accent-color: var(--ui-accent); }
 

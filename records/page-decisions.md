@@ -29,3 +29,38 @@ the look of a row alone which of several buttons was the one chosen, and a scree
 - Without `pressed` a button is what it was: it is announced as neither.
 - On another control `pressed` is refused by name.
 - *Not chosen.* A Choice drawn as buttons: a choice gives its answer to a form, a button here sends its action at once.
+
+**D246 A form that sends itself as the person changes it (2026-12-25; fixture: `writers/fixtures/jsx/editor/Editor.jsx`;
+tests: `writers/ui-web/tests/editor.rs` and `writers/ui-web/tests/browser/editor.spec.mjs`).** *Before.* The IR had the
+event Change, and the page writer refused it. A search or a preview needed a button that the person pressed after each
+word, or a script of the page beside the kit.
+
+- **A form binds Change in place of Submit**: `onChange` with the scope `as`, on the form or on the call of the kit's
+  `Form`. It sends its action with the draft whenever the person changes an entry, adds or removes one, or says that an
+  optional value is given. What a reading brings into an entry sends nothing.
+- **One request at a time, and the last change is always sent.** A change while a request is pending waits for its
+  answer and is sent once after it, with the entries of then. So a slow service gets few requests, a fast one an answer
+  for each letter, and the answer shown last is the one to the entries that stand there. The page needs no waiting time
+  of its own.
+- Enter, and a SubmitButton where the form has one, send at once, as in a form that binds Submit.
+- **An entry that does not hold is not sent.** Once the person has finished it, the entry shows its message, and one
+  without a message of its own is marked as invalid. Its form is sent again as soon as every entry holds.
+- When the page does not know whether a request took effect (D208), a change waits until the reads after it are there.
+- *Not chosen.* Change on a single field: the scope with its phase, its answer and its error is the form's, and a field
+  has no place for them. Change on another control stays refused by name.
+- *Not chosen.* Submit and Change on one form: a scope has one action, so a form binds one of them.
+
+**D247 A choice as a list that opens (2026-12-25; fixture: `writers/fixtures/jsx/editor/Editor.jsx`; tests:
+`writers/ui-web/tests/editor.rs` and `writers/ui-web/tests/browser/editor.spec.mjs`).** *Before.* A Choice showed every
+option, each on a line of its own. Beside a search, twenty of them took more room than what was found.
+
+- **`rows={1}` on a Choice shows the option it has chosen and opens the list of them.** It is the field `rows` of
+  D240: how many lines the control has. Without it a choice shows every option, as before.
+- The page writes the browser's own list, a `select` under its label, so the keyboard, the screen reader and a telephone
+  have what they know. Its first entry is a dash that stands for no answer and is not offered in the list.
+- Everything else is the choice of before: the closed set (D150), whether it needs an answer, the first option from the
+  data with its note (D244), and the draft, which holds the member it has chosen.
+- **An option of such a list is plain text.** A mark, a code or a link in it is refused by name, because the browser
+  draws the entries.
+- Another number of lines is refused by name. A terminal shows every option of such a choice.
+- *Not chosen.* A field of its own for it: how many lines a control has is what `rows` says already.

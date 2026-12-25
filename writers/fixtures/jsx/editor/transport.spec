@@ -4,8 +4,10 @@ spec 0.1
 # (records/console-design.md D129 to D136): GET _/editor/check, the source
 # and its last check in the shapes entaxis-studio answers them (its
 # ui/studio.spec and src/source.rs, branch model2), with the caption and the
-# markers of the notes, POST _/editor/hold, and POST _/editor/source, the submission of the
-# form whose draft holds the caption and both texts. As console/console.spec,
+# markers of the notes, POST _/editor/hold, POST _/editor/source, the submission of the
+# form whose draft holds the caption and both texts, and POST _/editor/find, which
+# the form that finds a word sends as the person changes it
+# (records/page-decisions.md D246). As console/console.spec,
 # it is library source in spec 0.1 and checks with `.model/` alone: no JSX
 # form writes a route or a use.
 
@@ -72,9 +74,17 @@ type SourceFile {
     lines : List<SourceLine> = []
 }
 
+# A part of a source a word can be looked for in, by its name and its title.
+type SourcePart {
+    name : Text
+    title : Text
+    check identity(name)
+}
+
 # The check of a source, as GET _/editor/check answers it: the caption, the
 # source with its lines, spec's diagnostics, and the markers of the notes, the
-# verdict so far, and whether the source is held.
+# verdict so far, whether the source is held, the parts of the source and the
+# part a word is looked for in at first.
 type EditorCheck {
     caption : Text = ""
     source : SourceFile
@@ -82,6 +92,14 @@ type EditorCheck {
     notes : List<ui::Marker> = []
     verdict : Text = ""
     held : Bool = false
+    parts : List<SourcePart> = []
+    part : Text = ""
+}
+
+# What POST _/editor/find answers: the word and how many lines hold it.
+type EditorFound {
+    word : Text = ""
+    lines : Natural = 0
 }
 
 # What POST _/editor/source answers: the revision the texts were saved as.
@@ -110,7 +128,7 @@ editorCheck : HttpUse {
     route = editorCheckRoute
     answer = "EditorCheck"
     refresh = 2s
-    after = [editorSource, editorHold]
+    after = [editorSource, editorHold, editorFind]
 }
 
 editorSource : HttpUse {
@@ -135,6 +153,35 @@ editorHold : HttpUse {
     opening = false
     route = editorHoldRoute
     answer = "EditorSaved"
+}
+
+editorFindRoute : HttpRoutePlan {
+    name = "find"
+    method = "POST"
+    path = "_/editor/find"
+    body = ["args"]
+    records = ["args"]
+}
+
+editorFind : HttpUse {
+    name = "find"
+    query = false
+    fields = ["args"]
+    opening = false
+    route = editorFindRoute
+    answer = "EditorFound"
+    timeout = 10s
+}
+
+findWord : Action {
+    name = "findWord"
+    parameters = [findWord_args]
+    transport = editorFind
+}
+
+findWord_args : Parameter {
+    name = "args"
+    valueType = "Map<Text, Value>"
 }
 
 holdSource : Action {

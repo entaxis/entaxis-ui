@@ -379,6 +379,52 @@ fn a_form_call_of_no_form_is_refused() {
         d.message,
         "call: <Badge> binds onSubmit and its scope on the root of its body, which is no Form"
     );
+    let d = refused(
+        "  x: Text\n",
+        "<Badge id=\"b\" as=\"run\" onChange={workbenchUndo()}>x</Badge>",
+    );
+    assert_eq!(
+        d.message,
+        "call: <Badge> binds onChange and its scope on the root of its body, which is no Form"
+    );
+}
+
+/// A call binds the change of a form (D246) as it binds its submission: by
+/// the event of that name in the scope it names. A call without the scope is
+/// refused.
+#[test]
+fn a_form_call_binds_the_change_of_its_form() {
+    let form = |scope: &str| {
+        format!(
+            "<Form id=\"f\" {scope}label=\"Seed\" onChange={{workbenchSeed(args: seed.draft)}}>\n  \
+             <TextField id=\"t\" name=\"t\" label=\"T\">T</TextField>\n</Form>"
+        )
+    };
+    let file = File {
+        path: format!("{DIR}/Probe.jsx"),
+        text: format!(
+            "---\nsummary: A probe.\nargs:\n  x: Text\n---\n{}\n",
+            form("as=\"seed\" ")
+        ),
+    };
+    let answer = ui_reader::read(&request_with(vec![file], with_of(DIR), "workbench"));
+    assert_eq!(answer.diagnostics, vec![]);
+    let unit = &answer.units[0].text;
+    assert!(
+        unit.contains("    event = Change\n    action = workbenchSeed\n"),
+        "{unit}"
+    );
+    assert!(unit.contains("    as = \"seed\"\n"), "{unit}");
+    assert!(!unit.contains("_a_onChange"), "{unit}");
+
+    let d = refused("  x: Text\n", &form(""));
+    assert_eq!(d.code, "jsx-invalid");
+    assert!(
+        d.message
+            .contains("a call's onSubmit or onChange binds the form scope it names"),
+        "{}",
+        d.message
+    );
 }
 
 /// The seed calls the kit's IntegerField in a Form (D145): the kit's unit

@@ -297,9 +297,9 @@ impl Writer {
             live.insert("b".into(), Json::Object(live_booleans));
         }
         for key in [
-            "scope", "submit", "press", "ext", "local", "present", "add", "remove", "messages",
-            "label", "tone", "bars", "ring", "line", "time", "figure", "total", "table",
-            "filtered", "marks", "graph", "editor", "initial", "stage", "names", "copy",
+            "scope", "submit", "changes", "press", "ext", "local", "present", "add", "remove",
+            "messages", "label", "tone", "bars", "ring", "line", "time", "figure", "total",
+            "table", "filtered", "marks", "graph", "editor", "initial", "stage", "names", "copy",
         ] {
             if let Some(v) = node.get(key) {
                 live.insert(key.into(), v.clone());

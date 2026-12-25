@@ -1,5 +1,5 @@
 ---
-summary: A form that submits the action its call binds with onSubmit, in the scope its call names with as; its content gives its fields and a SubmitButton and may show the scope's answer, error and note, and the messages of a failed submission name its status, code, reason or detail.
+summary: A form that submits the action its call binds with onSubmit, in the scope its call names with as, or with onChange in place of onSubmit sends it as the person changes an entry, one request at a time and the last change always; its content gives its fields and a SubmitButton and may show the scope's answer, error and note, and the messages of a failed submission name its status, code, reason or detail.
 args:
   id: Text
   label: Text
