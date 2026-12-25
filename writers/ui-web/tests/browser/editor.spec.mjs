@@ -453,6 +453,8 @@ test("the code view shows its lines in their classes' colors, numbered, with the
   ]
   svc.check = check({source: {...LOOK.source, lines}, diagnostics: markers})
   await page.clock.runFor(2000)
+  // The answer comes in the time of the network, which the page's clock does not hold.
+  await expect(view.overlay.locator(":scope > *")).toHaveCount(LOOK.source.lines.length)
   const shown = await drawn(view.root)
   expect(shown.texts).toEqual(LOOK.source.text.replace(/\n$/, "").split("\n"))
   expect(shown.numbers).toEqual(LOOK.source.lines.map(l => String(l.line)))
