@@ -91,6 +91,7 @@ use spec_model::TypeRef;
 
 use crate::Refusal;
 use crate::answer::Answers;
+use crate::declared;
 use crate::diagram;
 use crate::expr::{self, Ast, NO_ABSENT, PVal, from_truth};
 use crate::figure;
@@ -791,7 +792,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             // A parameter the page gives the model's records is bound as
             // one: a read of its name is counted (D172).
             let stored = match given.get(name) {
-                Some(arg) => matches!(arg.req_member("form")?, "Record" | "Instances"),
+                Some(arg) => matches!(arg.req_member("form")?, "Record" | "Instances" | "Declared"),
                 None => false,
             };
             env = bind_stored(
@@ -920,6 +921,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         match arg.req_member("form")? {
             "Record" => return self.entry_record(page, arg, name, ty),
             "Instances" => return self.entry_instances(page, arg, name, ty),
+            "Declared" => return self.entry_declared(page, arg, name, ty),
             _ => {}
         }
         if !matches!(ty, "Text" | "Natural" | "Bool") {
@@ -927,8 +929,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 "{}: the parameter `{name}` of type {ty}: an entry's parameter takes a plain \
                  value (Text, Natural, Bool) from a literal or a binding, one record of the \
                  model from an argument of form Record, every record of a type from one of form \
-                 Instances, the service view for a ui::Service, or the model the page is built \
-                 from for a ui::Model",
+                 Instances, a system as the model declares it from one of form Declared, the \
+                 service view for a ui::Service, or the model the page is built from for a \
+                 ui::Model",
                 at()
             )));
         }
@@ -977,13 +980,17 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
     }
 
-    /// No field of another form on an argument of the form `form`, and an
-    /// order only on one of the form Instances (D189), which alone has
-    /// records to put in one: `order` is a list, empty when none is given.
+    /// No field of another form on an argument of the form `form`, an order
+    /// only on one of the form Instances (D189), which alone has records to
+    /// put in one, and systems only on one of the form Declared (D235):
+    /// `order` and `declared` are lists, empty when none is given.
     fn no_other_form(&self, arg: &Obj<'m, 'i>, form: &str, others: &[&str]) -> Result<(), Refusal> {
         let ordered = form != "Instances" && !arg.references("order")?.is_empty();
-        let order = ordered.then_some(&"order");
-        match others.iter().find(|f| arg.has(f)).or(order) {
+        let declares = form != "Declared" && !arg.references("declared")?.is_empty();
+        let list = ordered
+            .then_some(&"order")
+            .or(declares.then_some(&"declared"));
+        match others.iter().find(|f| arg.has(f)).or(list) {
             Some(other) => Err(arg.invalid(format!("an argument of form {form} holds `{other}`"))),
             None => Ok(()),
         }
@@ -1030,6 +1037,70 @@ impl<'m, 'i> Compiler<'m, 'i> {
             )));
         }
         Ok(PVal::Instance(instance.name.as_str().into()))
+    }
+
+    /// What an argument of form Declared gives a parameter of type
+    /// `ui::System` or a list of it (records/console-design.md D235): the
+    /// systems its `declared` names, in that order, as the model declares
+    /// them (module `declared`). A level needs the record spec makes of a
+    /// system that refines another, and no request carries it yet.
+    fn entry_declared(
+        &self,
+        page: &Obj<'m, 'i>,
+        arg: &Obj<'m, 'i>,
+        name: &str,
+        ty: &str,
+    ) -> Result<PVal, Refusal> {
+        let at = || format!("argument `{name}` of the page `{}`", page.name());
+        let others = ["literal", "value", "message", "record", "filter"];
+        self.no_other_form(arg, "Declared", &others)?;
+        let (item, list) = match types::parse(ty) {
+            Some(TypeRef::Named { name: list, args }) if list == "List" && args.len() == 1 => {
+                (types::text(&args[0]), true)
+            }
+            _ => (ty.to_string(), false),
+        };
+        match item.as_str() {
+            "ui::System" => {}
+            "ui::Level" => {
+                return Err(arg.unsupported(format!(
+                    "{}: the parameter `{name}` of type {ty}: the request carries no record of \
+                     the levels of the model",
+                    at()
+                )));
+            }
+            _ => {
+                return Err(arg.invalid(format!(
+                    "{}: an argument of form Declared gives a parameter of type ui::System or \
+                     ui::Level, or a list of one of them, what the model declares, and the \
+                     parameter `{name}` is of type {ty}",
+                    at()
+                )));
+            }
+        }
+        let Some(records) = self.ir.records() else {
+            return Err(arg.unsupported(format!(
+                "{}: a request of spec-plugin/3 carries no declaration of a system; one of \
+                 spec-plugin/4 does",
+                at()
+            )));
+        };
+        let mut systems = Vec::new();
+        for d in arg.references("declared")? {
+            let d = self.ir.obj(d, "ui::Declared")?;
+            systems.push(declared::system(&d, records.model)?);
+        }
+        if list {
+            return Ok(PVal::list(systems));
+        }
+        match <[PVal; 1]>::try_from(systems) {
+            Ok([one]) => Ok(one),
+            Err(all) => Err(arg.invalid(format!(
+                "{}: it names {} systems, and the parameter `{name}` of type {ty} takes one",
+                at(),
+                all.len()
+            ))),
+        }
     }
 
     /// The instances an argument of form Instances gives a parameter of
@@ -1850,7 +1921,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
     /// binds its parameter to (D146), and no value here.
     fn argument(&mut self, arg: &Obj<'m, 'i>, scope: &Scope) -> Result<Staged, Refusal> {
         let form = arg.req_member("form")?;
-        if !matches!(form, "Record" | "Instances") {
+        if !matches!(form, "Record" | "Instances" | "Declared") {
             self.no_other_form(arg, form, &["filter"])?;
         }
         match form {
@@ -1866,8 +1937,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 ))),
             },
             // The model's records are given to a page's entry alone (D170).
-            form @ ("Record" | "Instances") => Err(arg.invalid(format!(
-                "the argument form {form} gives an entry's parameter the model's records, in an \
+            form @ ("Record" | "Instances" | "Declared") => Err(arg.invalid(format!(
+                "the argument form {form} gives an entry's parameter what the model holds, in an \
                  argument of a page; a call, an action and a message take a literal, a binding or \
                  a message"
             ))),

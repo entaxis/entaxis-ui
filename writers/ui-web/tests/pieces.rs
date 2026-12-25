@@ -375,21 +375,33 @@ fn the_past_of_a_figure_is_a_line_behind_it() {
     assert_eq!(program.matches("\"line\":{").count(), 1, "{program}");
 }
 
-/// A unit names the scope of a Query and the points a component takes as text
-/// alone, so spec leaves both types out of what it gives the writer of a page
-/// on an installed package. The page is the same without them, and a type of
+/// A unit names the scope of a Query, the points a component takes and a
+/// system of the model as text alone, so spec leaves these types out of what
+/// it gives the writer of a page on an installed package. The page is the same without them, and a type of
 /// one of these names with other fields is refused.
 #[test]
 fn the_types_the_writer_names_itself_need_no_declaration() {
     let whole = page_of("past", &same);
-    let own = ["ui::Loaded", "ui::Point"];
+    let own = [
+        "ui::Loaded",
+        "ui::Point",
+        "ui::System",
+        "ui::DeclaredParameter",
+        "ui::Quantity",
+    ];
     let mut m = model("past", &same);
     let held = m.types.len();
     m.types.retain(|t| !own.contains(&t.name.as_str()));
     assert_eq!(m.types.len(), held - own.len());
     let files = rendered(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     assert!(file(&files, "past.html") == whole, "the page differs");
-    for (name, field) in [("ui::Loaded", "data"), ("ui::Point", "at")] {
+    for (name, field) in [
+        ("ui::Loaded", "data"),
+        ("ui::Point", "at"),
+        ("ui::System", "parameters"),
+        ("ui::DeclaredParameter", "value"),
+        ("ui::Quantity", "text"),
+    ] {
         let mut m = model("past", &same);
         let decl = m.types.iter_mut().find(|t| t.name == name);
         let fields = &mut decl.expect("a type of the IR").fields;

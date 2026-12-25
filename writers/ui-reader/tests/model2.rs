@@ -513,7 +513,8 @@ fn checked_draft_and(with: &[&str], unit: Option<SourceFile>) -> v2::Model {
 /// own model, byte for byte, and the whole package checks. So are the units of
 /// the screens over systems of a model in Spec 0.3, whose arguments are
 /// instances of those systems, the screen over a system that a service
-/// answers, and the screen over the levels a model declares (D235).
+/// answers, and the screens over the levels and the systems a model declares
+/// (D235).
 #[test]
 fn the_console_package_holds_the_units_of_its_components() {
     const KIT: &str = "writers/fixtures/kit-03";
@@ -521,6 +522,7 @@ fn the_console_package_holds_the_units_of_its_components() {
     const COMPUTED: &str = "writers/fixtures/jsx/computed";
     const GAUGES: &str = "writers/fixtures/jsx/gauges";
     const LEVELS: &str = "writers/fixtures/jsx/levels";
+    const KETTLES: &str = "writers/fixtures/jsx/kettles";
     for (dir, with, units) in [
         ("kit", &[".model"][..], KIT),
         (
@@ -553,6 +555,11 @@ fn the_console_package_holds_the_units_of_its_components() {
             LEVELS,
             &[".model", KIT, "writers/fixtures/jsx/levels/model.spec"][..],
             "writers/fixtures/levels",
+        ),
+        (
+            KETTLES,
+            &[".model", KIT, "writers/fixtures/jsx/levels/model.spec"][..],
+            "writers/fixtures/kettles",
         ),
     ] {
         let package = common::package_of(dir);

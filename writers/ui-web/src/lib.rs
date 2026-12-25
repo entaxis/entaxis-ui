@@ -122,6 +122,7 @@
 
 mod answer;
 mod compile;
+mod declared;
 mod diagram;
 mod evaluated;
 mod expr;

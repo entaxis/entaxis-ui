@@ -455,8 +455,9 @@ fn the_forms_of_records_hold_to_the_type_of_their_parameter() {
             "argument `board` of the page `records::boardPage`: the parameter `board` of type \
              gov::Board: an entry's parameter takes a plain value (Text, Natural, Bool) from a \
              literal or a binding, one record of the model from an argument of form Record, \
-             every record of a type from one of form Instances, the service view for a \
-             ui::Service, or the model the page is built from for a ui::Model",
+             every record of a type from one of form Instances, a system as the model declares \
+             it from one of form Declared, the service view for a ui::Service, or the model the \
+             page is built from for a ui::Model",
         ),
     ];
     for (from, to, code, says) in cases {
@@ -2225,13 +2226,13 @@ fn an_argument_of_a_form_of_records_holds_no_field_of_another_form() {
     );
 }
 
-/// The forms Record and Instances give a page's entry the model's records
-/// and nothing else: in an argument of a call each is refused by the form.
+/// The forms Record, Instances and Declared give a page's entry what the
+/// model holds and nothing else: in an argument of a call each is refused by the form.
 /// No source of a screen writes one, so the argument `id` of the screen's
 /// first call is given the form after the check.
 #[test]
 fn a_call_takes_no_argument_of_a_form_of_records() {
-    for form in ["Record", "Instances"] {
+    for form in ["Record", "Instances", "Declared"] {
         let mut m = model(&|_, t| t);
         let argument = instance_mut(&mut m, "records::board_n0_a_id");
         argument.values.retain(|a| a.field != "literal");
@@ -2254,7 +2255,7 @@ fn a_call_takes_no_argument_of_a_form_of_records() {
                 "ui-web-invalid",
                 format!(
                     "ui::Argument `records::board_n0_a_id`: the argument form {form} gives an \
-                     entry's parameter the model's records, in an argument of a page; a call, an \
+                     entry's parameter what the model holds, in an argument of a page; a call, an \
                      action and a message take a literal, a binding or a message"
                 )
             )

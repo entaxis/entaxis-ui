@@ -52,9 +52,9 @@ type Declared {
 # A value of the model as a page reads it. `value` is the value as the model
 # holds it, a number in its shortest decimal form, and `unit` the unit its
 # param declares, empty without one. `text` is what a reader sees: a number
-# with three digits that count, its unit behind it, and in front of a unit
-# that takes one the prefix that keeps the number between 1 and 1000
-# (`0.0006` and `W` is `0.6 mW`).
+# with at least three digits that count, its unit behind it, and in front of
+# a unit that takes one the prefix that keeps the number between 1 and 1000
+# (`0.0006` and `W` is `600 µW`).
 type Quantity {
     value : Text
     unit : Text

@@ -11,11 +11,12 @@ use crate::evaluated::Records;
 use crate::{Refusal, types};
 
 /// The types of the IR that the writer names itself: the scope of a Query
-/// (`.model/live.spec`) and the points of a Line (`.model/ir.spec`). A unit
-/// names both as text alone, so spec, which gives the writer what the unit
-/// refers to, leaves them out when the IR is an installed package. Here are
-/// the fields a page reads.
-static OWN: LazyLock<[TypeDecl; 2]> = LazyLock::new(|| {
+/// (`.model/live.spec`), the points of a Line (`.model/ir.spec`) and a system
+/// as the model declares it (`.model/facts.spec`). A unit names them as text
+/// alone, so spec, which gives the writer what the unit refers to, leaves
+/// them out when the IR is an installed package. Here are the fields a page
+/// reads.
+static OWN: LazyLock<[TypeDecl; 5]> = LazyLock::new(|| {
     let named = |text: &str| types::parse(text).expect("a type of the IR");
     let decl = |name: &str, params: &[&str], fields: Vec<(&str, TypeRef)>| TypeDecl {
         name: name.into(),
@@ -52,6 +53,39 @@ static OWN: LazyLock<[TypeDecl; 2]> = LazyLock::new(|| {
             "ui::Point",
             &[],
             vec![("at", named("Value")), ("value", named("Option<Value>"))],
+        ),
+        decl(
+            "ui::System",
+            &[],
+            vec![
+                ("key", named("Text")),
+                ("name", named("Text")),
+                ("summary", named("Option<Text>")),
+                ("variant", named("Option<Text>")),
+                ("parameters", named("List<ui::DeclaredParameter>")),
+                ("scenarios", named("List<Text>")),
+            ],
+        ),
+        decl(
+            "ui::DeclaredParameter",
+            &[],
+            vec![
+                ("name", named("Text")),
+                ("label", named("Text")),
+                ("summary", named("Option<Text>")),
+                ("value", named("ui::Quantity")),
+                ("source", named("Option<Text>")),
+                ("changed", named("Bool")),
+            ],
+        ),
+        decl(
+            "ui::Quantity",
+            &[],
+            vec![
+                ("value", named("Text")),
+                ("unit", named("Text")),
+                ("text", named("Text")),
+            ],
         ),
     ]
 });
