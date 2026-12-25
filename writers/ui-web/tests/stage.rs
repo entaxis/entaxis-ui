@@ -34,6 +34,16 @@ fn answer_with(
     script: Option<Vec<u8>>,
     options: &[(&str, &str)],
 ) -> WriterAnswer {
+    answer_over(edit, script, options, json!({}))
+}
+
+/// [`answer_with`] over the instances `state`, as `spec build` evaluates them.
+fn answer_over(
+    edit: &dyn Fn(&str, String) -> String,
+    script: Option<Vec<u8>>,
+    options: &[(&str, &str)],
+    state: Json,
+) -> WriterAnswer {
     let mut names: Vec<String> = [MODEL, PAGE, DRAWING].map(String::from).to_vec();
     for dir in [
         ".model",
@@ -68,6 +78,7 @@ fn answer_with(
     assert!(errors.is_empty(), "{errors:#?}");
     let model = checked.systems.expect("a model of spec 0.3");
     let mut request = WriterRequest::new("ui-web", model);
+    request.state = serde_json::from_value(state).expect("the state of a request");
     request.resources = script
         .map(|bytes| BinaryFile {
             path: "counter.js".into(),
@@ -200,6 +211,108 @@ fn a_page_holds_every_field_of_what_its_drawing_gets() {
     let (before, rest) = page.split_once(" srcdoc=\"").expect("the frame");
     let (_, after) = rest.split_once('"').expect("its end");
     assert!(!before.contains(field) && !after.contains(field));
+}
+
+/// A system whose one param holds a number of each kind.
+const SPOTS: &str = "
+struct Spot { x: Number, y: Number, turn: Int, share: decimal }
+
+system Spots {
+    params { first: Spot = {x: 1, y: 1, turn: 1, share: 1}; }
+}
+
+instance spots { system: Spots; }
+";
+
+/// The page's argument of the instance [`SPOTS`].
+const SPOTS_GIVEN: &str = "
+Argument counterPage_spots {
+    parameter: \"spots\";
+    form: ui::ArgumentForm.Record;
+    record: \"counter::spots\";
+}
+";
+
+/// The answer over the page whose drawing gets the point of [`SPOTS`] and
+/// whose heading is the value of `shown`.
+fn spotted(shown: &str) -> WriterAnswer {
+    let field = |name: &str, value: Json| json!({ "field": name, "value": value });
+    let spot = json!({ "kind": "record", "type": "counter::Spot", "fields": [
+        field("x", json!({ "kind": "number", "value": -0.5 })),
+        field("y", json!({ "kind": "number", "value": 0.5 })),
+        field("turn", json!({ "kind": "int", "value": -1 })),
+        field("share", json!({ "kind": "decimal", "value": "-0.50" })),
+    ] });
+    let state = json!({ "counter::spots": {
+        "params": { "first": spot }, "state": {}, "lets": {},
+    } });
+    let one = |text: String, from: &str, to: &str| {
+        assert_eq!(text.matches(from).count(), 1, "{from}");
+        text.replace(from, to)
+    };
+    let edit = |name: &str, text: String| match name {
+        DRAWING => text + SPOTS,
+        PAGE => {
+            let (from, to) = (
+                "[counterPage_kettles]",
+                "[counterPage_kettles, counterPage_spots]",
+            );
+            one(text, from, to) + SPOTS_GIVEN
+        }
+        SCREEN => {
+            let text = one(
+                text,
+                "[counter_p_kettles]",
+                "[counter_p_kettles, counter_p_spots]",
+            );
+            let text = one(
+                text,
+                "Binding counter_n2_value {\n    expression: \"kettles\";\n    dependencies: [\"kettles\"];",
+                "Binding counter_n2_value {\n    expression: \"spots.first\";\n    dependencies: [\"spots.first\"];",
+            );
+            let text = one(
+                text,
+                "    form: ui::RunForm.Literal;\n    literal: \"Three kettles on a counter\";",
+                "    form: ui::RunForm.Binding;\n    binding: counter_n1_r0_v;",
+            );
+            text + "\nParameter counter_p_spots { name: \"spots\"; valueType: \"counter::Spots\"; }\n"
+                + &format!("\nBinding counter_n1_r0_v {{ expression: \"{shown}\"; }}\n")
+        }
+        _ => text,
+    };
+    answer_over(&edit, Some(script()), &[], state)
+}
+
+/// A number with a fraction and a number below 0 reach a drawing as the
+/// numbers they are, stand on the page as the language writes them and are
+/// compared as it compares them (records/console-design.md D243).
+#[test]
+fn a_number_below_0_or_with_a_fraction_reaches_the_page_and_its_drawing() {
+    for (expression, shown) in [
+        ("spots.first.x", "-0.5"),
+        ("spots.first.y", "0.5"),
+        ("spots.first.turn", "-1"),
+        ("spots.first.share", "-0.50"),
+        ("spots.first.x < 0", "true"),
+        ("spots.first.turn < spots.first.x", "true"),
+        ("spots.first.y <= spots.first.x", "false"),
+        ("spots.first.turn == 1", "false"),
+        ("spots.first.share < 0.5", "true"),
+    ] {
+        let answer = spotted(expression);
+        let page = page(&answer);
+        let title = format!("id=\"counter.title\" class=\"kit-heading\">{shown}<");
+        assert!(page.contains(&title), "{expression}: {title}");
+        let given = given(&frame(page));
+        assert_eq!(
+            given["value"],
+            json!({ "x": -0.5, "y": 0.5, "turn": -1, "share": -0.5 })
+        );
+    }
+    let refusal = refused(&spotted("spots.first.x < 0.5"));
+    let why = "`spots.first.x` is a Number and `0.5` a Decimal: `<` orders two numbers, two \
+               decimals or two durations";
+    assert!(refusal.contains(why), "{refusal}");
 }
 
 /// No text of the script or the page ends an element of the frame: the frame

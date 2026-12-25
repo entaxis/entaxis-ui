@@ -1248,7 +1248,7 @@ fn the_keys_of_an_argument_put_its_records_in_order() {
 /// of a closed set, a list, and a member the field's type does not declare.
 #[test]
 fn a_key_that_orders_nothing_is_refused_by_name() {
-    let nothing = "is no Boolean, text, natural, decimal or duration, so it puts no record of the \
+    let nothing = "is no Boolean, text, number, decimal or duration, so it puts no record of the \
                    argument `books` in order";
     let cases: [(Keys, &str); 3] = [
         (&[("record.floor", false)], nothing),

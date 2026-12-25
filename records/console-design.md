@@ -1909,7 +1909,7 @@ form `Record` names such an instance, and a path of the page reads its values as
 - **The unit is Spec 0.3 and may hold what `spec-model/1` has no form of**: an alias, an `Int`, a closure, a function, a
   file of `systems 2`. A page reads a declaration of the unit by its shape. A form of the IR itself without a projection
   is still refused.
-- **A page has no form for some values** and refuses each by its kind: a number below 0, a `Number`, a `Time`, a map, a
+- **A page has no form for some values** and refuses each by its kind: a `Time`, a map, a
   member with a payload and a secret. A secret never reaches the page, not even its mask.
 - **Protocol 3 stays as it is.** Its request carries no evaluated value, and its refusal names the protocol that does.
 
@@ -1995,7 +1995,7 @@ chart display.
   hidden from an assistive technology.
 - **A live figure draws again when its answer changes**, by the update that fills the number.
 - *The terminal* shows the first and the last value with the direction between them.
-- *Limit.* A page has no form for a whole number below 0 (D214). Such a point is a Text or a Value.
+- A point may lie below 0 and may be a `Number` (D243).
 
 **D220 A track of steps, each with the word of its state (2026-12-23, order of entaxis-org for the page of a running
 service; test: `writers/ui-web/tests/browser/depot.spec.mjs`).** *Cause.* A thing goes through named steps, and a list of
@@ -2267,8 +2267,7 @@ answered. A page could name a stored record or an evaluated instance, and no dec
   default, or what the variant gives. A param that has no literal value is refused by name, because the writer
   evaluates nothing (D214). So is a system, a variant, a param or a source that the model has not.
 - **A value is a `Quantity`**: the number as the model writes it, its unit, and the text a person reads. `0.0006` and
-  `W` is `600 µW`. No whole digit is rounded away: 396894 kg stays as it is. A page has no form for a number with a
-  fraction or below 0, so its texts are made at the build.
+  `W` is `600 µW`. No whole digit is rounded away: 396894 kg stays as it is. Its texts are made at the build.
 - **A `Level` is the record that Spec makes of a system that refines another**: what it refines, the way up to the
   top, the quantities it rolls up and derives again, the scenarios it keeps, what it holds and what it adds. The
   writer computes none of them. Until the request to a writer carries that record, a parameter of type `Level` is
@@ -2397,3 +2396,19 @@ where a list of texts is declared. Nothing behind the reader refused it: the typ
 - **A record in a list stands for one of another name**, as the points of a line do (D219). The writer reads the fields it
   needs and names the one that is not there.
 - *Limit.* The arguments of a struct with parameters are not compared.
+
+**D243 Numbers with a fraction and below 0 (2026-12-25; test: `writers/ui-web/tests/stage.rs`).** *Before.* A page
+refused an `Int` below 0 and every `Number` with a fraction that a unit computes (D214), so a drawing got no place left
+of its middle and none between two whole ones.
+
+- **A page takes each number that `spec build` evaluates.** An `Int` below 0 is shown by its digits, a `Number` as the
+  language writes it (`0.5`, `1.0`, `1e+20`), a decimal as it stands in the unit (`-0.50`). A page that runs shows the
+  number of an answer in the same way.
+- **A drawing gets them as numbers of JSON**, not as texts. A whole number beyond 2^53 - 1 on either side of 0 is
+  refused: a script reads another one.
+- **Two values known at the build are compared as the language compares them** (01 § 9.4.1): two whole numbers by
+  their digits, a `Number` and any other as binary64.
+- *Limit.* A decimal is compared with a decimal alone, so `x < 0.5` over a `Number` is refused by name: the literal is a
+  decimal. A `Number` beside a value that the page learns while it runs is refused too.
+- *Limit.* A decimal with more than nine digits after its point is a text, on the page and in a drawing.
+- *Not chosen.* A `Number` as a decimal: it would lose digits, and `0.1 + 0.2` would show as `0.3`.

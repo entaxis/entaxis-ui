@@ -27,6 +27,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use spec_model::builtin::{MAX_NATURAL, decimal_text, parse_decimal};
+use spec_model::v2;
 
 /// A parsed binding expression.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -186,7 +187,10 @@ pub(crate) enum PVal {
     StoredAbsent,
     Text(String),
     Nat(u64),
+    /// A whole number below 0 (D243); one from 0 is a [`PVal::Nat`].
+    Below(i64),
     Decimal(Numeral),
+    Number(Real),
     Duration(u64),
     Bool(bool),
     Member(String),
@@ -195,26 +199,48 @@ pub(crate) enum PVal {
     Instance(Rc<str>),
 }
 
+/// A number as binary64 holds it, a `Number` of the language: finite, so any
+/// two compare (records/console-design.md D243).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Real(f64);
+
+impl Eq for Real {}
+
+impl Real {
+    /// The number `x`, none for one that is not finite.
+    pub(crate) fn of(x: f64) -> Option<Real> {
+        x.is_finite().then_some(Real(x))
+    }
+
+    pub(crate) fn value(self) -> f64 {
+        self.0
+    }
+}
+
 /// A decimal: its units of 10^-9, by which it is compared, and its text. The
 /// text is the canonical numeral, or the one an evaluated value has, which
 /// keeps its zeros and may have no point (`1.50`, `12`; spec 01 §8.5.6).
 #[derive(Clone, Debug)]
 pub(crate) struct Numeral {
-    units: u64,
+    units: i128,
     written: Option<Rc<str>>,
 }
 
 impl Numeral {
-    /// The decimal the numeral `text` writes, none below 0 and none with more
-    /// than nine digits after its point.
+    /// The decimal the numeral `text` writes, also one below 0, and none with
+    /// more than nine digits after its point.
     pub(crate) fn written(text: &str) -> Option<Numeral> {
-        let units = if text.contains('.') {
-            parse_decimal(text)?
+        let (sign, digits) = match text.strip_prefix('-') {
+            Some(digits) => (-1, digits),
+            None => (1, text),
+        };
+        let units = if digits.contains('.') {
+            parse_decimal(digits)?
         } else {
-            parse_decimal(&format!("{text}.0"))?
+            parse_decimal(&format!("{digits}.0"))?
         };
         Some(Numeral {
-            units,
+            units: sign * i128::from(units),
             written: Some(text.into()),
         })
     }
@@ -222,7 +248,9 @@ impl Numeral {
     /// Its canonical numeral, by which the program compares it (contracts
     /// §1, Values; D148).
     pub(crate) fn canonical(&self) -> String {
-        decimal_text(self.units)
+        let size = u64::try_from(self.units.unsigned_abs()).expect("the units of a decimal");
+        let sign = if self.units < 0 { "-" } else { "" };
+        format!("{sign}{}", decimal_text(size))
     }
 
     fn shown(&self) -> String {
@@ -236,7 +264,7 @@ impl Numeral {
 impl From<u64> for Numeral {
     fn from(units: u64) -> Numeral {
         Numeral {
-            units,
+            units: units.into(),
             written: None,
         }
     }
@@ -294,24 +322,28 @@ impl PVal {
             PVal::Absent | PVal::StoredAbsent => Some(String::new()),
             PVal::Text(s) | PVal::Member(s) => Some(s.clone()),
             PVal::Nat(n) => Some(n.to_string()),
+            PVal::Below(n) => Some(n.to_string()),
             // Their canonical texts (contracts §1, Values; D148), an
-            // evaluated decimal by its own.
+            // evaluated decimal by its own. A page that runs shows a Number
+            // of an answer the same way (`text2` of runtime/app.js).
             PVal::Decimal(n) => Some(n.shown()),
+            PVal::Number(x) => Some(v2::Value::Number { value: x.value() }.canonical()),
             PVal::Duration(ms) => Some(format!("{ms}ms")),
             PVal::Bool(b) => Some(b.to_string()),
             PVal::List(_) | PVal::Record(_) | PVal::Instance(_) => None,
         }
     }
 
-    /// The kind of the value as a comparison names it (D148): `Natural`,
-    /// `Decimal`, `Duration`, `Text`, `Bool`, `member`, `list` or
+    /// The kind of the value as a comparison names it (D148): `Natural`, any
+    /// whole number, `Decimal`, `Number`, `Duration`, `Text`, `Bool`, `member`, `list` or
     /// `record`; none for an absent value, which is of every kind.
     pub(crate) fn kind(&self) -> Option<&'static str> {
         Some(match self {
             PVal::Absent | PVal::StoredAbsent => return None,
             PVal::Text(_) => "Text",
-            PVal::Nat(_) => "Natural",
+            PVal::Nat(_) | PVal::Below(_) => "Natural",
             PVal::Decimal(_) => "Decimal",
+            PVal::Number(_) => "Number",
             PVal::Duration(_) => "Duration",
             PVal::Bool(_) => "Bool",
             PVal::Member(_) => "member",
@@ -357,11 +389,14 @@ impl PVal {
     /// option of the service view stays unknown beside any value, as the
     /// runtime compares a live one.
     pub(crate) fn same(&self, other: &PVal) -> Option<bool> {
+        if let Some(place) = self.beside(other) {
+            return Some(place.is_eq());
+        }
         match (self, other) {
             (PVal::Absent, _) | (_, PVal::Absent) => None,
             (PVal::StoredAbsent, PVal::StoredAbsent) => Some(true),
             (PVal::Text(a), PVal::Text(b)) | (PVal::Member(a), PVal::Member(b)) => Some(a == b),
-            (PVal::Nat(a), PVal::Nat(b)) | (PVal::Duration(a), PVal::Duration(b)) => Some(a == b),
+            (PVal::Duration(a), PVal::Duration(b)) => Some(a == b),
             (PVal::Decimal(a), PVal::Decimal(b)) => Some(a == b),
             (PVal::Bool(a), PVal::Bool(b)) => Some(a == b),
             (PVal::List(a), PVal::List(b)) => Some(a == b),
@@ -372,15 +407,39 @@ impl PVal {
         }
     }
 
+    /// Where this number stands beside the number `other`, as the language
+    /// compares them (01 §9.4.1): two whole ones by their digits, one with a
+    /// fraction and any other as binary64; none for any other pair. A
+    /// decimal is compared with a decimal alone.
+    fn beside(&self, other: &PVal) -> Option<Ordering> {
+        let whole = |v: &PVal| match v {
+            PVal::Nat(n) => Some(i128::from(*n)),
+            PVal::Below(n) => Some(i128::from(*n)),
+            _ => None,
+        };
+        let real = |v: &PVal| match v {
+            PVal::Nat(n) => Some(*n as f64),
+            PVal::Below(n) => Some(*n as f64),
+            PVal::Number(x) => Some(x.value()),
+            _ => None,
+        };
+        match (whole(self), whole(other)) {
+            (Some(a), Some(b)) => Some(a.cmp(&b)),
+            _ => real(self)?.partial_cmp(&real(other)?),
+        }
+    }
+
     /// Whether `order` holds between this value and `other`, as contracts §3
-    /// orders values: two naturals, two decimals or two durations (D148;
-    /// no value of the service view is a decimal or a duration, only a
-    /// literal); unknown for any other pair, an absent value among them.
+    /// orders values: two numbers ([`PVal::beside`]), two decimals or two
+    /// durations (D148; no value of the service view is a decimal or a
+    /// duration, only a literal); unknown for any other pair, an absent value
+    /// among them.
     pub(crate) fn ordered(&self, order: Order, other: &PVal) -> Option<bool> {
+        if let Some(place) = self.beside(other) {
+            return Some(order.holds(place));
+        }
         match (self, other) {
-            (PVal::Nat(a), PVal::Nat(b)) | (PVal::Duration(a), PVal::Duration(b)) => {
-                Some(order.holds(a.cmp(b)))
-            }
+            (PVal::Duration(a), PVal::Duration(b)) => Some(order.holds(a.cmp(b))),
             (PVal::Decimal(a), PVal::Decimal(b)) => Some(order.holds(a.cmp(b))),
             _ => None,
         }
@@ -394,9 +453,9 @@ impl PVal {
         match (self, other) {
             (PVal::Bool(a), PVal::Bool(b)) => Some(a.cmp(b)),
             (PVal::Text(a), PVal::Text(b)) => Some(a.cmp(b)),
-            (PVal::Nat(a), PVal::Nat(b)) | (PVal::Duration(a), PVal::Duration(b)) => Some(a.cmp(b)),
+            (PVal::Duration(a), PVal::Duration(b)) => Some(a.cmp(b)),
             (PVal::Decimal(a), PVal::Decimal(b)) => Some(a.cmp(b)),
-            _ => None,
+            _ => self.beside(other),
         }
     }
 }
@@ -1126,8 +1185,17 @@ mod tests {
         assert_eq!(written("1.50").unwrap().shown().as_deref(), Some("1.50"));
         assert_eq!(written("12").unwrap().shown().as_deref(), Some("12"));
         assert_eq!(written("12").unwrap().ordered(Order::Gt, &d), Some(true));
-        assert_eq!(written("-1.5"), None);
         assert_eq!(written("0.1234567891"), None);
+        // One below 0 keeps its sign, in its text and in its place (D243).
+        let below = written("-1.50").unwrap();
+        assert_eq!(below.shown().as_deref(), Some("-1.50"));
+        assert_eq!(below.ordered(Order::Lt, &decimal(0)), Some(true));
+        assert_eq!(below.same(&written("-1.5").unwrap()), Some(true));
+        assert_eq!(below.same(&d), Some(false));
+        let PVal::Decimal(numeral) = &below else {
+            panic!("a decimal")
+        };
+        assert_eq!(numeral.canonical(), "-1.5");
         let (s, t) = (PVal::Duration(1_500), PVal::Duration(90_000));
         assert_eq!(s.ordered(Order::Lt, &t), Some(true));
         assert_eq!(t.shown().as_deref(), Some("90000ms"));
@@ -1138,5 +1206,41 @@ mod tests {
         assert_eq!(d.kind(), Some("Decimal"));
         assert_eq!(s.kind(), Some("Duration"));
         assert_eq!(PVal::Absent.kind(), None);
+    }
+
+    /// A whole number below 0 and a number with a fraction show their
+    /// canonical text and stand among the others as the language orders
+    /// numbers (records/console-design.md D243).
+    #[test]
+    fn numbers_below_0_and_with_a_fraction_stand_among_the_others() {
+        let real = |x: f64| PVal::Number(Real::of(x).expect("a finite number"));
+        let line = [
+            PVal::Below(-3),
+            PVal::Below(-1),
+            real(-0.5),
+            PVal::Nat(0),
+            real(0.5),
+            PVal::Nat(1),
+            real(1.25),
+            PVal::Nat(u64::MAX),
+        ];
+        for (i, a) in line.iter().enumerate() {
+            for (j, b) in line.iter().enumerate() {
+                assert_eq!(a.place(b), Some(i.cmp(&j)), "{a:?} {b:?}");
+                assert_eq!(a.ordered(Order::Lt, b), Some(i < j), "{a:?} {b:?}");
+                assert_eq!(a.same(b), Some(i == j), "{a:?} {b:?}");
+            }
+        }
+        let texts: Vec<Option<String>> = line[1..6].iter().map(PVal::shown).collect();
+        let texts: Vec<&str> = texts.iter().filter_map(Option::as_deref).collect();
+        assert_eq!(texts, ["-1", "-0.5", "0", "0.5", "1"]);
+        assert_eq!(real(1.0).shown().as_deref(), Some("1.0"));
+        assert_eq!(real(1.0).same(&PVal::Nat(1)), Some(true));
+        assert_eq!(Real::of(f64::NAN), None);
+        // A decimal is no such number, and a text is none.
+        let half = PVal::Decimal(Numeral::written("0.5").expect("a decimal"));
+        assert_eq!(real(0.5).same(&half), Some(false));
+        assert_eq!(real(0.5).ordered(Order::Lt, &half), None);
+        assert_eq!(PVal::Below(-1).place(&PVal::text("-1")), None);
     }
 }

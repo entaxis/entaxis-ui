@@ -1225,7 +1225,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             let Some(value) = value else {
                 let b = self.ir.obj(by, "ui::Binding")?;
                 return Err(b.invalid(format!(
-                    "`{}` on the page `{}` is no Boolean, text, natural, decimal or duration, so \
+                    "`{}` on the page `{}` is no Boolean, text, number, decimal or duration, so \
                      it puts no record of the argument `{name}` in order",
                     b.req_text("expression")?,
                     self.page
@@ -1431,7 +1431,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             Staged::Const(v) => literal(&v).ok_or_else(|| {
                 self.ir
                     .obj(binding, "ui::Binding")
-                    .map(|b| b.unsupported("a build-time list or record as a value of the page"))
+                    .map(|b| b.unsupported(NO_LITERAL))
                     .unwrap_or_else(|e| e)
             }),
         }
@@ -1784,7 +1784,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 |name: &str| match read_fields(item.clone(), &[name.to_string()], 0, self.ir) {
                     Ok(PVal::Absent | PVal::StoredAbsent) => Ok(None),
                     Ok(
-                        v @ (PVal::Text(_) | PVal::Nat(_) | PVal::Decimal(_) | PVal::Duration(_)),
+                        v @ (PVal::Text(_)
+                        | PVal::Nat(_)
+                        | PVal::Below(_)
+                        | PVal::Decimal(_)
+                        | PVal::Number(_)
+                        | PVal::Duration(_)),
                     ) => Ok(v.shown()),
                     Ok(v) => Err(refuse(format!(
                         "the `{name}` of a point is {}",
@@ -1921,7 +1926,11 @@ impl<'m, 'i> Compiler<'m, 'i> {
             return Ok(Some(Vec::new()));
         }
         let (name, takes, b) = match (el.reference("number")?, el.reference("duration")?) {
-            (Some(b), _) => ("number", &["Natural", "Decimal", "Text", "Value"][..], b),
+            (Some(b), _) => (
+                "number",
+                &["Natural", "Decimal", "Number", "Text", "Value"][..],
+                b,
+            ),
             (None, Some(b)) => ("duration", &["Natural", "Duration"][..], b),
             (None, None) => return Ok(None),
         };
@@ -2186,9 +2195,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
     fn argument_expression(&mut self, arg: &Obj<'m, 'i>, scope: &Scope) -> Result<Json, Refusal> {
         match self.argument(arg, scope)? {
             Staged::Live(e) => Ok(e),
-            Staged::Const(v) => literal(&v).ok_or_else(|| {
-                arg.unsupported("a build-time list or record as a value of the page")
-            }),
+            Staged::Const(v) => literal(&v).ok_or_else(|| arg.unsupported(NO_LITERAL)),
         }
     }
 
@@ -7045,7 +7052,9 @@ fn described(v: &PVal) -> String {
     match v {
         PVal::Text(s) => format!("the text \"{s}\""),
         PVal::Nat(n) => format!("the natural {n}"),
+        PVal::Below(n) => format!("the whole number {n}"),
         PVal::Decimal(_) => format!("the decimal {}", v.shown().unwrap_or_default()),
+        PVal::Number(_) => format!("the number {}", v.shown().unwrap_or_default()),
         PVal::Duration(_) => format!("the duration {}", v.shown().unwrap_or_default()),
         PVal::Bool(b) => format!("the Boolean {b}"),
         PVal::Member(m) => format!("the member {m}"),
@@ -7054,6 +7063,9 @@ fn described(v: &PVal) -> String {
         PVal::Instance(name) => format!("the record `{name}`"),
     }
 }
+
+/// Why a build-time value stands nowhere in the program ([`literal`]).
+const NO_LITERAL: &str = "a build-time list, a record or a Number as a value of the page";
 
 /// A build-time scalar as a literal of the program.
 fn literal(v: &PVal) -> Option<Json> {
@@ -7064,11 +7076,16 @@ fn literal(v: &PVal) -> Option<Json> {
         PVal::Text(s) => json!({ "v": s }),
         PVal::Bool(b) => json!({ "v": b }),
         PVal::Nat(n) => json!({ "n": n.to_string() }),
+        PVal::Below(n) => json!({ "v": n }),
         // A decimal by its canonical numeral, a duration by its milliseconds
-        // (contracts §1, Values; D148).
+        // (contracts §1, Values; D148). A numeral below 0 is no literal of
+        // the program, and a comparison reads it by its `of` all the same.
+        PVal::Decimal(n) if n.canonical().starts_with('-') => json!({ "v": n.canonical() }),
         PVal::Decimal(n) => json!({ "dec": n.canonical() }),
         PVal::Duration(ms) => json!({ "dur": ms.to_string() }),
         PVal::Member(m) => json!({ "m": m }),
+        // The runtime compares a Number of an answer with no plain value.
+        PVal::Number(_) => return None,
         PVal::List(_) | PVal::Record(_) | PVal::Instance(_) => return None,
     })
 }
@@ -7168,8 +7185,9 @@ fn operand_kind(ast: &Ast, staged: &Staged, scope: &Scope, ir: &Ir) -> Option<St
 /// program's `of` names, so the runtime reads both sides as that kind;
 /// none for any other. Like is compared with like only: a decimal or a
 /// duration beside a value of another known kind is refused by name, and so
-/// is an ordering of two known kinds that are not two naturals, two
-/// decimals or two durations (contracts §3; D141).
+/// is an ordering of two known kinds that are not two naturals, two decimals
+/// or two durations (contracts §3; D141). Two values the build knows are
+/// also ordered when one is a `Number` (D243); the runtime orders none.
 fn compared(
     symbol: &str,
     (x, a): (&Ast, &Staged),
@@ -7185,14 +7203,19 @@ fn compared(
     });
     let orders = !matches!(symbol, "==" | "!=");
     if let (Some(ka), Some(kb)) = (&ka, &kb) {
-        let number = matches!(ka.as_str(), "Natural" | "Decimal" | "Duration");
-        if (of.is_some() || orders) && (ka != kb || (orders && !number)) {
+        let built = matches!((a, b), (Staged::Const(_), Staged::Const(_)));
+        let plain = |k: &str| k == "Natural" || (built && k == "Number");
+        let alike = ka == kb || (plain(ka) && plain(kb));
+        let number = plain(ka) || matches!(ka.as_str(), "Decimal" | "Duration");
+        if (of.is_some() || orders) && (!alike || (orders && !number)) {
             return Err(format!(
                 "`{}` is a {ka} and `{}` a {kb}: {}",
                 x.text(),
                 y.text(),
                 if orders {
-                    format!("`{symbol}` orders two naturals, two decimals or two durations")
+                    let real = built && (ka == "Number" || kb == "Number");
+                    let plain = if real { "numbers" } else { "naturals" };
+                    format!("`{symbol}` orders two {plain}, two decimals or two durations")
                 } else {
                     format!(
                         "`{symbol}` compares a decimal with a decimal and a duration with a duration"
@@ -7252,7 +7275,7 @@ fn has_no_count(ir: &Ir, ty: &TypeRef) -> bool {
         TypeRef::Named { name, .. } => {
             matches!(
                 name.as_str(),
-                "Text" | "Bool" | "Natural" | "Duration" | "Decimal" | "Digest" | "Path"
+                "Text" | "Bool" | "Natural" | "Number" | "Duration" | "Decimal" | "Digest" | "Path"
             ) || ir.type_decl(name).is_some()
         }
         _ => false,
@@ -7683,9 +7706,8 @@ fn resolve(ast: &Ast, scope: &Scope, ir: &Ir) -> Result<Staged, Unresolved> {
 fn live(s: Staged) -> Result<Json, String> {
     match s {
         Staged::Live(e) => Ok(e),
-        Staged::Const(v) => {
-            literal(&v).ok_or_else(|| "a build-time list or record beside a live value".into())
-        }
+        Staged::Const(v) => literal(&v)
+            .ok_or_else(|| "a build-time list, a record or a Number beside a live value".into()),
     }
 }
 

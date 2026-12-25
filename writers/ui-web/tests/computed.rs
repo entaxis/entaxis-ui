@@ -339,7 +339,7 @@ fn a_value_that_is_not_known_refuses_the_page() {
     let progress = |field: &'static str, value: Json| {
         move |state: &mut Json| state["gov::progress"]["lets"][field] = value.clone()
     };
-    let cases: [(Edit<'_>, &str); 7] = [
+    let cases: [(Edit<'_>, &str); 6] = [
         (
             &|state| _ = state.as_object_mut().unwrap().remove("gov::progress"),
             "`gov::progress` is a gov::Progress, a system, and the request carries no evaluated \
@@ -365,10 +365,6 @@ fn a_value_that_is_not_known_refuses_the_page() {
                 rows[1]["fields"][1]["value"] = Json::Null;
             },
             "`rows[1].ready` of `gov::progress` is unknown when the unit starts",
-        ),
-        (
-            &progress("open", json!({"kind": "int", "value": -1})),
-            "the field `open` of gov::Progress holds a",
         ),
         (
             &|state| {

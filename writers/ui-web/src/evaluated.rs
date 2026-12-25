@@ -23,7 +23,7 @@ use serde_json::Value as Json;
 use spec_model::{Assignment, Expr, Field, Instance, Model, Param, TypeDecl, TypeRef, Value, v2};
 use spec_protocol::v4::{EvaluatedInstance, EvaluatedLet, EvaluatedState, Stopped};
 
-use crate::expr::{Numeral, PVal};
+use crate::expr::{Numeral, PVal, Real};
 use crate::model::Ir;
 use crate::records::{NO_UNKNOWN, Unread};
 use crate::{Refusal, UNSUPPORTED, types};
@@ -339,7 +339,7 @@ impl Records<'_> {
                 .map_err(|NotShown { at, why }| match why {
                     Why::Kind(kind) => Unread::Unsupported(format!(
                         "the field `{field}{at}` of {of} holds a {kind}, which a page does not \
-                         show: a value of a model's record is a text, a number from 0, a \
+                         show: a value of a model's record is a text, a number, a \
                          Boolean, a duration, a member, an absent option, a record or a list \
                          of these"
                     )),
@@ -528,20 +528,24 @@ impl Records<'_> {
                 Some(decl) => return self.of_entries(ir, entries, ty, decl),
                 None => "Map",
             },
-            v2::Value::Decimal { value } => match Numeral::written(value) {
-                Some(n) => return Ok(PVal::Decimal(n)),
-                None if value.starts_with('-') => "decimal below 0",
-                None => {
-                    "decimal with more than nine digits after its point or a greater whole part"
-                }
+            // One with more digits than a page compares is the text it is.
+            v2::Value::Decimal { value } => {
+                return Ok(match Numeral::written(value) {
+                    Some(n) => PVal::Decimal(n),
+                    None => PVal::text(value),
+                });
+            }
+            v2::Value::Int { value, .. } if *value < 0 => return Ok(PVal::Below(*value)),
+            v2::Value::Number { value } => match Real::of(*value) {
+                Some(x) => return Ok(PVal::Number(x)),
+                None => "number that is not finite",
             },
-            v2::Value::Int { .. } => "whole number below 0",
-            v2::Value::Number { .. } => "Number",
             v2::Value::Duration { .. } => "duration that is no whole number of milliseconds from 0",
             v2::Value::Time { .. } => "Time",
             v2::Value::Member { .. } => "member with a payload",
             v2::Value::Secret { .. } => "Secret",
             v2::Value::Bool { .. }
+            | v2::Value::Int { .. }
             | v2::Value::String { .. }
             | v2::Value::Octets { .. }
             | v2::Value::Ref { .. } => "value",

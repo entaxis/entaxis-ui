@@ -177,8 +177,16 @@ fn write(
                 place(at)
             ));
         }
+        PVal::Below(n) if n.unsigned_abs() > MAX_NATURAL => {
+            return Err(format!(
+                "{} is {n}, below -{MAX_NATURAL}, the smallest number a script reads as it is",
+                place(at)
+            ));
+        }
         PVal::Nat(n) | PVal::Duration(n) => out.push_str(&n.to_string()),
+        PVal::Below(n) => out.push_str(&n.to_string()),
         PVal::Decimal(n) => out.push_str(&n.canonical()),
+        PVal::Number(x) => out.push_str(&json!(x.value()).to_string()),
         PVal::List(items) => {
             out.push('[');
             for (i, item) in items.iter().enumerate() {
