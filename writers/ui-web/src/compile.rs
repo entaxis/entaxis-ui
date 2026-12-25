@@ -1463,6 +1463,73 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
     }
 
+    /// Whether a Disclosure is open at first (`ui::Element.opened`, D241), a
+    /// Bool known when the page is built. Apart from the element's compile,
+    /// as `rows`.
+    #[inline(never)]
+    fn opened(&mut self, el: &Obj<'m, 'i>, scope: &Scope, control: &str) -> Result<bool, Refusal> {
+        let Some(opened) = el.reference("opened")? else {
+            return Ok(false);
+        };
+        let opened = match self.stage(opened, scope)? {
+            Staged::Const(PVal::Absent) => return Ok(false),
+            Staged::Const(PVal::Bool(b)) => b,
+            Staged::Const(v) => {
+                return Err(el.invalid(format!(
+                    "whether a Disclosure is open at first (`opened`) is {}: a Bool",
+                    described(&v)
+                )));
+            }
+            Staged::Live(_) => {
+                return Err(el.unsupported(
+                    "whether a Disclosure is open at first (`opened`) known only at run time: from \
+                     then on the person opens and closes it, so a choice by the data stands \
+                     between two Disclosures",
+                ));
+            }
+        };
+        if control != "Disclosure" {
+            return Err(el.invalid("open at first (`opened`) belongs to a Disclosure"));
+        }
+        Ok(opened)
+    }
+
+    /// How many lines a TextField shows (`ui::Element.rows`, D240), a Natural
+    /// of at least 1 known when the page is built, or none for a field of one
+    /// line. Apart from the element's compile, whose frame each level of a
+    /// page's nesting takes.
+    #[inline(never)]
+    fn rows(
+        &mut self,
+        el: &Obj<'m, 'i>,
+        scope: &Scope,
+        control: &str,
+    ) -> Result<Option<u64>, Refusal> {
+        let Some(rows) = el.reference("rows")? else {
+            return Ok(None);
+        };
+        let rows = match self.stage(rows, scope)? {
+            Staged::Const(PVal::Absent) => return Ok(None),
+            Staged::Const(PVal::Nat(n @ 1..)) => n,
+            Staged::Const(v) => {
+                return Err(el.invalid(format!(
+                    "the lines of a TextField (`rows`) are {}: a Natural of at least 1",
+                    described(&v)
+                )));
+            }
+            Staged::Live(_) => {
+                return Err(el.unsupported(
+                    "lines of a TextField (`rows`) known only at run time: they are the field's \
+                     attribute, written when the page is built",
+                ));
+            }
+        };
+        if control != "TextField" {
+            return Err(el.invalid("several lines (`rows`) belong to a TextField"));
+        }
+        Ok(Some(rows))
+    }
+
     /// The language of a code block (`ui::Element.language`), known when the
     /// page is built and safe in a class: `^[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}$`
     /// (rule codeLanguage, records/console-design.md D57).
@@ -4032,7 +4099,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
         // A link or a button holds no link, in its text or below it.
         let holds_links = !place.interactive
             && kind != "Link"
-            && !matches!(control, Some("SubmitButton" | "ActionButton"));
+            && !matches!(
+                control,
+                Some("SubmitButton" | "ActionButton" | "CopyButton")
+            );
         let text = match el.reference("text")? {
             Some(t) => Some(self.inline(t, scope, holds_links)?),
             None => None,
@@ -4136,11 +4206,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
                  has not",
             ));
         }
-        if el.has("rows") {
-            return Err(el.unsupported(
-                "`rows`: a page writes a TextField of one line, not one with several",
-            ));
-        }
+        let rows = self.rows(el, scope, control)?;
+        let opened = self.opened(el, scope, control)?;
         if decorative && kind != "Image" {
             return Err(el.invalid("only an image is decorative"));
         }
@@ -4337,9 +4404,14 @@ impl<'m, 'i> Compiler<'m, 'i> {
                  `removeLabel`) belong to a ListField or a MapField",
             ));
         }
-        if value.is_some() && control != "Option" && !meter && !matches!(kind, "Bar" | "RingPart") {
+        if value.is_some()
+            && !matches!(control, "Option" | "CopyButton")
+            && !meter
+            && !matches!(kind, "Bar" | "RingPart")
+        {
             return Err(el.invalid(
-                "a value belongs to an Option, a meter (a Text of role Meter), a Bar or a RingPart",
+                "a value belongs to an Option, a CopyButton, a meter (a Text of role Meter), a Bar \
+                 or a RingPart",
             ));
         }
         if !numbers.is_empty() && !(meter && control.is_empty()) {
@@ -4489,7 +4561,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 return Err(el.invalid(
                     "messages belong to a TextField, a NaturalField, an IntegerField, a \
                      DecimalField, a DurationField, a ListField, a MapField, an OptionalField, a \
-                     CodeEditor, a CodeView, a FilterCount, a Form, a Line, a Table, a Collection or \
+                     CodeEditor, a CodeView, a FilterCount, a CopyButton, a Form, a Line, a Table, a Collection or \
                      a Cell with a figure",
                 ));
             }
@@ -4718,6 +4790,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
             facet,
             accessible_name,
             available,
+            opened,
+            rows,
             numbers,
             meter,
             code,
@@ -4770,6 +4844,8 @@ impl<'m, 'i> Compiler<'m, 'i> {
             facet,
             accessible_name,
             available,
+            opened,
+            rows,
             numbers,
             meter,
             code,
@@ -5005,7 +5081,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             }
             (_, "Disclosure" | "Menu") => {
                 // A disclosure (D110): the native details element, closed at
-                // first, its summary the label the person opens it by, its
+                // first unless the page opens it (D241), its summary the label the person opens it by, its
                 // content in a body below. The browser keeps it open or closed
                 // while the runtime fills the live places around it. An
                 // accessible name apart from the label (D152) names the group
@@ -5027,6 +5103,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 node.attr("class", class(&marks, &variant));
                 if let Some(on) = &available {
                     node.bools.insert("data-available".into(), on.clone());
+                }
+                if opened {
+                    node.bools.insert("open".into(), json!(true));
                 }
                 let (mut summary, body) =
                     disclosure_parts(label, kids).map_err(|why| el.invalid(why))?;
@@ -5159,7 +5238,13 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 }
                 node.attr("class", variant_class(&[json!("ui-field")]));
                 let mut input = El::new("input", None);
-                input.attr("type", json!("text"));
+                match rows {
+                    None => input.attr("type", json!("text")),
+                    Some(rows) => {
+                        input.tag = "textarea";
+                        input.attr("rows", json!(rows.to_string()));
+                    }
+                }
                 input.attr("id", json!([{ "path": 0, "s": "-input" }]));
                 input.attr("name", need_field(control)?);
                 input.attr(
@@ -5338,6 +5423,13 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     node.attr("aria-label", label);
                 }
                 node.kids = text_nodes();
+            }
+            ("Text", "CopyButton") => {
+                let text = value
+                    .clone()
+                    .ok_or_else(|| el.invalid("a CopyButton needs the text it copies (`value`)"))?;
+                node.attr("class", variant_class(&[json!("ui-copy")]));
+                copy_button(&mut node, text, given(&label), text_nodes(), &texts);
             }
             ("Text", "FilterCount") => {
                 // How many rows show, which the runtime writes at its start and on
@@ -5881,6 +5973,8 @@ struct Before<'m> {
     facet: Option<String>,
     accessible_name: Option<Json>,
     available: Option<Json>,
+    opened: bool,
+    rows: Option<u64>,
     numbers: Vec<(&'static str, Json)>,
     meter: bool,
     code: CodeRefs<'m>,
@@ -6095,6 +6189,35 @@ struct CodeParts {
     field: Option<Json>,
     hint: Option<Vec<Json>>,
     initial: Option<Json>,
+}
+
+/// The parts of a CopyButton (D239) in its element `node`: the button, and
+/// beside it the place of what it says after a press, one of `messages`,
+/// announced as a status and empty until then. `copies` is the text it copies.
+/// Apart from the element's compile, whose frame each level of a page's
+/// nesting takes.
+#[inline(never)]
+fn copy_button(
+    node: &mut El,
+    copies: Json,
+    label: Option<Json>,
+    text: Vec<Json>,
+    messages: &Map<String, Json>,
+) {
+    let mut button = El::new("button", None);
+    button.attr("type", json!("button"));
+    if let Some(label) = label {
+        button.attr("aria-label", label);
+    }
+    button.kids = text;
+    node.tag = "span";
+    node.kids = vec![
+        button.json(),
+        json!({ "el": "span", "a": { "class": "ui-copy-note", "role": "status" } }),
+    ];
+    node.extra.insert("copy".into(), copies);
+    node.extra
+        .insert("messages".into(), Json::Object(messages.clone()));
 }
 
 /// The note that the data's text changed under a person's draft (D136): an

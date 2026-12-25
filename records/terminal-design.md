@@ -200,7 +200,7 @@ The rule gives the element, its id, its component and the class of the refusal. 
 - **`ui-inexpressible`, no form in cells:** Image (a decorative one too: it is not left out silently), Ring, RingPart,
   Strip, Graph, Host.
 - **`ui-unsupported`, not in the first step:** Stack, a second Scroll, and the controls Dialog, Menu, CodeEditor,
-  OptionalField, ListField, MapField, Filtered, Filter and FilterCount.
+  OptionalField, ListField, MapField, Filtered, Filter, FilterCount and CopyButton.
 - **`ui-out-of-scope`, belongs to a page:** a Query, a Program, an action with an HTTP request, a link to a route or
   a document.
 
@@ -215,7 +215,7 @@ and not one state of it.
 
 The resolved element, `ui::Instance`, has the words since step 1: `actions` (a list of `ui::ResolvedAction`: the event,
 the name, the arguments and the `stroke`), `tone`, `initial`, the first text of a field, and `rows`. `ui::Element` has
-`rows`, the most rows a TextField with several lines shows. The page writer refuses `rows` by name.
+`rows`, the most rows a TextField with several lines shows. A page shows that many (D240).
 
 1. **An action without a service.** An `ui::Action` with neither `transport` nor `run` is the program's own: the screen
    emits its name with its arguments, and the application takes the event. The model allows it today. The page writer

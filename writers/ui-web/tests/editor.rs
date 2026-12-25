@@ -201,7 +201,16 @@ fn a_code_editor_is_a_textarea_under_its_overlay_beside_its_gutter_above_its_lis
          wrap=\"off\""
     ));
     assert!(markup.contains("name=\"notes\""), "the form key notes");
-    assert_eq!(markup.matches("<textarea ").count(), 2);
+    // The remark is a text field of three lines (D240), no code editor.
+    assert_eq!(markup.matches("<textarea ").count(), 3);
+    let remark = markup
+        .split("<textarea ")
+        .find(|t| t.contains("id=\"editor.live.form.remark-input\""))
+        .expect("the remark's textarea");
+    let remark = &remark[..remark.find('>').expect("its end")];
+    assert!(remark.contains("rows=\"3\""), "{remark}");
+    assert!(remark.contains("data-value=\"text\""), "{remark}");
+    assert!(!remark.contains("data-editor"), "{remark}");
     assert!(markup.contains("<label for=\"editor.live.form.notes-input\">Notes</label>"));
     assert!(markup.contains(
         "<div aria-labelledby=\"editor.live.form.source-markers-heading\" \
@@ -542,6 +551,28 @@ fn a_code_view_needs_its_lines_and_takes_no_tab_key_and_no_first_text() {
         ),
         "{message}"
     );
+}
+
+#[test]
+fn the_lines_of_a_text_field_are_a_natural_of_at_least_one() {
+    let screen = "editor/Editor.spec";
+    let (code, message) = refusal(&edited(
+        screen,
+        "editor_n10_a_rows_v : Binding {\n    expression = \"3\"\n",
+        "editor_n10_a_rows_v : Binding {\n    expression = \"0\"\n",
+    ));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert!(
+        message.contains("the lines of a TextField (`rows`) are"),
+        "{message}"
+    );
+    let (code, message) = refusal(&edited(
+        "kit/CodeView.spec",
+        "    file = kitCodeView_n0_file\n",
+        "    file = kitCodeView_n0_file\n    rows = kitCodeView_n0_file\n",
+    ));
+    assert_eq!(code, "ui-web-unsupported", "{message}");
+    assert!(message.contains("known only at run time"), "{message}");
 }
 
 #[test]

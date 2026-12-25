@@ -778,7 +778,47 @@ fn a_row_opens_by_its_head() {
         "{body}"
     );
     assert!(body.contains(">Kept as grammar</p>"), "{body}");
-    assert_eq!(page.matches("<details").count(), 3);
+    assert_eq!(
+        page.matches("<details").count(),
+        4,
+        "each loan and the help"
+    );
+}
+
+/// A Disclosure is open at first where the page says so (D241), and closed
+/// else; from then on it is the person's.
+#[test]
+fn a_fold_is_open_at_first_where_the_page_says_so() {
+    let page = page_of("rows", &same);
+    let folds: Vec<&str> = page
+        .split("<details ")
+        .skip(1)
+        .map(|rest| &rest[..rest.find('>').expect("the end of the tag")])
+        .collect();
+    let open: Vec<&&str> = folds.iter().filter(|t| t.ends_with(" open")).collect();
+    assert_eq!((folds.len(), open.len()), (4, 1), "{folds:?}");
+    assert!(open[0].contains("id=\"site.body.loans.help\""), "{open:?}");
+
+    let with = |unit: &str, from: &str, to: &str| {
+        refusal("rows", &|name, text| {
+            if name == unit {
+                replaced(text, from, to)
+            } else {
+                text
+            }
+        })
+    };
+    let elsewhere = with("Disclosure.spec", "    control = Disclosure\n", "");
+    assert!(
+        elsewhere.contains("open at first (`opened`) belongs to a Disclosure"),
+        "{elsewhere}"
+    );
+    let words = with(
+        "Disclosure.spec",
+        "    expression = \"opened\"\n    dependencies = [\"opened\"]\n",
+        "    expression = \"label\"\n    dependencies = [\"label\"]\n",
+    );
+    assert!(words.contains("is open at first (`opened`) is"), "{words}");
 }
 
 /// A Disclosure has one summary, its label or the first part it holds, and
@@ -836,6 +876,43 @@ fn a_filter_chooses_rows_by_the_texts_they_show() {
     assert!(
         program.contains("\"shown\":[{\"ph\":\"shown\"},\" of \",{\"ph\":\"total\"},\" books\"]"),
         "{program}"
+    );
+}
+
+/// A button copies a text and says so beside it (D239): the text and the two
+/// messages stand in the live program, the place of what it says is empty.
+#[test]
+fn a_button_copies_its_text_and_says_so() {
+    let page = page_of("filter", &same);
+    let copy = element(
+        &page,
+        "site.body.books.list.rows.atlas.book.copy",
+        "</span></span>",
+    );
+    assert!(copy.contains("class=\"ui-copy kit-copy\""), "{copy}");
+    assert!(
+        copy.contains("<button type=\"button\">Copy the name</button>"),
+        "{copy}"
+    );
+    assert!(
+        copy.contains("<span class=\"ui-copy-note\" role=\"status\"></span>"),
+        "{copy}"
+    );
+    let program = live(&page);
+    let copies: Vec<&serde_json::Value> = program["bindings"]
+        .as_array()
+        .expect("the bindings")
+        .iter()
+        .filter(|b| b.get("copy").is_some())
+        .collect();
+    assert_eq!(copies.len(), 4, "one for each book");
+    assert_eq!(copies[0]["copy"], serde_json::json!("atlas"));
+    assert_eq!(
+        copies[0]["messages"],
+        serde_json::json!({
+            "copied": ["Copied"],
+            "refused": ["Not copied: ", { "ph": "text" }],
+        })
     );
 }
 

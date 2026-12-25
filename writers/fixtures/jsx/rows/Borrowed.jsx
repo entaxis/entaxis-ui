@@ -22,6 +22,9 @@ args:
           </OpenRow>
         </Each>
       </RowList>
+      <Disclosure id="help" label="How a loan ends" opened={true}>
+        <Paragraph id="back">The reader brings the book back to the desk.</Paragraph>
+      </Disclosure>
     </Panel>
   </PageMain>
 </SiteShell>

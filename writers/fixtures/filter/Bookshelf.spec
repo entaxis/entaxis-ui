@@ -642,7 +642,7 @@ bookshelf_n17_a_id : Argument {
 
 bookshelf_n17_children : SlotFill {
     slot = "children"
-    content = [bookshelf_n18, bookshelf_n22]
+    content = [bookshelf_n18, bookshelf_n22, bookshelf_n23]
 }
 
 bookshelf_n18 : Body {
@@ -807,89 +807,136 @@ bookshelf_n22 : Body {
 }
 
 bookshelf_n22_call : Call {
-    component = ui::kit::kitChipRow
-    arguments = [bookshelf_n22_a_id, bookshelf_n22_a_label]
+    component = ui::kit::kitCopyButton
+    arguments = [bookshelf_n22_a_id, bookshelf_n22_a_value]
     slots = [bookshelf_n22_children]
 }
 
 bookshelf_n22_a_id : Argument {
     parameter = "id"
     form = Literal
+    literal = "copy"
+}
+
+bookshelf_n22_a_value : Argument {
+    parameter = "value"
+    form = Binding
+    value = bookshelf_n22_a_value_v
+}
+
+bookshelf_n22_a_value_v : Binding {
+    expression = "b.id"
+    dependencies = ["b.id"]
+}
+
+bookshelf_n22_children : SlotFill {
+    slot = "children"
+    content = [bookshelf_n22_text]
+}
+
+bookshelf_n22_text : Body {
+    form = TextRuns
+    runs = bookshelf_n22_runs
+}
+
+bookshelf_n22_runs : TextRuns {
+    runs = [bookshelf_n22_r0]
+}
+
+bookshelf_n22_r0 : Run {
+    form = Literal
+    literal = "Copy the name"
+}
+
+bookshelf_n23 : Body {
+    form = Call
+    call = bookshelf_n23_call
+}
+
+bookshelf_n23_call : Call {
+    component = ui::kit::kitChipRow
+    arguments = [bookshelf_n23_a_id, bookshelf_n23_a_label]
+    slots = [bookshelf_n23_children]
+}
+
+bookshelf_n23_a_id : Argument {
+    parameter = "id"
+    form = Literal
     literal = "subjects"
 }
 
-bookshelf_n22_a_label : Argument {
+bookshelf_n23_a_label : Argument {
     parameter = "label"
     form = Literal
     literal = "Subjects"
 }
 
-bookshelf_n22_children : SlotFill {
+bookshelf_n23_children : SlotFill {
     slot = "children"
-    content = [bookshelf_n23]
+    content = [bookshelf_n24]
 }
 
-bookshelf_n23 : Body {
+bookshelf_n24 : Body {
     form = Repeat
-    repeat = bookshelf_n23_repeat
+    repeat = bookshelf_n24_repeat
 }
 
-bookshelf_n23_repeat : Repeat {
-    collection = bookshelf_n23_of
+bookshelf_n24_repeat : Repeat {
+    collection = bookshelf_n24_of
     item = "s"
     keyBy = Index
-    body = bookshelf_n24
+    body = bookshelf_n25
 }
 
-bookshelf_n23_of : Binding {
+bookshelf_n24_of : Binding {
     expression = "b.subjects"
     resultType = "List"
     dependencies = ["b.subjects"]
 }
 
-bookshelf_n24 : Body {
+bookshelf_n25 : Body {
     form = Call
-    call = bookshelf_n24_call
+    call = bookshelf_n25_call
 }
 
-bookshelf_n24_call : Call {
+bookshelf_n25_call : Call {
     component = ui::kit::kitBadge
-    arguments = [bookshelf_n24_a_id, bookshelf_n24_a_facet]
-    slots = [bookshelf_n24_children]
+    arguments = [bookshelf_n25_a_id, bookshelf_n25_a_facet]
+    slots = [bookshelf_n25_children]
 }
 
-bookshelf_n24_a_id : Argument {
+bookshelf_n25_a_id : Argument {
     parameter = "id"
     form = Literal
     literal = "subject"
 }
 
-bookshelf_n24_a_facet : Argument {
+bookshelf_n25_a_facet : Argument {
     parameter = "facet"
     form = Literal
     literal = "subject"
 }
 
-bookshelf_n24_children : SlotFill {
+bookshelf_n25_children : SlotFill {
     slot = "children"
-    content = [bookshelf_n24_text]
+    content = [bookshelf_n25_text]
 }
 
-bookshelf_n24_text : Body {
+bookshelf_n25_text : Body {
     form = TextRuns
-    runs = bookshelf_n24_runs
+    runs = bookshelf_n25_runs
 }
 
-bookshelf_n24_runs : TextRuns {
-    runs = [bookshelf_n24_r0]
+bookshelf_n25_runs : TextRuns {
+    runs = [bookshelf_n25_r0]
 }
 
-bookshelf_n24_r0 : Run {
+bookshelf_n25_r0 : Run {
     form = Binding
-    binding = bookshelf_n24_r0_v
+    binding = bookshelf_n25_r0_v
 }
 
-bookshelf_n24_r0_v : Binding {
+bookshelf_n25_r0_v : Binding {
     expression = "s"
     dependencies = ["s"]
 }

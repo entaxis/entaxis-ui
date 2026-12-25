@@ -28,6 +28,7 @@ args:
                 <Paragraph id="name">Kept as {b.id}</Paragraph>
                 <Badge id="floor" facet="floor">{b.floor}</Badge>
               </RowHead>
+              <CopyButton id="copy" value={b.id}>Copy the name</CopyButton>
               <ChipRow id="subjects" label="Subjects">
                 <Each of={b.subjects} as="s" keyBy="index">
                   <Badge id="subject" facet="subject">{s}</Badge>

@@ -116,6 +116,8 @@ const MACHINE = new Set([
   "navigation", "load",
   // The rows a filter chooses from, the texts it reads and the count it writes (D187).
   "li", "tr", "tbody", "filter", "facet", "shown",
+  // A CopyButton (D239): the two cases of its messages.
+  "copied", "refused",
   // What says that nobody knows a list or a value, and the drawing it stands for (D227).
   "td", "meter",
   // A Stage (D236): its view and its frame, the state before its script runs, the types of the messages

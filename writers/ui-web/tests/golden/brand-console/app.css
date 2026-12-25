@@ -746,7 +746,7 @@ th[aria-sort="ascending"] > .ui-sort::after { content: "▲" / ""; }
 
 .ui-error:empty { display: none; }
 
-input[type="text"] {
+input[type="text"], .ui-field > textarea {
   font: inherit;
   font-size: var(--ui-text-control);
   color: inherit;
@@ -755,6 +755,8 @@ input[type="text"] {
   border-radius: var(--ui-radius-md);
   padding: var(--ui-space-sm) var(--ui-space-md);
 }
+
+.ui-field > textarea { resize: vertical; }
 
 input[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-error); }
 
@@ -1829,8 +1831,13 @@ body:has(.kit-site) { padding: 0; }
 
 .ui-filter-count { color: var(--ui-muted); font-size: var(--ui-text-small); }
 
+/* A button that copies a text (D239), and beside it what it says after a press: the text itself where
+   the browser did not take it, which breaks anywhere so that a long one keeps to its place. */
+.ui-copy { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--ui-space-xs); }
+.ui-copy-note { color: var(--ui-muted); font-size: var(--ui-text-small); overflow-wrap: anywhere; }
+
 @media (scripting: none) {
-  .ui-filter { display: none; }
+  .ui-filter, .ui-copy { display: none; }
 }
 
 .kit-site .kit-panel > .kit-filtered { margin: 0; }

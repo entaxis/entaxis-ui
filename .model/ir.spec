@@ -180,7 +180,9 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // from the data: in a row of actions a closed disclosure shows only while it
 // is available, and the first available one is the row's primary action; one
 // that holds an Available note is available too, and an absent or false
-// `available` leaves the notes to say it. `as` names the FormScope a form
+// `available` leaves the notes to say it. `opened` says whether a Disclosure is
+// open at first, a Bool known when the page is built; from then on the person
+// opens and closes it. `as` names the FormScope a form
 // binds for its content (JSX `as="form"`). `field` is the key of a control's
 // value in its form's draft (JSX `name`; 0.6.x FormControl.key); `required`
 // binds whether a TextField, a NaturalField or a Choice needs a value, which
@@ -197,7 +199,7 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // ListField's: the controls whose `field` is `key` and `value` in each give
 // that entry, and two entries of one key are refused by name;
 // `value` is the value an Option gives its Choice, else its resolved ID (0.6.x
-// Choice), the measured value of a meter, a Text of role Meter, and the value
+// Choice), the text a CopyButton copies, the measured value of a meter, a Text of role Meter, and the value
 // of a Bar or of a RingPart, each a number written as digits with an optional
 // point and digits. `language` names the language of a code block, a Text of
 // role Code (0.6.x CodeBlock `language`). `closedSet` names the closed set or
@@ -296,6 +298,7 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 //   or semantics.control == ActionButton
 //   or semantics.control == AccessNotice or semantics.control == Option
 //   or semantics.control == FilterCount
+//   or semantics.control == CopyButton
 //   implies kind == Text
 // A form key belongs to a control that holds a value, `required` to one
 // that may lack one, and a value to an option (0.6.x form_controls):
@@ -312,6 +315,7 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // present(required) implies semantics.control == TextField
 //   or semantics.control == NaturalField or semantics.control == Choice
 // present(value) implies semantics.control == Option
+//   or semantics.control == CopyButton
 //   or semantics.role == Meter or kind == Bar or kind == RingPart
 // A meter's range, parts and best value belong to a meter, which has its value
 // and its label:
@@ -346,7 +350,7 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // semantics.control == TextField. Needs `present` evaluated at check time.
 // Open: text, a destination, a capability, `enabled`, `available` and a
 // form scope appear only on the kinds that take them. Needs `present`
-// evaluated at check time. The writer holds `available` to a
+// evaluated at check time. The writer holds `available` and `opened` to a
 // Disclosure.
 // A layout container holds no bare text runs.
 // Open: a link or button contains no other interactive control.
@@ -475,6 +479,7 @@ severalRows(self.semantics, self.rows),
 !spec01::present(self.rows) || self.kind == ElementKind.Text,
 !spec01::present(self.enabled) || self.kind == ElementKind.Button,
 !spec01::present(self.available) || self.kind == ElementKind.Column,
+!spec01::present(self.opened) || self.kind == ElementKind.Column,
 !spec01::present(self.as) || self.kind == ElementKind.Column,
 !(self.kind == ElementKind.Column || self.kind == ElementKind.Row || self.kind == ElementKind.Grid || self.kind == ElementKind.Stack || self.kind == ElementKind.Scroll) || all(self.children, |c| c.form != BodyForm.TextRuns),
 noNestedControl(self.kind, self.children),
@@ -493,6 +498,7 @@ struct Element {
     capability: String?;
     enabled: Binding?;
     available: Binding?;
+    opened: Binding?;
     as: String?;
     field: TextRuns?;
     required: Binding?;
@@ -1070,7 +1076,7 @@ spec01::unique(self.content),
 !(self.control == Control.Option) || self.role == Role.Option,
 !(self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.CodeEditor) || self.role == Role.Field && spec01::trim(self.name) != "",
 !(self.control == Control.Checkbox) || self.role == Role.Checkbox,
-!(self.control == Control.SubmitButton || self.control == Control.ActionButton) || self.role == Role.Button,
+!(self.control == Control.SubmitButton || self.control == Control.ActionButton || self.control == Control.CopyButton) || self.role == Role.Button,
 !(self.control == Control.AccessNotice) || self.role == Role.Status,
 !(self.control == Control.CodeView) || self.role == Role.Code && spec01::trim(self.name) != "",
 !(self.control == Control.Form || self.control == Control.Tabs || self.control == Control.Tab || self.control == Control.Dialog || self.control == Control.Disclosure || self.control == Control.Menu || self.control == Control.Choice || self.control == Control.OptionalField || self.control == Control.ListField || self.control == Control.MapField) || self.kind == InstanceKind.Column && spec01::trim(self.name) != "" && spec01::nonempty(self.children),
@@ -1080,7 +1086,7 @@ spec01::trim(self.field) != "",
 !self.required || (self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.Choice),
 self.level >= spec01::natural(1) && self.level <= spec01::natural(6),
 !spec01::present(self.field) || (self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.CodeEditor || self.control == Control.Checkbox || self.control == Control.Choice || self.control == Control.OptionalField || self.control == Control.ListField || self.control == Control.MapField),
-!spec01::present(self.value) || (self.control == Control.Option || self.role == Role.Meter || self.kind == InstanceKind.Bar || self.kind == InstanceKind.RingPart),
+!spec01::present(self.value) || (self.control == Control.Option || self.control == Control.CopyButton || self.role == Role.Meter || self.kind == InstanceKind.Bar || self.kind == InstanceKind.RingPart),
 !spec01::present(self.level) || self.role == Role.Heading,
 !spec01::present(self.href) || spec01::absent(self.external),
 !spec01::present(self.language) || self.role == Role.Code,

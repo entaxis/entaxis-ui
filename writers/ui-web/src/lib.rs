@@ -644,15 +644,16 @@ fn recording(ir: &Ir, name: &str) -> Result<serde_json::Value, Refusal> {
 }
 
 /// Whether a live binding of a page reads and changes that page alone: rows
-/// that their filters choose, and the text that counts them (D187), and the
-/// drawing of a Stage (D236).
+/// that their filters choose, and the text that counts them (D187), the
+/// drawing of a Stage (D236), and a button that copies a text (D239).
 fn of_the_page(binding: &serde_json::Value) -> bool {
     binding.as_object().is_some_and(|b| {
         b.iter().all(|(name, value)| match name.as_str() {
-            "filtered" | "stage" => true,
-            "messages" => value
-                .as_object()
-                .is_some_and(|m| m.keys().all(|case| case == "shown")),
+            "filtered" | "stage" | "copy" => true,
+            "messages" => value.as_object().is_some_and(|m| {
+                m.keys()
+                    .all(|case| matches!(case.as_str(), "shown" | "copied" | "refused"))
+            }),
             _ => false,
         })
     })

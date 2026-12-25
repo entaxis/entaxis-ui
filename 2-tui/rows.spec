@@ -157,7 +157,7 @@ fn refusals(n: ui::Instance) -> List<String> {
         || n.control == ui::Control.CodeEditor || n.control == ui::Control.OptionalField
         || n.control == ui::Control.ListField || n.control == ui::Control.MapField
         || n.control == ui::Control.Filtered || n.control == ui::Control.Filter
-        || n.control == ui::Control.FilterCount { ["ui-unsupported: " + str(n.control) + at] }
+        || n.control == ui::Control.FilterCount || n.control == ui::Control.CopyButton { ["ui-unsupported: " + str(n.control) + at] }
         else { [] };
     let change = if any(n.actions, |e| e.event == ui::UiEvent.Change) {
         ["ui-unsupported: a Change event" + at]

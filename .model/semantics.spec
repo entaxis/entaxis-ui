@@ -29,10 +29,11 @@ enum Role { Link, Button, Heading, Subheading, Paragraph, Code, Group, Collectio
 // CodeView, a block of lines of code shown with their highlight classes and a
 // check's markers; Filtered, a group of rows and the filters that choose which
 // of them show, Filter, a choice of one value of a facet of the rows, and
-// FilterCount, the text that says how many rows show). Behavior belongs to the
-// portable tree; a theme only changes its presentation.
+// FilterCount, the text that says how many rows show; CopyButton, a button that
+// puts its value, a text, where the person can paste it from). Behavior belongs
+// to the portable tree; a theme only changes its presentation.
 #[seq(118)]
-enum Control { Form, TextField, NaturalField, IntegerField, DecimalField, DurationField, Checkbox, SubmitButton, ActionButton, AccessNotice, Tabs, Tab, Dialog, Disclosure, Menu, Summary, Collection, Choice, Option, OptionalField, ListField, MapField, CodeEditor, CodeView, Filtered, Filter, FilterCount }
+enum Control { Form, TextField, NaturalField, IntegerField, DecimalField, DurationField, Checkbox, SubmitButton, ActionButton, AccessNotice, Tabs, Tab, Dialog, Disclosure, Menu, Summary, Collection, Choice, Option, OptionalField, ListField, MapField, CodeEditor, CodeView, Filtered, Filter, FilterCount, CopyButton }
 
 // The semantics of an element: its role, control, accessible name, the texts
 // of the buttons of a list or a map that add and remove an entry (`addLabel`,
@@ -63,7 +64,8 @@ enum Control { Form, TextField, NaturalField, IntegerField, DecimalField, Durati
 // note that the data's text changed under the person's draft; a CodeView the
 // same but `changed`; a TextField `changed`, where it takes its first text
 // from the data; a FilterCount `shown` (`shown`, `total`), how many of the
-// rows show; a Table and a Collection `empty` (none), the line while it has no
+// rows show; a CopyButton `copied` (none) and `refused` (`text`), what it says
+// after a press, the second with the text it could not copy; a Table and a Collection `empty` (none), the line while it has no
 // row or no entry; a Form the texts of its scope's `error`, as a Query's
 // (ir.spec) and `timeout` (none) when no answer arrives within the use's
 // timeout, and the texts of its `note`, `unknown` and `repeated` (none;
@@ -98,7 +100,7 @@ fn headingLevel(level: Binding?) -> Bool;
 !(self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.CodeEditor) || self.role == Role.Field,
 !(self.control == Control.CodeView) || self.role == Role.Code,
 !(self.control == Control.Checkbox) || self.role == Role.Checkbox,
-!(self.control == Control.SubmitButton || self.control == Control.ActionButton) || self.role == Role.Button,
+!(self.control == Control.SubmitButton || self.control == Control.ActionButton || self.control == Control.CopyButton) || self.role == Role.Button,
 !(self.control == Control.AccessNotice || self.control == Control.FilterCount) || self.role == Role.Status,
 !self.decorative || spec01::absent(self.role) && spec01::absent(self.label),
 !(self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.CodeEditor || self.control == Control.CodeView || self.control == Control.Form || self.control == Control.Dialog || self.control == Control.Choice || self.control == Control.Tabs || self.control == Control.Tab || self.control == Control.Collection || self.control == Control.OptionalField || self.control == Control.ListField || self.control == Control.MapField || self.control == Control.Menu || self.control == Control.Filter) || spec01::present(self.label),
@@ -118,8 +120,10 @@ spec01::unique(map(self.messages, |item| item.code)),
 !(self.control == Control.CodeEditor) || spec01::contains(map(self.messages, |item| item.code), "heading") && spec01::contains(map(self.messages, |item| item.code), "error") && spec01::contains(map(self.messages, |item| item.code), "warning") && spec01::contains(map(self.messages, |item| item.code), "note") && spec01::contains(map(self.messages, |item| item.code), "marker") && spec01::contains(map(self.messages, |item| item.code), "changed"),
 !(self.control == Control.CodeView) || spec01::contains(map(self.messages, |item| item.code), "heading") && spec01::contains(map(self.messages, |item| item.code), "error") && spec01::contains(map(self.messages, |item| item.code), "warning") && spec01::contains(map(self.messages, |item| item.code), "note") && spec01::contains(map(self.messages, |item| item.code), "marker"),
 !(self.control == Control.FilterCount) || spec01::contains(map(self.messages, |item| item.code), "shown"),
-all(self.messages, |m| self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.ListField || self.control == Control.MapField || self.control == Control.OptionalField || self.control == Control.CodeEditor || self.control == Control.CodeView || self.control == Control.FilterCount || self.control == Control.Collection || self.control == Control.Form),
+!(self.control == Control.CopyButton) || spec01::contains(map(self.messages, |item| item.code), "copied") && spec01::contains(map(self.messages, |item| item.code), "refused"),
+all(self.messages, |m| self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.ListField || self.control == Control.MapField || self.control == Control.OptionalField || self.control == Control.CodeEditor || self.control == Control.CodeView || self.control == Control.FilterCount || self.control == Control.CopyButton || self.control == Control.Collection || self.control == Control.Form),
 all(self.messages, |m| !(self.control == Control.FilterCount) || m.code == "shown"),
+all(self.messages, |m| !(self.control == Control.CopyButton) || (m.code == "copied" || m.code == "refused")),
 all(self.messages, |m| !(self.control == Control.Collection) || m.code == "empty"),
 all(self.messages, |m| !(self.control == Control.TextField) || m.code == "changed"),
 all(self.messages, |m| !(self.control == Control.NaturalField) || m.code == "above"),

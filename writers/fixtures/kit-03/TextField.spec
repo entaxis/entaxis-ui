@@ -4,10 +4,10 @@ package ui::kit;
 
 use ui;
 
-// A single-line text field, required unless required is false; the draft holds its text under its form key. Put the instructions in the body. Given initial, the draft starts from that text of the data and follows it until the person edits it; then a poll never overwrites it, and changedMessage notes that the data changed under it.
+// A text field, required unless required is false; the draft holds its text under its form key. It has one line, or with rows that many, and then takes line breaks. Put the instructions in the body. Given initial, the draft starts from that text of the data and follows it until the person edits it; then a poll never overwrites it, and changedMessage notes that the data changed under it.
 Component kitTextField {
     symbol: "TextField";
-    parameters: [kitTextField_p_id, kitTextField_p_name, kitTextField_p_label, kitTextField_p_required, kitTextField_p_initial, kitTextField_p_changedMessage];
+    parameters: [kitTextField_p_id, kitTextField_p_name, kitTextField_p_label, kitTextField_p_required, kitTextField_p_rows, kitTextField_p_initial, kitTextField_p_changedMessage];
     slots: [kitTextField_s_children];
     body: kitTextField_n0;
 }
@@ -30,6 +30,11 @@ Parameter kitTextField_p_label {
 Parameter kitTextField_p_required {
     name: "required";
     valueType: "Bool";
+}
+
+Parameter kitTextField_p_rows {
+    name: "rows";
+    valueType: "Option<Natural>";
 }
 
 Parameter kitTextField_p_initial {
@@ -61,6 +66,7 @@ Element kitTextField_n0_el {
     field: kitTextField_n0_name;
     required: kitTextField_n0_required;
     initial: kitTextField_n0_initial;
+    rows: kitTextField_n0_rows;
     appearance: kitTextField_n0_app;
     semantics: kitTextField_n0_sem;
 }
@@ -105,6 +111,11 @@ Binding kitTextField_n0_required {
 Binding kitTextField_n0_initial {
     expression: "initial";
     dependencies: ["initial"];
+}
+
+Binding kitTextField_n0_rows {
+    expression: "rows";
+    dependencies: ["rows"];
 }
 
 Appearance kitTextField_n0_app {

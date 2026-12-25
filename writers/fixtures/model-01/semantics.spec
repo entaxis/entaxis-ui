@@ -33,9 +33,10 @@ type Role = Link | Button | Heading | Subheading | Paragraph | Code | Group | Co
 # highlight classes and a check's markers, D135; Filtered, a group of rows
 # and the filters that choose which of them show, Filter, a choice of one
 # value of a facet of the rows, and FilterCount, the text that says how many
-# rows show, D187). Behavior belongs to the portable tree; a theme only
-# changes its presentation.
-type Control = Form | TextField | NaturalField | IntegerField | DecimalField | DurationField | Checkbox | SubmitButton | ActionButton | AccessNotice | Tabs | Tab | Dialog | Disclosure | Menu | Summary | Collection | Choice | Option | OptionalField | ListField | MapField | CodeEditor | CodeView | Filtered | Filter | FilterCount
+# rows show, D187; CopyButton, a button that puts its value, a text, where
+# the person can paste it from, D239). Behavior belongs to the portable tree;
+# a theme only changes its presentation.
+type Control = Form | TextField | NaturalField | IntegerField | DecimalField | DurationField | Checkbox | SubmitButton | ActionButton | AccessNotice | Tabs | Tab | Dialog | Disclosure | Menu | Summary | Collection | Choice | Option | OptionalField | ListField | MapField | CodeEditor | CodeView | Filtered | Filter | FilterCount | CopyButton
 
 # The semantics of an element: its role, control, accessible name, the
 # texts of the buttons of a list or a map that add and remove an entry
@@ -70,7 +71,9 @@ type Control = Form | TextField | NaturalField | IntegerField | DecimalField | D
 # `changed` (`label`), the note that the data's text changed under the
 # person's draft (D136); a CodeView the same but `changed` (D135); a
 # TextField `changed`, where it takes its first text from the data; a
-# FilterCount `shown` (`shown`, `total`), how many of the rows show; a Table
+# FilterCount `shown` (`shown`, `total`), how many of the rows show; a
+# CopyButton `copied` (none) and `refused` (`text`), what it says after a
+# press, the second with the text it could not copy (D239); a Table
 # and a Collection `empty` (none), the line while it has no row or no entry
 # (D225); a Form the
 # texts of its scope's `error`, as a Query's (ir.spec)
@@ -98,7 +101,7 @@ type Semantics {
     check control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == CodeEditor implies role == Field
     check control == CodeView implies role == Code
     check control == Checkbox implies role == Checkbox
-    check control == SubmitButton or control == ActionButton implies role == Button
+    check control == SubmitButton or control == ActionButton or control == CopyButton implies role == Button
     check control == AccessNotice or control == FilterCount implies role == Status
     # Open: a decorative element has no role and no label, and a text,
     # natural, integer, decimal or duration field, a form, a dialog, a
@@ -131,8 +134,10 @@ type Semantics {
     check control == CodeEditor implies contains(messages.code, "heading") and contains(messages.code, "error") and contains(messages.code, "warning") and contains(messages.code, "note") and contains(messages.code, "marker") and contains(messages.code, "changed")
     check control == CodeView implies contains(messages.code, "heading") and contains(messages.code, "error") and contains(messages.code, "warning") and contains(messages.code, "note") and contains(messages.code, "marker")
     check control == FilterCount implies contains(messages.code, "shown")
-    check all m in messages : control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == ListField or control == MapField or control == OptionalField or control == CodeEditor or control == CodeView or control == FilterCount or control == Collection or control == Form
+    check control == CopyButton implies contains(messages.code, "copied") and contains(messages.code, "refused")
+    check all m in messages : control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == ListField or control == MapField or control == OptionalField or control == CodeEditor or control == CodeView or control == FilterCount or control == CopyButton or control == Collection or control == Form
     check all m in messages : control == FilterCount implies m.code == "shown"
+    check all m in messages : control == CopyButton implies m.code == "copied" or m.code == "refused"
     check all m in messages : control == Collection implies m.code == "empty"
     check all m in messages : control == TextField implies m.code == "changed"
     check all m in messages : control == NaturalField implies m.code == "above"

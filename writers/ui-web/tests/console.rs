@@ -1861,35 +1861,6 @@ fn forms_the_writer_does_not_render_are_refused_by_name() {
     }
 }
 
-/// `ui::Element.rows` (`.model/ir.spec`), which writers/fixtures/model-01
-/// does not have: the first text of a field takes its name in the checked
-/// model.
-#[test]
-fn a_field_with_several_lines_is_refused_by_name() {
-    let mut m = model(
-        &[],
-        &[(
-            "probe.spec",
-            &probe(
-                "Binding, Body, Component, Element, Page, Semantics",
-                &format!(
-                    "{ELEMENT}\nprobe_el : Element {{\n    id = \"root\"\n    kind = Text\n    initial = probe_b\n    semantics = probe_sem\n}}\n\nprobe_sem : Semantics {{\n    role = Field\n    control = TextField\n}}\n\nprobe_b : Binding {{\n    expression = \"7\"\n    resultType = \"Natural\"\n}}\n"
-                ),
-            ),
-        )],
-    );
-    let field = m
-        .instances
-        .iter_mut()
-        .flat_map(|i| i.values.iter_mut())
-        .find(|a| a.field == "initial")
-        .expect("the first text of the field");
-    field.field = "rows".into();
-    let r = refusal(&m);
-    assert_eq!(r.code, "ui-web-unsupported", "{}", r.message);
-    assert!(r.message.contains("`rows`"), "{}", r.message);
-}
-
 /// A page whose one element is a Link to `href`, a literal.
 fn link(href: &str) -> String {
     probe(

@@ -95,6 +95,10 @@ const TEXT_FIELD: &[Code] = &[("changed", &["label"])];
 /// A FilterCount (D187): how many of the rows show.
 const FILTER_COUNT: &[Code] = &[("shown", &["shown", "total"])];
 
+/// A CopyButton (D239): that it copied, and that the browser refused, with the
+/// text the reader then takes by hand.
+const COPY_BUTTON: &[Code] = &[("copied", &[]), ("refused", &["text"])];
+
 /// A Line (D219): the text of what it shows, for a reader without it.
 pub(crate) const LINE: &[Code] = &[("past", &["first", "last", "lowest", "highest"])];
 
@@ -171,6 +175,7 @@ pub(crate) fn codes(control: &str) -> Option<&'static [Code]> {
         "CodeEditor" => Some(CODE_EDITOR),
         "CodeView" => Some(CODE_VIEW),
         "FilterCount" => Some(FILTER_COUNT),
+        "CopyButton" => Some(COPY_BUTTON),
         "Collection" => Some(EMPTY),
         "Form" => Some(FORM),
         _ => None,

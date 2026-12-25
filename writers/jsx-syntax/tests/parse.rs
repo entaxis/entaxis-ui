@@ -524,7 +524,7 @@ fn every_kit_component_is_in_the_kit_extension() {
         assert_eq!(c.root.preorder().len(), 1 + root.children.len(), "{name}");
         names.push(name);
     }
-    assert_eq!(names.len(), 118);
+    assert_eq!(names.len(), 119);
 }
 
 #[test]
@@ -532,23 +532,24 @@ fn textfield_has_the_spans_of_its_source() {
     let src = text("kit/TextField.jsx");
     let c = parse(&src).component.expect("TextField reads");
     let at = |s: jsx_syntax::Span| (s.start, s.end);
-    assert_eq!(at(c.span), (0, 742));
+    assert_eq!(at(c.span), (0, 835));
     let params: Vec<(u32, u32)> = c.parameters().iter().map(|p| at(p.span)).collect();
     assert_eq!(
         params,
         [
-            (352, 360),
-            (363, 373),
-            (376, 387),
-            (390, 404),
-            (407, 428),
-            (431, 539)
+            (409, 417),
+            (420, 430),
+            (433, 444),
+            (447, 461),
+            (464, 485),
+            (488, 509),
+            (512, 620)
         ]
     );
     let slot = c.slot().expect("a slot");
     assert_eq!(
         (at(slot.span), at(slot.name_span), at(slot.type_span)),
-        ((542, 556), (542, 550), (552, 556))
+        ((623, 637), (623, 631), (633, 637))
     );
     let Node::Element(text) = &c.root else {
         panic!("a Text")
@@ -556,7 +557,7 @@ fn textfield_has_the_spans_of_its_source() {
     assert_eq!(text.kind, PortableKind::Text);
     assert_eq!(
         (at(text.tag.span), at(text.tag.start_tag)),
-        ((561, 741), (561, 724))
+        ((642, 834), (642, 817))
     );
     let attrs: Vec<(&str, (u32, u32))> = text
         .attributes
@@ -566,27 +567,28 @@ fn textfield_has_the_spans_of_its_source() {
     assert_eq!(
         attrs,
         [
-            ("id", (567, 574)),
-            ("role", (575, 587)),
-            ("control", (588, 607)),
-            ("variant", (608, 627)),
-            ("label", (628, 641)),
-            ("name", (642, 653)),
-            ("required", (654, 673)),
-            ("initial", (674, 691)),
-            ("changedMessage", (692, 723)),
+            ("id", (648, 655)),
+            ("role", (656, 668)),
+            ("control", (669, 688)),
+            ("variant", (689, 708)),
+            ("label", (709, 722)),
+            ("name", (723, 734)),
+            ("required", (735, 754)),
+            ("rows", (755, 766)),
+            ("initial", (767, 784)),
+            ("changedMessage", (785, 816)),
         ]
     );
     let Value::Expr { expr, braces } = &text.attribute("id").expect("id").value else {
         panic!("a bound id")
     };
-    assert_eq!((at(*braces), at(expr.span())), ((570, 574), (571, 573)));
+    assert_eq!((at(*braces), at(expr.span())), ((651, 655), (652, 654)));
     let body = text.text.as_ref().expect("a text");
-    assert_eq!(at(body.span), (724, 734));
+    assert_eq!(at(body.span), (817, 827));
     assert_eq!(
         body.runs,
         [TextRun::Children {
-            span: jsx_syntax::Span::new(724, 734)
+            span: jsx_syntax::Span::new(817, 827)
         }]
     );
 }

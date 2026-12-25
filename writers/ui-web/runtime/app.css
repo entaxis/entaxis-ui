@@ -645,7 +645,7 @@ th[aria-sort="ascending"] > .ui-sort::after { content: "▲" / ""; }
 
 .ui-error:empty { display: none; }
 
-input[type="text"] {
+input[type="text"], .ui-field > textarea {
   font: inherit;
   font-size: var(--ui-text-control);
   color: inherit;
@@ -654,6 +654,8 @@ input[type="text"] {
   border-radius: var(--ui-radius-md);
   padding: var(--ui-space-sm) var(--ui-space-md);
 }
+
+.ui-field > textarea { resize: vertical; }
 
 input[aria-invalid="true"] { border: var(--ui-border-strong) solid var(--ui-error); }
 

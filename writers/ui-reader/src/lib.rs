@@ -71,7 +71,7 @@ pub const READER: &str = "jsx";
 /// input of one of these names is that kit component, written as the
 /// instance `kit<Name>` (D18, IR-8), so `spec read jsx kit` writes the kit
 /// and every call of it resolves without the kit among the inputs.
-pub const KIT: [&str; 118] = [
+pub const KIT: [&str; 119] = [
     "AccessNotice",
     "ActionButton",
     "ActionRow",
@@ -91,6 +91,7 @@ pub const KIT: [&str; 118] = [
     "CodeEditor",
     "CodeView",
     "Collection",
+    "CopyButton",
     "DataTable",
     "DecimalField",
     "DeclaredTable",
@@ -198,10 +199,10 @@ pub const KIT: [&str; 118] = [
 const METER: [&str; 5] = ["min", "max", "low", "high", "optimum"];
 
 /// The attributes of a code editor and a code view, each a binding on its
-/// Text, a line's points (D219), the times of a Time (D221) and the figure of a
+/// Text, the lines of a text field (D240), a line's points (D219), the times of a Time (D221) and the figure of a
 /// Cell (D222), written as the Element's field of its name (D129, D131, D134 to
 /// D136).
-const BOUND_ATTRIBUTES: [&str; 13] = [
+const BOUND_ATTRIBUTES: [&str; 14] = [
     "number",
     "duration",
     "digits",
@@ -215,6 +216,7 @@ const BOUND_ATTRIBUTES: [&str; 13] = [
     "lines",
     "file",
     "initial",
+    "rows",
 ];
 
 /// The reader's one option: the package every unit of the request declares
@@ -1421,6 +1423,10 @@ impl<'a> Lower<'a> {
         if get("available").is_some() {
             fields.push(("available", format!("{n}_available")));
         }
+        // Whether it is open at first (records/console-design.md D241).
+        if get("opened").is_some() {
+            fields.push(("opened", format!("{n}_opened")));
+        }
         // The value of a Stage goes to its script (records/console-design.md D236).
         let stage = e.kind == PortableKind::Stage;
         if get("value").is_some() && !stage {
@@ -1523,6 +1529,13 @@ impl<'a> Lower<'a> {
         }) = get("available")
         {
             self.binding(format!("{n}_available"), expr, None);
+        }
+        if let Some(Attribute {
+            value: Value::Expr { expr, .. },
+            ..
+        }) = get("opened")
+        {
+            self.binding(format!("{n}_opened"), expr, None);
         }
         if let Some(a) = get("value").filter(|_| !stage) {
             self.attribute_runs(format!("{n}_value"), a);

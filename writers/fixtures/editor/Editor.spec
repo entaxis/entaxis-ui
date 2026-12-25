@@ -194,7 +194,7 @@ editor_n3_a_id : Argument {
 
 editor_n3_children : SlotFill {
     slot = "children"
-    content = [editor_n4, editor_n6, editor_n16]
+    content = [editor_n4, editor_n6, editor_n17, editor_n18]
 }
 
 editor_n4 : Body {
@@ -271,7 +271,7 @@ editor_n6_el : Element {
     appearance = editor_n6_app
     semantics = editor_n6_sem
     events = [editor_n6_submit]
-    children = [editor_n7, editor_n8, editor_n9, editor_n10, editor_n11]
+    children = [editor_n7, editor_n8, editor_n9, editor_n10, editor_n11, editor_n12]
 }
 
 editor_n6_app : Appearance {
@@ -693,15 +693,47 @@ editor_n10 : Body {
 }
 
 editor_n10_call : Call {
-    component = ui::kit::kitSubmitButton
-    arguments = [editor_n10_a_id]
+    component = ui::kit::kitTextField
+    arguments = [editor_n10_a_id, editor_n10_a_name, editor_n10_a_label, editor_n10_a_required, editor_n10_a_rows]
     slots = [editor_n10_children]
 }
 
 editor_n10_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "save"
+    literal = "remark"
+}
+
+editor_n10_a_name : Argument {
+    parameter = "name"
+    form = Literal
+    literal = "remark"
+}
+
+editor_n10_a_label : Argument {
+    parameter = "label"
+    form = Literal
+    literal = "Remark"
+}
+
+editor_n10_a_required : Argument {
+    parameter = "required"
+    form = Binding
+    value = editor_n10_a_required_v
+}
+
+editor_n10_a_required_v : Binding {
+    expression = "false"
+}
+
+editor_n10_a_rows : Argument {
+    parameter = "rows"
+    form = Binding
+    value = editor_n10_a_rows_v
+}
+
+editor_n10_a_rows_v : Binding {
+    expression = "3"
 }
 
 editor_n10_children : SlotFill {
@@ -720,7 +752,7 @@ editor_n10_runs : TextRuns {
 
 editor_n10_r0 : Run {
     form = Literal
-    literal = "Save and check"
+    literal = "What to look at, in as many lines as it takes."
 }
 
 editor_n11 : Body {
@@ -729,7 +761,7 @@ editor_n11 : Body {
 }
 
 editor_n11_call : Call {
-    component = ui::kit::kitStack
+    component = ui::kit::kitSubmitButton
     arguments = [editor_n11_a_id]
     slots = [editor_n11_children]
 }
@@ -737,28 +769,48 @@ editor_n11_call : Call {
 editor_n11_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "answer"
+    literal = "save"
 }
 
 editor_n11_children : SlotFill {
     slot = "children"
-    content = [editor_n12]
+    content = [editor_n11_text]
+}
+
+editor_n11_text : Body {
+    form = TextRuns
+    runs = editor_n11_runs
+}
+
+editor_n11_runs : TextRuns {
+    runs = [editor_n11_r0]
+}
+
+editor_n11_r0 : Run {
+    form = Literal
+    literal = "Save and check"
 }
 
 editor_n12 : Body {
-    form = Choose
-    choose = editor_n12_choose
+    form = Call
+    call = editor_n12_call
 }
 
-editor_n12_choose : Choose {
-    predicate = editor_n12_test
-    thenBody = editor_n13
+editor_n12_call : Call {
+    component = ui::kit::kitStack
+    arguments = [editor_n12_a_id]
+    slots = [editor_n12_children]
 }
 
-editor_n12_test : Binding {
-    expression = "form.phase == Failed"
-    resultType = "Bool"
-    dependencies = ["form.phase"]
+editor_n12_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "answer"
+}
+
+editor_n12_children : SlotFill {
+    slot = "children"
+    content = [editor_n13]
 }
 
 editor_n13 : Body {
@@ -769,74 +821,29 @@ editor_n13 : Body {
 editor_n13_choose : Choose {
     predicate = editor_n13_test
     thenBody = editor_n14
-    elseBody = editor_n15
 }
 
 editor_n13_test : Binding {
-    expression = "form.note != \"\""
+    expression = "form.phase == Failed"
     resultType = "Bool"
-    dependencies = ["form.note"]
+    dependencies = ["form.phase"]
 }
 
 editor_n14 : Body {
-    form = Call
-    call = editor_n14_call
+    form = Choose
+    choose = editor_n14_choose
 }
 
-editor_n14_call : Call {
-    component = ui::kit::kitAccessNotice
-    arguments = [editor_n14_a_id]
-    slots = [editor_n14_children]
+editor_n14_choose : Choose {
+    predicate = editor_n14_test
+    thenBody = editor_n15
+    elseBody = editor_n16
 }
 
-editor_n14_a_id : Argument {
-    parameter = "id"
-    form = Literal
-    literal = "unknown"
-}
-
-editor_n14_children : SlotFill {
-    slot = "children"
-    content = [editor_n14_text]
-}
-
-editor_n14_text : Body {
-    form = TextRuns
-    runs = editor_n14_runs
-}
-
-editor_n14_runs : TextRuns {
-    runs = [editor_n14_r0, editor_n14_r1, editor_n14_r2, editor_n14_r3]
-}
-
-editor_n14_r0 : Run {
-    form = Binding
-    binding = editor_n14_r0_v
-}
-
-editor_n14_r0_v : Binding {
-    expression = "form.note"
+editor_n14_test : Binding {
+    expression = "form.note != \"\""
+    resultType = "Bool"
     dependencies = ["form.note"]
-}
-
-editor_n14_r1 : Run {
-    form = Literal
-    literal = " ("
-}
-
-editor_n14_r2 : Run {
-    form = Binding
-    binding = editor_n14_r2_v
-}
-
-editor_n14_r2_v : Binding {
-    expression = "form.error"
-    dependencies = ["form.error"]
-}
-
-editor_n14_r3 : Run {
-    form = Literal
-    literal = ")"
 }
 
 editor_n15 : Body {
@@ -853,7 +860,7 @@ editor_n15_call : Call {
 editor_n15_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "failed"
+    literal = "unknown"
 }
 
 editor_n15_children : SlotFill {
@@ -867,22 +874,37 @@ editor_n15_text : Body {
 }
 
 editor_n15_runs : TextRuns {
-    runs = [editor_n15_r0, editor_n15_r1]
+    runs = [editor_n15_r0, editor_n15_r1, editor_n15_r2, editor_n15_r3]
 }
 
 editor_n15_r0 : Run {
-    form = Literal
-    literal = "Could not save: "
+    form = Binding
+    binding = editor_n15_r0_v
+}
+
+editor_n15_r0_v : Binding {
+    expression = "form.note"
+    dependencies = ["form.note"]
 }
 
 editor_n15_r1 : Run {
-    form = Binding
-    binding = editor_n15_r1_v
+    form = Literal
+    literal = " ("
 }
 
-editor_n15_r1_v : Binding {
+editor_n15_r2 : Run {
+    form = Binding
+    binding = editor_n15_r2_v
+}
+
+editor_n15_r2_v : Binding {
     expression = "form.error"
     dependencies = ["form.error"]
+}
+
+editor_n15_r3 : Run {
+    form = Literal
+    literal = ")"
 }
 
 editor_n16 : Body {
@@ -891,54 +913,15 @@ editor_n16 : Body {
 }
 
 editor_n16_call : Call {
-    component = ui::kit::kitCodeView
-    arguments = [editor_n16_a_id, editor_n16_a_label, editor_n16_a_lines, editor_n16_a_file, editor_n16_a_markers]
+    component = ui::kit::kitAccessNotice
+    arguments = [editor_n16_a_id]
     slots = [editor_n16_children]
 }
 
 editor_n16_a_id : Argument {
     parameter = "id"
     form = Literal
-    literal = "view"
-}
-
-editor_n16_a_label : Argument {
-    parameter = "label"
-    form = Literal
-    literal = "Checked source"
-}
-
-editor_n16_a_lines : Argument {
-    parameter = "lines"
-    form = Binding
-    value = editor_n16_a_lines_v
-}
-
-editor_n16_a_lines_v : Binding {
-    expression = "check.data.source.lines"
-    dependencies = ["check.data.source.lines"]
-}
-
-editor_n16_a_file : Argument {
-    parameter = "file"
-    form = Binding
-    value = editor_n16_a_file_v
-}
-
-editor_n16_a_file_v : Binding {
-    expression = "check.data.source.path"
-    dependencies = ["check.data.source.path"]
-}
-
-editor_n16_a_markers : Argument {
-    parameter = "markers"
-    form = Binding
-    value = editor_n16_a_markers_v
-}
-
-editor_n16_a_markers_v : Binding {
-    expression = "check.data.diagnostics"
-    dependencies = ["check.data.diagnostics"]
+    literal = "failed"
 }
 
 editor_n16_children : SlotFill {
@@ -952,10 +935,148 @@ editor_n16_text : Body {
 }
 
 editor_n16_runs : TextRuns {
-    runs = [editor_n16_r0]
+    runs = [editor_n16_r0, editor_n16_r1]
 }
 
 editor_n16_r0 : Run {
+    form = Literal
+    literal = "Could not save: "
+}
+
+editor_n16_r1 : Run {
+    form = Binding
+    binding = editor_n16_r1_v
+}
+
+editor_n16_r1_v : Binding {
+    expression = "form.error"
+    dependencies = ["form.error"]
+}
+
+editor_n17 : Body {
+    form = Call
+    call = editor_n17_call
+}
+
+editor_n17_call : Call {
+    component = ui::kit::kitCopyButton
+    arguments = [editor_n17_a_id, editor_n17_a_value, editor_n17_a_label]
+    slots = [editor_n17_children]
+}
+
+editor_n17_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "path"
+}
+
+editor_n17_a_value : Argument {
+    parameter = "value"
+    form = Binding
+    value = editor_n17_a_value_v
+}
+
+editor_n17_a_value_v : Binding {
+    expression = "check.data.source.path"
+    dependencies = ["check.data.source.path"]
+}
+
+editor_n17_a_label : Argument {
+    parameter = "label"
+    form = Literal
+    literal = "Copy the path of the source"
+}
+
+editor_n17_children : SlotFill {
+    slot = "children"
+    content = [editor_n17_text]
+}
+
+editor_n17_text : Body {
+    form = TextRuns
+    runs = editor_n17_runs
+}
+
+editor_n17_runs : TextRuns {
+    runs = [editor_n17_r0]
+}
+
+editor_n17_r0 : Run {
+    form = Literal
+    literal = "Copy the path"
+}
+
+editor_n18 : Body {
+    form = Call
+    call = editor_n18_call
+}
+
+editor_n18_call : Call {
+    component = ui::kit::kitCodeView
+    arguments = [editor_n18_a_id, editor_n18_a_label, editor_n18_a_lines, editor_n18_a_file, editor_n18_a_markers]
+    slots = [editor_n18_children]
+}
+
+editor_n18_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "view"
+}
+
+editor_n18_a_label : Argument {
+    parameter = "label"
+    form = Literal
+    literal = "Checked source"
+}
+
+editor_n18_a_lines : Argument {
+    parameter = "lines"
+    form = Binding
+    value = editor_n18_a_lines_v
+}
+
+editor_n18_a_lines_v : Binding {
+    expression = "check.data.source.lines"
+    dependencies = ["check.data.source.lines"]
+}
+
+editor_n18_a_file : Argument {
+    parameter = "file"
+    form = Binding
+    value = editor_n18_a_file_v
+}
+
+editor_n18_a_file_v : Binding {
+    expression = "check.data.source.path"
+    dependencies = ["check.data.source.path"]
+}
+
+editor_n18_a_markers : Argument {
+    parameter = "markers"
+    form = Binding
+    value = editor_n18_a_markers_v
+}
+
+editor_n18_a_markers_v : Binding {
+    expression = "check.data.diagnostics"
+    dependencies = ["check.data.diagnostics"]
+}
+
+editor_n18_children : SlotFill {
+    slot = "children"
+    content = [editor_n18_text]
+}
+
+editor_n18_text : Body {
+    form = TextRuns
+    runs = editor_n18_runs
+}
+
+editor_n18_runs : TextRuns {
+    runs = [editor_n18_r0]
+}
+
+editor_n18_r0 : Run {
     form = Literal
     literal = "The source as the last check read it."
 }

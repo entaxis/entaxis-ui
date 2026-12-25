@@ -844,31 +844,37 @@ fn element(
             }
             // A code editor's and a code view's markers, lines and file, the
             // Tab key's indentation and a draft's first text (D129, D131, D134
-            // to D136), on its Text, each a binding.
-            "markers" | "tabIndents" | "lines" | "file" | "initial"
+            // to D136), and the lines of a text field (D240), on its Text, each
+            // a binding.
+            "markers" | "tabIndents" | "lines" | "file" | "initial" | "rows"
                 if kind != PortableKind::Text =>
             {
                 Some(undeclared(&a.name, a.span))
             }
-            "markers" | "tabIndents" | "lines" | "file" | "initial" if literal => Some(portable(
-                format!(
-                    "{} takes an expression: {}",
-                    a.name,
-                    match a.name.as_str() {
-                        "markers" => "markers={check.data.markers}",
-                        "tabIndents" => "tabIndents={true}",
-                        "lines" => "lines={source.data.lines}",
-                        "file" => "file={source.data.path}",
-                        _ => "initial={source.data.text}",
-                    }
-                ),
-                Class::Unsupported,
-                a.span,
-            )),
+            "markers" | "tabIndents" | "lines" | "file" | "initial" | "rows" if literal => {
+                Some(portable(
+                    format!(
+                        "{} takes an expression: {}",
+                        a.name,
+                        match a.name.as_str() {
+                            "markers" => "markers={check.data.markers}",
+                            "tabIndents" => "tabIndents={true}",
+                            "lines" => "lines={source.data.lines}",
+                            "file" => "file={source.data.path}",
+                            "rows" => "rows={4}",
+                            _ => "initial={source.data.text}",
+                        }
+                    ),
+                    Class::Unsupported,
+                    a.span,
+                ))
+            }
             // The texts of a list's and a map's buttons (D80), the closed set
             // of a Choice's members (D150), a Disclosure's accessible name
-            // (D152) and its availability (D173), on its Column.
+            // (D152), its availability (D173) and whether it is open at first
+            // (D241), on its Column.
             "addLabel" | "removeLabel" | "closedSet" | "accessibleName" | "available"
+            | "opened"
                 if kind != PortableKind::Column =>
             {
                 Some(undeclared(&a.name, a.span))
@@ -897,7 +903,7 @@ fn element(
                 Class::Invalid,
                 a.span,
             )),
-            "required" | "available" if literal => Some(portable(
+            "required" | "available" | "opened" if literal => Some(portable(
                 format!("{} takes {{true}}, {{false}} or an expression", a.name),
                 Class::Unsupported,
                 a.span,
@@ -925,7 +931,7 @@ fn element(
             | "addLabel" | "removeLabel" | "closedSet" | "accessibleName" | "available"
             | "facet" | "name" | "value" | "required" | "level" | "language" | "min" | "max"
             | "low" | "high" | "optimum" | "markers" | "tabIndents" | "lines" | "file"
-            | "initial" | "onPress" | "onSubmit" | "onChange" => None,
+            | "initial" | "rows" | "opened" | "onPress" | "onSubmit" | "onChange" => None,
             "key" => {
                 match key(a, parent) {
                     Ok(k) => the_key = Some(k),

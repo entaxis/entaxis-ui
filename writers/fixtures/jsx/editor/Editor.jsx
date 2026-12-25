@@ -14,6 +14,7 @@ args:
         <TextField id="caption" name="caption" label="Caption" required={false} initial={check.data.caption}>A line that names the unit.</TextField>
         <CodeEditor id="source" name="source" label="Source" initial={check.data.source.text} lines={check.data.source.lines} file={check.data.source.path} markers={check.data.diagnostics} tabIndents={true}>The unit to check. Tab indents; press Escape, then Tab, to move on.</CodeEditor>
         <CodeEditor id="notes" name="notes" label="Notes" markers={check.data.notes} tabIndents={false}>Notes on the unit, checked for their wording.</CodeEditor>
+        <TextField id="remark" name="remark" label="Remark" required={false} rows={3}>What to look at, in as many lines as it takes.</TextField>
         <SubmitButton id="save">Save and check</SubmitButton>
         <Stack id="answer">
           <If test={form.phase == Failed}>
@@ -26,6 +27,7 @@ args:
           </If>
         </Stack>
       </Column>
+      <CopyButton id="path" value={check.data.source.path} label="Copy the path of the source">Copy the path</CopyButton>
       <CodeView id="view" label="Checked source" lines={check.data.source.lines} file={check.data.source.path} markers={check.data.diagnostics}>The source as the last check read it.</CodeView>
     </Stack>
   </Query>

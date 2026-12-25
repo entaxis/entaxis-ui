@@ -294,8 +294,10 @@ test("the list of the markers is reached by keyboard, each moving the caret to i
   expect([now.start, now.end]).toEqual([4, 4])
   await expect(source.line(1)).toHaveText("en  try 1 : Text")
   // In the notes, where the author does not, Tab moves the focus on: the notes have no markers, so
-  // to the form's button.
+  // to the remark, and from there to the form's button.
   await notes.input.focus()
+  await page.keyboard.press("Tab")
+  await expect(page.getByRole("textbox", {name: "Remark"})).toBeFocused()
   await page.keyboard.press("Tab")
   await expect(page.getByRole("button", {name: "Save and check"})).toBeFocused()
   expect(await notes.input.inputValue()).toBe("")
@@ -308,6 +310,13 @@ test("the form posts each field's draft as its text, and the check that follows 
   const notesText = "名前 holds 👍🏽 and a tab:\there"
   await source.input.fill(sourceText)
   await notes.input.fill(notesText)
+  // A text field of several lines (D240) takes a line break where one of one line sends the form.
+  const remark = page.getByRole("textbox", {name: "Remark"})
+  await remark.focus()
+  await page.keyboard.type("Look at")
+  await page.keyboard.press("Enter")
+  await page.keyboard.type("the emoji")
+  expect(svc.posted).toEqual([])
   svc.afterPost = check({
     diagnostics: [diagnostic([4, 3], [4, 5], "error", "unknown name 変数")],
     notes: [noted([1, 10], [1, 11], "error", "an emoji")],
@@ -315,7 +324,7 @@ test("the form posts each field's draft as its text, and the check that follows 
   await page.getByRole("button", {name: "Save and check"}).click()
   await expect.poll(() => svc.posted.length).toBe(1)
   expect(svc.posted[0]).toBe(JSON.stringify({
-    args: {caption: {kind: "text", value: ""}, source: {kind: "text", value: sourceText}, notes: {kind: "text", value: notesText}},
+    args: {caption: {kind: "text", value: ""}, source: {kind: "text", value: sourceText}, notes: {kind: "text", value: notesText}, remark: {kind: "text", value: "Look at\nthe emoji"}},
   }))
   // The check after the submission marks the code points the markers name.
   await expect(source.marks("error")).toHaveText(["変数"])
@@ -327,6 +336,31 @@ test("the form posts each field's draft as its text, and the check that follows 
   await page.getByRole("button", {name: "Save and check"}).click()
   await expect.poll(() => svc.posted.length).toBe(2)
   expect(JSON.parse(svc.posted[1]).args.source).toEqual({kind: "text", value: ""})
+})
+
+test("a button copies a text of the data, and says it where the browser does not let it", async ({editor: page}) => {
+  const copy = page.locator('[id="editor.live.path"]')
+  const button = copy.getByRole("button", {name: "Copy the path of the source"})
+  const {messages} = (await program(page)).bindings.find(b => b.copy)
+  // The clipboard of the page's own, which keeps what it is given or refuses it.
+  await page.evaluate(() => {
+    globalThis.taken = []
+    globalThis.refuses = false
+    Object.defineProperty(navigator, "clipboard", {configurable: true, value: {
+      async writeText(text) {
+        if (globalThis.refuses) throw new DOMException("not allowed", "NotAllowedError")
+        globalThis.taken.push(text)
+      },
+    }})
+  })
+  await expect(copy.getByRole("status")).toHaveText("")
+  await button.click()
+  await expect(copy.getByRole("status")).toHaveText(said(messages.copied))
+  expect(await page.evaluate(() => globalThis.taken)).toEqual([PATH])
+  await page.evaluate(() => { globalThis.refuses = true })
+  await button.click()
+  await expect(copy.getByRole("status")).toHaveText(said(messages.refused, {text: PATH}))
+  expect(await page.evaluate(() => globalThis.taken)).toEqual([PATH])
 })
 
 test("a check that breaks a marker's shape fails the read by name and keeps the markers shown", async ({editor: page, svc}) => {

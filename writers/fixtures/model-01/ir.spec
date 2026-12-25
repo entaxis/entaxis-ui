@@ -153,7 +153,9 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # while it is available, and the first available one is the row's primary
 # action; one that holds an Available note is available too, and an
 # absent or false `available` leaves the notes to say it
-# (records/console-design.md D116, D173). `as` names the FormScope a
+# (records/console-design.md D116, D173). `opened` says whether a
+# Disclosure is open at first, a Bool known when the page is built (D241).
+# `as` names the FormScope a
 # form binds for its content (JSX `as="form"`). `field` is the key of a
 # control's value in its form's draft (JSX `name`; 0.6.x FormControl.key);
 # `required` binds whether a TextField, a NaturalField or a Choice needs a
@@ -237,6 +239,7 @@ type Element {
     capability : Option<Text>
     enabled : Option<Binding>
     available : Option<Binding>
+    opened : Option<Binding>
     as : Option<Text>
     field : Option<TextRuns>
     required : Option<Binding>
@@ -267,6 +270,7 @@ type Element {
     lines : Option<Binding>
     file : Option<Binding>
     initial : Option<Binding>
+    rows : Option<Binding>
     source : Option<Resource>
     layout : Option<Layout>
     appearance : Option<Appearance>
@@ -342,6 +346,7 @@ type Element {
     #   or semantics.control == ActionButton
     #   or semantics.control == AccessNotice or semantics.control == Option
     #   or semantics.control == FilterCount
+    #   or semantics.control == CopyButton
     #   implies kind == Text
     check fieldControlOnText(kind, semantics)
     # A form key belongs to a control that holds a value, `required` to one
@@ -361,6 +366,7 @@ type Element {
     #   or semantics.control == NaturalField or semantics.control == Choice
     check requirableControl(semantics, required)
     # present(value) implies semantics.control == Option
+    #   or semantics.control == CopyButton
     #   or semantics.role == Meter or kind == Bar or kind == RingPart
     check optionValue(semantics, value)
     # A meter's range, parts and best value belong to a meter, which has
@@ -415,6 +421,7 @@ type Element {
     check present(initial) implies kind == Text
     check present(enabled) implies kind == Button
     check present(available) implies kind == Column
+    check present(opened) implies kind == Column
     check present(as) implies kind == Column
     # A layout container (§6 Primitives) holds no bare text runs (§4).
     check kind == Column or kind == Row or kind == Grid or kind == Stack or kind == Scroll implies all c in children : c.form != TextRuns
@@ -913,7 +920,7 @@ type Instance {
     check control == Option implies role == Option
     check control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == CodeEditor implies role == Field and trim(name) != ""
     check control == Checkbox implies role == Checkbox
-    check control == SubmitButton or control == ActionButton implies role == Button
+    check control == SubmitButton or control == ActionButton or control == CopyButton implies role == Button
     check control == AccessNotice implies role == Status
     check control == CodeView implies role == Code and trim(name) != ""
     check control == Form or control == Tabs or control == Tab or control == Dialog or control == Disclosure or control == Menu or control == Choice or control == OptionalField or control == ListField or control == MapField implies kind == Column and trim(name) != "" and nonempty(children)
@@ -927,7 +934,7 @@ type Instance {
     check level >= 1 and level <= 6
     # Open: needs `present` evaluated at check time.
     check present(field) implies control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == CodeEditor or control == Checkbox or control == Choice or control == OptionalField or control == ListField or control == MapField
-    check present(value) implies control == Option or role == Meter or kind == Bar or kind == RingPart
+    check present(value) implies control == Option or control == CopyButton or role == Meter or kind == Bar or kind == RingPart
     check present(level) implies role == Heading
     check present(href) implies absent(external)
     check present(language) implies role == Code

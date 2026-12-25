@@ -115,7 +115,7 @@ borrowed_n3_a_id : Argument {
 
 borrowed_n3_children : SlotFill {
     slot = "children"
-    content = [borrowed_n4]
+    content = [borrowed_n4, borrowed_n14]
 }
 
 borrowed_n4 : Body {
@@ -454,4 +454,78 @@ borrowed_n13_r0 : Run {
 borrowed_n13_r0_v : Binding {
     expression = "l.note"
     dependencies = ["l.note"]
+}
+
+borrowed_n14 : Body {
+    form = Call
+    call = borrowed_n14_call
+}
+
+borrowed_n14_call : Call {
+    component = ui::kit::kitDisclosure
+    arguments = [borrowed_n14_a_id, borrowed_n14_a_label, borrowed_n14_a_opened]
+    slots = [borrowed_n14_children]
+}
+
+borrowed_n14_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "help"
+}
+
+borrowed_n14_a_label : Argument {
+    parameter = "label"
+    form = Literal
+    literal = "How a loan ends"
+}
+
+borrowed_n14_a_opened : Argument {
+    parameter = "opened"
+    form = Binding
+    value = borrowed_n14_a_opened_v
+}
+
+borrowed_n14_a_opened_v : Binding {
+    expression = "true"
+}
+
+borrowed_n14_children : SlotFill {
+    slot = "children"
+    content = [borrowed_n15]
+}
+
+borrowed_n15 : Body {
+    form = Call
+    call = borrowed_n15_call
+}
+
+borrowed_n15_call : Call {
+    component = ui::kit::kitParagraph
+    arguments = [borrowed_n15_a_id]
+    slots = [borrowed_n15_children]
+}
+
+borrowed_n15_a_id : Argument {
+    parameter = "id"
+    form = Literal
+    literal = "back"
+}
+
+borrowed_n15_children : SlotFill {
+    slot = "children"
+    content = [borrowed_n15_text]
+}
+
+borrowed_n15_text : Body {
+    form = TextRuns
+    runs = borrowed_n15_runs
+}
+
+borrowed_n15_runs : TextRuns {
+    runs = [borrowed_n15_r0]
+}
+
+borrowed_n15_r0 : Run {
+    form = Literal
+    literal = "The reader brings the book back to the desk."
 }

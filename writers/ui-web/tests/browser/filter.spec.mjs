@@ -52,6 +52,18 @@ test("the rows that hold every chosen value show, and the count says how many", 
   await context.close()
 })
 
+test("a button of a row copies the row's name into the clipboard", async ({browser}) => {
+  const context = await browser.newContext({permissions: ["clipboard-read", "clipboard-write"]})
+  const page = await context.newPage()
+  await page.goto(SINGLE.href)
+  const copy = page.locator('[id="site.body.books.list.rows.atlas.book.copy"]')
+  await copy.evaluate(el => { el.closest("details").open = true })
+  await copy.getByRole("button", {name: "Copy the name"}).click()
+  await expect(copy.getByRole("status")).toHaveText("Copied")
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("atlas")
+  await context.close()
+})
+
 test("without scripts every row shows and the filters are gone", async ({browser}) => {
   const context = await browser.newContext({javaScriptEnabled: false})
   const page = await context.newPage()
@@ -60,6 +72,7 @@ test("without scripts every row shows and the filters are gone", async ({browser
   for (const row of await page.locator("details > summary").all()) await expect(row).toBeVisible()
   await expect(shown(page)).toHaveText("4 books")
   for (const filter of await page.locator(".ui-filter").all()) await expect(filter).toBeHidden()
+  for (const copy of await page.locator(".ui-copy").all()) await expect(copy).toBeHidden()
   await context.close()
 })
 

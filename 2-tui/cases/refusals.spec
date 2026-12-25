@@ -71,6 +71,7 @@ system Refusals {
             refusedControl(ui::Control.Filtered) == ["ui-unsupported: Filtered at screen/x"];
             refusedControl(ui::Control.Filter) == ["ui-unsupported: Filter at screen/x"];
             refusedControl(ui::Control.FilterCount) == ["ui-unsupported: FilterCount at screen/x"];
+            refusedControl(ui::Control.CopyButton) == ["ui-unsupported: CopyButton at screen/x"];
             refusedControl(ui::Control.ActionButton) == [];
             unshown(
                 holding(

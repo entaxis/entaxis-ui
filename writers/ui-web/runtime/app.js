@@ -3743,6 +3743,35 @@ export function liveBooleans(el, booleans, env) {
   }
 }
 
+/**
+ * A button that copies a text (records/console-design.md D239) and the note beside it: that the text
+ * is copied, or, when the browser refuses, the text for the reader to take by hand. The note goes
+ * when the text changes.
+ */
+function copyView(el, b, env) {
+  const [button, note] = el.children
+  let text
+  button.addEventListener("click", async () => {
+    const asked = text
+    note.textContent = ""
+    let code = "copied"
+    try {
+      await navigator.clipboard.writeText(asked)
+    } catch {
+      code = "refused"
+    }
+    if (asked === text) note.textContent = message(b.messages, code, {text})
+  })
+  return {
+    update() {
+      const now = partsText(b.copy, env)
+      if (now === text) return
+      text = now
+      note.textContent = ""
+    },
+  }
+}
+
 function elementView(el, b, env, rt) {
   const attributes = Object.entries(b.a ?? {})
   const booleans = Object.entries(b.b ?? {})
@@ -3812,6 +3841,8 @@ function elementView(el, b, env, rt) {
   const editor = b.editor ? editorView(el, b, inner) : null
   if (editor) editor.update()
   const stage = b.stage ? stageView(el, b.stage.entries) : null
+  const copy = b.copy ? copyView(el, b, inner) : null
+  if (copy) copy.update()
   const self = {
     update() {
       apply()
@@ -3825,6 +3856,7 @@ function elementView(el, b, env, rt) {
       if (time) time.update()
       if (b.filtered) filterRows(el)
       if (editor) editor.update()
+      if (copy) copy.update()
     },
     dispose() {
       disposed = true

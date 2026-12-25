@@ -2346,3 +2346,43 @@ row of figures has no place for a ring as high as it is wide.
   rows where the place is narrow.
 - *Not chosen.* A field of Ring that says how it is drawn: a writer that cannot draw one of the two refuses a kind by
   its name, not a value of a field. Parts with a width of their own in the style sheet: a page has no inline style.
+
+**D239 A button that copies a text (2026-12-25; fixtures: `writers/fixtures/jsx/filter/Bookshelf.jsx`, a text known when
+the page is built, and `writers/fixtures/jsx/editor/Editor.jsx`, a text of the data; tests:
+`writers/ui-web/tests/pieces.rs`, `writers/ui-web/tests/browser/filter.spec.mjs` and `editor.spec.mjs`).** *Before.* A
+page that shows a command for the reader to run had to be read and marked by hand: no control reaches the clipboard.
+
+- **The control CopyButton and the kit's component of this name put the text `value` into the clipboard.** Its body is
+  the button's text. `label` is its accessible name where the text alone does not say what it copies.
+- **Beside the button stands what it says after a press, announced as a status.** `copied` when the browser took the
+  text, `refused` when it did not, with the text itself, so that the reader can take it by hand. Both are messages of the
+  page (D83) with an English default.
+- What it says goes when the text to copy changes: it was said of another text.
+- A browser gives the clipboard to a page of a secure origin alone. A page from another one says `refused`.
+- Without scripts the button is not shown, as the filters are not (D187). A page that has to be read without them shows
+  the text itself too.
+- *Not chosen.* An action of the application that copies: a page would need a program for what each browser does. A
+  button that shows the text in every case: the page decides by a text beside it.
+
+**D240 A text field of several lines (2026-12-25; fixture: `writers/fixtures/jsx/editor/Editor.jsx`; tests:
+`writers/ui-web/tests/editor.rs` and `writers/ui-web/tests/browser/editor.spec.mjs`).** *Before.* `Element.rows` stood in
+the IR for the terminal, and the page writer refused it by name. The only field of several lines on a page was the code
+editor (D129), with its line numbers and its font.
+
+- **A TextField with `rows` is written as a `textarea` that shows that many lines.** More of them scroll, and the reader
+  can make the field higher. Its draft, its key, its hint, its first text from the data and its note are those of the
+  field of one line.
+- Enter puts a line break into it. In a field of one line it sends the form.
+- `rows` is a Natural of at least 1, known when the page is built. Another value, a value of the data and `rows` on
+  another control are refused by name.
+- *Not chosen.* A control of its own: the two differ in nothing a form or a service reads.
+
+**D241 A fold that is open at first (2026-12-25; fixture: `writers/fixtures/jsx/rows/Borrowed.jsx`; test:
+`writers/ui-web/tests/pieces.rs`).** *Before.* A Disclosure was closed at first (D110), and a page could not say
+otherwise. A list of groups whose open ones hold what is still to do needed a press for each of them.
+
+- **`Element.opened`, the attribute `opened` of the kit's Disclosure and OpenRow, writes the `details` open.** From then
+  on the person opens and closes it, and no reading of the data changes that.
+- It is a Bool known when the page is built. A page that decides by the data puts an `If` before two of them. A value
+  known only at run time and `opened` on another control are refused by name.
+- *Not chosen.* A binding that opens and closes it with the data: it would close what the person has just opened.

@@ -4,10 +4,10 @@ package ui::kit;
 
 use ui;
 
-// A section closed at first, which the person opens and closes by its label; its children show while it is open. accessibleName, when given, names it apart from the label it shows, beginning with that label, such as a message of the row that tells the disclosures of a list apart. available, when true, says its action is available, as an Available note it holds does; in an ActionRow a closed Disclosure that is available by neither is hidden, and the first available one is the row's primary action. Left out or false, available leaves it to the notes.
+// A section closed at first, or open with opened true, which the person opens and closes by its label; its children show while it is open. accessibleName, when given, names it apart from the label it shows, beginning with that label, such as a message of the row that tells the disclosures of a list apart. available, when true, says its action is available, as an Available note it holds does; in an ActionRow a closed Disclosure that is available by neither is hidden, and the first available one is the row's primary action. Left out or false, available leaves it to the notes.
 Component kitDisclosure {
     symbol: "Disclosure";
-    parameters: [kitDisclosure_p_id, kitDisclosure_p_label, kitDisclosure_p_accessibleName, kitDisclosure_p_available];
+    parameters: [kitDisclosure_p_id, kitDisclosure_p_label, kitDisclosure_p_accessibleName, kitDisclosure_p_available, kitDisclosure_p_opened];
     slots: [kitDisclosure_s_children];
     body: kitDisclosure_n0;
 }
@@ -32,6 +32,11 @@ Parameter kitDisclosure_p_available {
     valueType: "Option<Bool>";
 }
 
+Parameter kitDisclosure_p_opened {
+    name: "opened";
+    valueType: "Option<Bool>";
+}
+
 SlotDecl kitDisclosure_s_children {
     name: "children";
     content: ui::ResultKind.Block;
@@ -47,6 +52,7 @@ Element kitDisclosure_n0_el {
     kind: ui::ElementKind.Column;
     anchor: kitDisclosure_n0_id;
     available: kitDisclosure_n0_available;
+    opened: kitDisclosure_n0_opened;
     appearance: kitDisclosure_n0_app;
     semantics: kitDisclosure_n0_sem;
     children: [kitDisclosure_n1];
@@ -60,6 +66,11 @@ Binding kitDisclosure_n0_id {
 Binding kitDisclosure_n0_available {
     expression: "available";
     dependencies: ["available"];
+}
+
+Binding kitDisclosure_n0_opened {
+    expression: "opened";
+    dependencies: ["opened"];
 }
 
 Appearance kitDisclosure_n0_app {
