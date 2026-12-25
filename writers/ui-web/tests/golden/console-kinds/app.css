@@ -1388,7 +1388,7 @@ form[aria-busy="true"] { cursor: progress; }
   inline-size: auto;
 }
 
-.ui-strip .ui-ring-chart { align-self: stretch; inline-size: auto; block-size: var(--ui-space-md); border-radius: var(--ui-radius-lg); overflow: hidden; }
+.ui-strip .ui-ring-chart { align-self: stretch; inline-size: auto; block-size: var(--ui-space-md); border-radius: var(--ui-radius-lg); overflow: hidden; contain: size; }
 .ui-strip .ui-ring-total { position: static; flex-direction: row; align-items: baseline; justify-content: start; gap: var(--ui-space-xs); }
 .ui-strip .ui-ring-sum { font-size: var(--ui-text-h3); }
 .ui-strip > .ui-ring-parts { display: flex; flex-wrap: wrap; gap: var(--ui-space-xs) var(--ui-space-lg); }

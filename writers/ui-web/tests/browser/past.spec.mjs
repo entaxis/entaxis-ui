@@ -130,3 +130,19 @@ test("the names in a text of the service are code, and no other sign of it is re
   expect(errors).toEqual([])
   await close()
 })
+
+test("a bar in parts is as wide as its place, in a grid too", async ({page}) => {
+  const api = await start()
+  await page.setViewportSize({width: 420, height: 900})
+  await page.goto(new URL("golden/rings-page/rings.html", api.url).href)
+  const bar = page.locator('[id="rings.statusBar"]')
+  await bar.evaluate(el => {
+    const grid = document.createElement("div")
+    grid.style.display = "grid"
+    el.replaceWith(grid)
+    grid.append(el)
+  })
+  const [place, drawing] = await bar.evaluate(el => [el.parentElement.parentElement, el.querySelector("svg")].map(e => e.getBoundingClientRect().width))
+  expect(drawing).toBe(place)
+  await api.close()
+})

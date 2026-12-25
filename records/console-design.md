@@ -2342,7 +2342,7 @@ row of figures has no place for a ring as high as it is wide.
 - **It is the ring's drawing on a straight line.** The shares, their order, the rounding, the sum, the tones and the list
   that an assistive technology reads are those of D181. The runtime has no code of its own for it: it copies the track it
   finds, a circle or a line.
-- The bar is as wide as its place. Below it stand the sum before the label, then the parts beside one another, on more
+- The bar is as wide as its place, in a grid too: its drawing says no width of its own. Below it stand the sum before the label, then the parts beside one another, on more
   rows where the place is narrow.
 - *Not chosen.* A field of Ring that says how it is drawn: a writer that cannot draw one of the two refuses a kind by
   its name, not a value of a field. Parts with a width of their own in the style sheet: a page has no inline style.
