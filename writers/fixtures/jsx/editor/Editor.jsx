@@ -1,5 +1,5 @@
 ---
-summary: A source, its caption and its notes, saved together by a form to _/editor/source, beside a code view of the source, all from the check read from _/editor/check in the shapes studio answers - the source's path, text and lines of runs with spec's highlight classes, and spec's diagnostics with their places - which the source's editor and the view draw where they name the source's file; the notes' markers are of ui::Marker. The source's editor and the caption take their first text from the data and keep a draft once edited. Tab indents in the source and moves on from the notes.
+summary: A source, its caption and its notes, saved together by a form to _/editor/source, beside a code view of the source, all from the check read from _/editor/check in the shapes studio answers - the source's path, text and lines of runs with spec's highlight classes, and spec's diagnostics with their places - which the source's editor and the view draw where they name the source's file; the notes' markers are of ui::Marker. The source's editor and the caption take their first text from the data and the verdict its first option, and each keeps what the person did. A button beside the form holds the source or lets it go, and shows which. Tab indents in the source and moves on from the notes.
 args:
   title: Text
 ---
@@ -15,6 +15,10 @@ args:
         <CodeEditor id="source" name="source" label="Source" initial={check.data.source.text} lines={check.data.source.lines} file={check.data.source.path} markers={check.data.diagnostics} tabIndents={true}>The unit to check. Tab indents; press Escape, then Tab, to move on.</CodeEditor>
         <CodeEditor id="notes" name="notes" label="Notes" markers={check.data.notes} tabIndents={false}>Notes on the unit, checked for their wording.</CodeEditor>
         <TextField id="remark" name="remark" label="Remark" required={false} rows={3}>What to look at, in as many lines as it takes.</TextField>
+        <Choice id="verdict" name="verdict" label="Verdict" initial={check.data.verdict}>
+          <Option id="passes" value="passes">Passes</Option>
+          <Option id="back" value="back">Goes back</Option>
+        </Choice>
         <SubmitButton id="save">Save and check</SubmitButton>
         <Stack id="answer">
           <If test={form.phase == Failed}>
@@ -27,6 +31,7 @@ args:
           </If>
         </Stack>
       </Column>
+      <ActionButton id="hold" pressed={check.data.held} onPress={holdSource()}>Hold</ActionButton>
       <CopyButton id="path" value={check.data.source.path} label="Copy the path of the source">Copy the path</CopyButton>
       <CodeView id="view" label="Checked source" lines={check.data.source.lines} file={check.data.source.path} markers={check.data.diagnostics}>The source as the last check read it.</CodeView>
     </Stack>

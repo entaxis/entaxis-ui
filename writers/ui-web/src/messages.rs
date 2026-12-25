@@ -88,9 +88,10 @@ const CODE_VIEW: &[Code] = &[
     ("marker", &["severity", "line", "column", "message"]),
 ];
 
-/// A TextField that takes its first text from the data (D136): the note that
-/// the data's text changed under the person's draft.
-const TEXT_FIELD: &[Code] = &[("changed", &["label"])];
+/// A TextField that takes its first text from the data (D136), and a Choice
+/// its first option (D244): the note that the data changed under the person's
+/// draft.
+const FIRST_FROM_DATA: &[Code] = &[("changed", &["label"])];
 
 /// A FilterCount (D187): how many of the rows show.
 const FILTER_COUNT: &[Code] = &[("shown", &["shown", "total"])];
@@ -171,7 +172,7 @@ pub(crate) fn codes(control: &str) -> Option<&'static [Code]> {
         "ListField" => Some(LIST),
         "MapField" => Some(MAP),
         "OptionalField" => Some(OPTION),
-        "TextField" => Some(TEXT_FIELD),
+        "TextField" | "Choice" => Some(FIRST_FROM_DATA),
         "CodeEditor" => Some(CODE_EDITOR),
         "CodeView" => Some(CODE_VIEW),
         "FilterCount" => Some(FILTER_COUNT),

@@ -214,8 +214,10 @@ and not one state of it.
 ## 4. The four finds
 
 The resolved element, `ui::Instance`, has the words since step 1: `actions` (a list of `ui::ResolvedAction`: the event,
-the name, the arguments and the `stroke`), `tone`, `initial`, the first text of a field, and `rows`. `ui::Element` has
-`rows`, the most rows a TextField with several lines shows. A page shows that many (D240).
+the name, the arguments and the `stroke`), `tone`, `initial`, the first text of a field or the first option of a choice
+(D244), and `rows`. It has no word for a button that stays pressed (D245): the screen shows such a button as any other,
+until step 2 gives `ui::Instance` the field. `ui::Element` has `rows`, the most rows a TextField with several lines
+shows. A page shows that many (D240).
 
 1. **An action without a service.** An `ui::Action` with neither `transport` nor `run` is the program's own: the screen
    emits its name with its arguments, and the application takes the event. The model allows it today. The page writer

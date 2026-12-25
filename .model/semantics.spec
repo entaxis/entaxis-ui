@@ -62,8 +62,8 @@ enum Control { Form, TextField, NaturalField, IntegerField, DecimalField, Durati
 // severities, and `marker` (`severity`, `line`, `column`, `message`), a marker
 // in the list, its severity named by its message, and `changed` (`label`), the
 // note that the data's text changed under the person's draft; a CodeView the
-// same but `changed`; a TextField `changed`, where it takes its first text
-// from the data; a FilterCount `shown` (`shown`, `total`), how many of the
+// same but `changed`; a TextField and a Choice `changed`, where they take
+// their first text or option from the data; a FilterCount `shown` (`shown`, `total`), how many of the
 // rows show; a CopyButton `copied` (none) and `refused` (`text`), what it says
 // after a press, the second with the text it could not copy; a Table and a Collection `empty` (none), the line while it has no
 // row or no entry; a Form the texts of its scope's `error`, as a Query's
@@ -121,11 +121,11 @@ spec01::unique(map(self.messages, |item| item.code)),
 !(self.control == Control.CodeView) || spec01::contains(map(self.messages, |item| item.code), "heading") && spec01::contains(map(self.messages, |item| item.code), "error") && spec01::contains(map(self.messages, |item| item.code), "warning") && spec01::contains(map(self.messages, |item| item.code), "note") && spec01::contains(map(self.messages, |item| item.code), "marker"),
 !(self.control == Control.FilterCount) || spec01::contains(map(self.messages, |item| item.code), "shown"),
 !(self.control == Control.CopyButton) || spec01::contains(map(self.messages, |item| item.code), "copied") && spec01::contains(map(self.messages, |item| item.code), "refused"),
-all(self.messages, |m| self.control == Control.TextField || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.ListField || self.control == Control.MapField || self.control == Control.OptionalField || self.control == Control.CodeEditor || self.control == Control.CodeView || self.control == Control.FilterCount || self.control == Control.CopyButton || self.control == Control.Collection || self.control == Control.Form),
+all(self.messages, |m| self.control == Control.TextField || self.control == Control.Choice || self.control == Control.NaturalField || self.control == Control.IntegerField || self.control == Control.DecimalField || self.control == Control.DurationField || self.control == Control.ListField || self.control == Control.MapField || self.control == Control.OptionalField || self.control == Control.CodeEditor || self.control == Control.CodeView || self.control == Control.FilterCount || self.control == Control.CopyButton || self.control == Control.Collection || self.control == Control.Form),
 all(self.messages, |m| !(self.control == Control.FilterCount) || m.code == "shown"),
 all(self.messages, |m| !(self.control == Control.CopyButton) || (m.code == "copied" || m.code == "refused")),
 all(self.messages, |m| !(self.control == Control.Collection) || m.code == "empty"),
-all(self.messages, |m| !(self.control == Control.TextField) || m.code == "changed"),
+all(self.messages, |m| !(self.control == Control.TextField || self.control == Control.Choice) || m.code == "changed"),
 all(self.messages, |m| !(self.control == Control.NaturalField) || m.code == "above"),
 all(self.messages, |m| !(self.control == Control.DecimalField) || (m.code == "empty" || m.code == "negative" || m.code == "malformed" || m.code == "fraction" || m.code == "above")),
 all(self.messages, |m| !(self.control == Control.DurationField) || (m.code == "empty" || m.code == "negative" || m.code == "malformed" || m.code == "above")),

@@ -1079,6 +1079,32 @@ button:hover { background: var(--ui-control-hover); }
   border-color: transparent;
 }
 
+/* A button that stays pressed (D245): on the accent while what it chose holds, whatever its emphasis,
+   and on the control color while it does not, but for a quiet one. */
+.kit-action:where([aria-pressed="false"]:not([data-emphasis="quiet"])) {
+  color: var(--ui-ink);
+  background: var(--ui-control);
+  border-color: var(--ui-control-line);
+  font-weight: var(--ui-weight-control);
+}
+
+.kit-action:where([aria-pressed="false"]:not([data-emphasis="quiet"])):hover {
+  background: var(--ui-control-hover);
+  border-color: var(--ui-control-line);
+}
+
+.kit-action:where([aria-pressed="true"]) {
+  color: var(--ui-on-accent);
+  background: var(--ui-accent);
+  border-color: var(--ui-accent);
+}
+
+.kit-action:where([aria-pressed="true"]):hover {
+  color: var(--ui-on-accent);
+  background: var(--ui-accent-hover);
+  border-color: var(--ui-accent-hover);
+}
+
 button:disabled, button:disabled:hover {
   color: var(--ui-muted);
   background: var(--ui-control);

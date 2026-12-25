@@ -119,7 +119,9 @@ const MACHINE = new Set([
   // A CopyButton (D239): the two cases of its messages.
   "copied", "refused",
   // What says that nobody knows a list or a value, and the drawing it stands for (D227).
-  "td", "meter",
+  "td", "meter", "fieldset",
+  // The state of a button that stays pressed (D245), of its attribute.
+  "pressed",
   // A Stage (D236): its view and its frame, the state before its script runs, the types of the messages
   // between the page and the frame, and the events that bring one.
   "stage", "view", "iframe", "waiting", "hello", "ready", "select", "show", "message", "hashchange",

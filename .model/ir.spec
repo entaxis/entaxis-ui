@@ -182,7 +182,9 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // that holds an Available note is available too, and an absent or false
 // `available` leaves the notes to say it. `opened` says whether a Disclosure is
 // open at first, a Bool known when the page is built; from then on the person
-// opens and closes it. `as` names the FormScope a form
+// opens and closes it. `pressed` says whether what an ActionButton chose
+// holds now, a Bool known when the page is built or from the data; without it
+// the button is none that stays pressed. `as` names the FormScope a form
 // binds for its content (JSX `as="form"`). `field` is the key of a control's
 // value in its form's draft (JSX `name`; 0.6.x FormControl.key); `required`
 // binds whether a TextField, a NaturalField or a Choice needs a value, which
@@ -244,7 +246,8 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // when the page is built: whether the Tab key inserts indentation in a
 // CodeEditor, where it moves the focus without it; `initial` the live text a
 // TextField's or a CodeEditor's draft takes from the data until the person
-// edits it.
+// edits it, or the value of the Option a Choice takes until the person
+// chooses.
 // `rows` is how many rows a TextField with several lines shows at most, a
 // Natural of at least 1; without it a TextField has one line and takes no line
 // break.
@@ -337,13 +340,13 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // DecimalField, a DurationField, a CodeEditor, a Checkbox or a Choice.
 // The markers, the lines and the file belong to a code editor or a code view,
 // the Tab key's indentation to a code editor, and a first text from the data
-// to a code editor or a text field:
+// to a code editor, a text field or a choice:
 // present(markers) or present(lines) or present(file)
 //   implies semantics.control == CodeEditor
 //   or semantics.control == CodeView;
 // present(tabIndents) implies semantics.control == CodeEditor;
 // present(initial) implies semantics.control == CodeEditor
-//   or semantics.control == TextField;
+//   or semantics.control == TextField or semantics.control == Choice;
 // a CodeView has lines.
 // Also needs `present` evaluated at check time.
 // Several lines belong to a text field: present(rows) implies
@@ -475,11 +478,12 @@ severalRows(self.semantics, self.rows),
 !spec01::present(self.tabIndents) || self.kind == ElementKind.Text,
 !spec01::present(self.lines) || self.kind == ElementKind.Text,
 !spec01::present(self.file) || self.kind == ElementKind.Text,
-!spec01::present(self.initial) || self.kind == ElementKind.Text,
+!spec01::present(self.initial) || (self.kind == ElementKind.Text || self.kind == ElementKind.Column),
 !spec01::present(self.rows) || self.kind == ElementKind.Text,
 !spec01::present(self.enabled) || self.kind == ElementKind.Button,
 !spec01::present(self.available) || self.kind == ElementKind.Column,
 !spec01::present(self.opened) || self.kind == ElementKind.Column,
+!spec01::present(self.pressed) || self.kind == ElementKind.Text,
 !spec01::present(self.as) || self.kind == ElementKind.Column,
 !(self.kind == ElementKind.Column || self.kind == ElementKind.Row || self.kind == ElementKind.Grid || self.kind == ElementKind.Stack || self.kind == ElementKind.Scroll) || all(self.children, |c| c.form != BodyForm.TextRuns),
 noNestedControl(self.kind, self.children),
@@ -499,6 +503,7 @@ struct Element {
     enabled: Binding?;
     available: Binding?;
     opened: Binding?;
+    pressed: Binding?;
     as: String?;
     field: TextRuns?;
     required: Binding?;
@@ -1029,7 +1034,7 @@ struct ResolvedAction {
 // times of a Time; `figure` is true for a Cell whose content is a figure or a
 // total.
 // `actions` are what its events take, `tone` the resolved tone of Appearance,
-// `initial` the first text of a field's draft and `rows` how many rows a
+// `initial` the first text of a field's draft or a choice's first option and `rows` how many rows a
 // text field with several lines shows at most: a field without `rows` has
 // one line and takes no line break.
 // A control's role, name and content (controls.spec control_shape).
@@ -1100,7 +1105,7 @@ spec01::matches(self.language, "[A-Za-z0-9][A-Za-z0-9_+#.-]{0,31}"),
 validChapter(self.kind, self.path, self.content, self.name, self.destination),
 spec01::unique(self.actions),
 self.tone == "neutral" || self.tone == "ok" || self.tone == "info" || self.tone == "warn" || self.tone == "error",
-!spec01::present(self.initial) || self.role == Role.Field,
+!spec01::present(self.initial) || (self.role == Role.Field || self.role == Role.Choice),
 !spec01::present(self.rows) || self.control == Control.TextField,
 self.rows >= spec01::natural(1)
 ])]

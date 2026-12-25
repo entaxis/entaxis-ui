@@ -122,8 +122,8 @@ fn the_code_attributes_are_refused_as_literals_and_off_a_text() {
             "initial takes an expression",
         ),
         (
-            "<Column id=\"c\" initial={on}></Column>",
-            "Column declares no attribute `initial`",
+            "<Row id=\"r\" initial={on}></Row>",
+            "Row declares no attribute `initial`",
         ),
     ] {
         let read = read_root(root);

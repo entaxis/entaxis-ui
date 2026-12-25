@@ -1427,6 +1427,10 @@ impl<'a> Lower<'a> {
         if get("opened").is_some() {
             fields.push(("opened", format!("{n}_opened")));
         }
+        // Whether what a button chose holds now (records/page-decisions.md D245).
+        if get("pressed").is_some() {
+            fields.push(("pressed", format!("{n}_pressed")));
+        }
         // The value of a Stage goes to its script (records/console-design.md D236).
         let stage = e.kind == PortableKind::Stage;
         if get("value").is_some() && !stage {
@@ -1536,6 +1540,13 @@ impl<'a> Lower<'a> {
         }) = get("opened")
         {
             self.binding(format!("{n}_opened"), expr, None);
+        }
+        if let Some(Attribute {
+            value: Value::Expr { expr, .. },
+            ..
+        }) = get("pressed")
+        {
+            self.binding(format!("{n}_pressed"), expr, None);
         }
         if let Some(a) = get("value").filter(|_| !stage) {
             self.attribute_runs(format!("{n}_value"), a);

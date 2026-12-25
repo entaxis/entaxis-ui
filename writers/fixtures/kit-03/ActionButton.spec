@@ -4,10 +4,10 @@ package ui::kit;
 
 use ui;
 
-// A button that requests its action when pressed, such as the start or the stop of a run in the page; its variant sets its emphasis as a SubmitButton's does, primary on the accent, secondary on the control color or quiet without a ground. label, when given, is its accessible name in place of its text; it may be left out.
+// A button that requests its action when pressed, such as the start or the stop of a run in the page; its variant sets its emphasis as a SubmitButton's does, primary on the accent, secondary on the control color or quiet without a ground. label, when given, is its accessible name in place of its text; it may be left out. pressed, when given, says that what the button chose holds now, such as the one chosen of a group; the button is announced as pressed or not, on the accent while it is, and otherwise as a secondary or a quiet one.
 Component kitActionButton {
     symbol: "ActionButton";
-    parameters: [kitActionButton_p_id, kitActionButton_p_variant, kitActionButton_p_label];
+    parameters: [kitActionButton_p_id, kitActionButton_p_variant, kitActionButton_p_label, kitActionButton_p_pressed];
     slots: [kitActionButton_s_children];
     body: kitActionButton_n0;
 }
@@ -28,6 +28,11 @@ Parameter kitActionButton_p_label {
     valueType: "Option<Text>";
 }
 
+Parameter kitActionButton_p_pressed {
+    name: "pressed";
+    valueType: "Option<Bool>";
+}
+
 SlotDecl kitActionButton_s_children {
     name: "children";
     content: ui::ResultKind.Inline;
@@ -43,6 +48,7 @@ Element kitActionButton_n0_el {
     kind: ui::ElementKind.Text;
     anchor: kitActionButton_n0_id;
     text: kitActionButton_n0_runs;
+    pressed: kitActionButton_n0_pressed;
     appearance: kitActionButton_n0_app;
     semantics: kitActionButton_n0_sem;
 }
@@ -63,6 +69,11 @@ Run kitActionButton_n0_r0 {
 
 SlotRef kitActionButton_n0_r0_slot {
     name: "children";
+}
+
+Binding kitActionButton_n0_pressed {
+    expression: "pressed";
+    dependencies: ["pressed"];
 }
 
 Appearance kitActionButton_n0_app {

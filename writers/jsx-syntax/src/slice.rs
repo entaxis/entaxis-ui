@@ -845,10 +845,11 @@ fn element(
             // A code editor's and a code view's markers, lines and file, the
             // Tab key's indentation and a draft's first text (D129, D131, D134
             // to D136), and the lines of a text field (D240), on its Text, each
-            // a binding.
-            "markers" | "tabIndents" | "lines" | "file" | "initial" | "rows"
-                if kind != PortableKind::Text =>
-            {
+            // a binding. A Choice's first answer stands on its Column (D244).
+            "markers" | "tabIndents" | "lines" | "file" | "rows" if kind != PortableKind::Text => {
+                Some(undeclared(&a.name, a.span))
+            }
+            "initial" if !matches!(kind, PortableKind::Text | PortableKind::Column) => {
                 Some(undeclared(&a.name, a.span))
             }
             "markers" | "tabIndents" | "lines" | "file" | "initial" | "rows" if literal => {
@@ -903,7 +904,9 @@ fn element(
                 Class::Invalid,
                 a.span,
             )),
-            "required" | "available" | "opened" if literal => Some(portable(
+            // Whether what a button chose holds now (D245), on its Text.
+            "pressed" if kind != PortableKind::Text => Some(undeclared(&a.name, a.span)),
+            "required" | "available" | "opened" | "pressed" if literal => Some(portable(
                 format!("{} takes {{true}}, {{false}} or an expression", a.name),
                 Class::Unsupported,
                 a.span,
@@ -931,7 +934,9 @@ fn element(
             | "addLabel" | "removeLabel" | "closedSet" | "accessibleName" | "available"
             | "facet" | "name" | "value" | "required" | "level" | "language" | "min" | "max"
             | "low" | "high" | "optimum" | "markers" | "tabIndents" | "lines" | "file"
-            | "initial" | "rows" | "opened" | "onPress" | "onSubmit" | "onChange" => None,
+            | "initial" | "rows" | "opened" | "pressed" | "onPress" | "onSubmit" | "onChange" => {
+                None
+            }
             "key" => {
                 match key(a, parent) {
                     Ok(k) => the_key = Some(k),

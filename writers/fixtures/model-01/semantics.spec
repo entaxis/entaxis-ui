@@ -70,7 +70,8 @@ type Control = Form | TextField | NaturalField | IntegerField | DecimalField | D
 # marker in the list, its severity named by its message (D129), and
 # `changed` (`label`), the note that the data's text changed under the
 # person's draft (D136); a CodeView the same but `changed` (D135); a
-# TextField `changed`, where it takes its first text from the data; a
+# TextField and a Choice `changed`, where they take their first text or
+# option from the data; a
 # FilterCount `shown` (`shown`, `total`), how many of the rows show; a
 # CopyButton `copied` (none) and `refused` (`text`), what it says after a
 # press, the second with the text it could not copy (D239); a Table
@@ -135,11 +136,11 @@ type Semantics {
     check control == CodeView implies contains(messages.code, "heading") and contains(messages.code, "error") and contains(messages.code, "warning") and contains(messages.code, "note") and contains(messages.code, "marker")
     check control == FilterCount implies contains(messages.code, "shown")
     check control == CopyButton implies contains(messages.code, "copied") and contains(messages.code, "refused")
-    check all m in messages : control == TextField or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == ListField or control == MapField or control == OptionalField or control == CodeEditor or control == CodeView or control == FilterCount or control == CopyButton or control == Collection or control == Form
+    check all m in messages : control == TextField or control == Choice or control == NaturalField or control == IntegerField or control == DecimalField or control == DurationField or control == ListField or control == MapField or control == OptionalField or control == CodeEditor or control == CodeView or control == FilterCount or control == CopyButton or control == Collection or control == Form
     check all m in messages : control == FilterCount implies m.code == "shown"
     check all m in messages : control == CopyButton implies m.code == "copied" or m.code == "refused"
     check all m in messages : control == Collection implies m.code == "empty"
-    check all m in messages : control == TextField implies m.code == "changed"
+    check all m in messages : control == TextField or control == Choice implies m.code == "changed"
     check all m in messages : control == NaturalField implies m.code == "above"
     check all m in messages : control == DecimalField implies m.code == "empty" or m.code == "negative" or m.code == "malformed" or m.code == "fraction" or m.code == "above"
     check all m in messages : control == DurationField implies m.code == "empty" or m.code == "negative" or m.code == "malformed" or m.code == "above"

@@ -154,7 +154,9 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # action; one that holds an Available note is available too, and an
 # absent or false `available` leaves the notes to say it
 # (records/console-design.md D116, D173). `opened` says whether a
-# Disclosure is open at first, a Bool known when the page is built (D241).
+# Disclosure is open at first, a Bool known when the page is built (D241),
+# and `pressed` whether what an ActionButton chose holds now, known then or
+# from the data (D245).
 # `as` names the FormScope a
 # form binds for its content (JSX `as="form"`). `field` is the key of a
 # control's value in its form's draft (JSX `name`; 0.6.x FormControl.key);
@@ -222,7 +224,8 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # known when the page is built: whether the Tab key inserts indentation in
 # a CodeEditor, where it moves the focus without it; `initial` the live
 # text a TextField's or a CodeEditor's draft takes from the data until the
-# person edits it (records/console-design.md D129, D131, D134 to D136).
+# person edits it, or the value of the Option a Choice takes until the
+# person chooses (records/console-design.md D129, D131, D134 to D136).
 # `source` is the picture of an Image: a `std::core::Resource` of placement
 # Product that the build ships (spec docs/resources.md), whose bytes a
 # writer's request carries; ui-web writes an SVG into the page and any other
@@ -240,6 +243,7 @@ type Element {
     enabled : Option<Binding>
     available : Option<Binding>
     opened : Option<Binding>
+    pressed : Option<Binding>
     as : Option<Text>
     field : Option<TextRuns>
     required : Option<Binding>
@@ -394,14 +398,14 @@ type Element {
     check raisedEvents(kind, semantics, events)
     # The markers, the lines and the file belong to a code editor or a code
     # view, the Tab key's indentation to a code editor, and a first text
-    # from the data to a code editor or a text field
+    # from the data to a code editor, a text field or a choice
     # (records/console-design.md D129, D131, D134 to D136):
     # present(markers) or present(lines) or present(file)
     #   implies semantics.control == CodeEditor
     #   or semantics.control == CodeView;
     # present(tabIndents) implies semantics.control == CodeEditor;
     # present(initial) implies semantics.control == CodeEditor
-    #   or semantics.control == TextField;
+    #   or semantics.control == TextField or semantics.control == Choice;
     # a CodeView has lines.
     # Also needs `present` evaluated at check time.
     check editorAttributes(semantics, markers, tabIndents, lines, file, initial)
@@ -418,10 +422,11 @@ type Element {
     check present(tabIndents) implies kind == Text
     check present(lines) implies kind == Text
     check present(file) implies kind == Text
-    check present(initial) implies kind == Text
+    check present(initial) implies kind == Text or kind == Column
     check present(enabled) implies kind == Button
     check present(available) implies kind == Column
     check present(opened) implies kind == Column
+    check present(pressed) implies kind == Text
     check present(as) implies kind == Column
     # A layout container (§6 Primitives) holds no bare text runs (§4).
     check kind == Column or kind == Row or kind == Grid or kind == Stack or kind == Scroll implies all c in children : c.form != TextRuns

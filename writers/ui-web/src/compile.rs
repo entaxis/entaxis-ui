@@ -70,10 +70,12 @@
 //!   it draws, an editor's Tab key and a view's mark; its parts are elements
 //!   and `<template>`s of the writer, marked `data-editor`, which the
 //!   runtime clones and fills.
-//! - initial (D136): an expression on the input of a TextField or the
+//! - initial (D136, D244): an expression on the input of a TextField or the
 //!   textarea of a CodeEditor, the text of the data its draft takes until
-//!   the person edits it, beside the field's `messages` (`changed`) and
-//!   `label`; its wrapper is marked `data-draft` and holds the note.
+//!   the person edits it, or on the fieldset of a Choice, the value of the
+//!   option it takes until the person chooses, beside the `messages`
+//!   (`changed`) and the `label`; the field's wrapper, or the fieldset, is
+//!   marked `data-draft` and holds the note.
 //! - action: `{"use": name, "args": {parameter: expr}, "exclusive": bool}`.
 //! - use: `{"method", "path": [text | {"f": field}], "query"?: [[name,
 //!   "text" | "nat" | "bool", expr | {"f": field}]], "body": [[member,
@@ -1494,6 +1496,35 @@ impl<'m, 'i> Compiler<'m, 'i> {
         Ok(opened)
     }
 
+    /// Whether what an ActionButton chose holds now (`ui::Element.pressed`,
+    /// D245), the text of its `aria-pressed`: a Bool known when the page is
+    /// built or an expression that says `false` while the data does not know,
+    /// and none for a button that is not one that stays pressed. Apart from the
+    /// element's compile, as `rows`.
+    #[inline(never)]
+    fn stays(
+        &mut self,
+        el: &Obj<'m, 'i>,
+        scope: &Scope,
+        control: &str,
+    ) -> Result<Option<Json>, Refusal> {
+        let Some(pressed) = el.reference("pressed")? else {
+            return Ok(None);
+        };
+        if control != "ActionButton" {
+            return Err(el.invalid("staying pressed (`pressed`) belongs to an ActionButton"));
+        }
+        match self.stage(pressed, scope)? {
+            Staged::Const(PVal::Absent) => Ok(None),
+            Staged::Const(PVal::Bool(b)) => Ok(Some(json!(if b { "true" } else { "false" }))),
+            Staged::Const(v) => Err(el.invalid(format!(
+                "whether an ActionButton is pressed (`pressed`) is {}: a Bool",
+                described(&v)
+            ))),
+            Staged::Live(e) => Ok(Some(json!([{ "x": { "istrue": e } }]))),
+        }
+    }
+
     /// How many lines a TextField shows (`ui::Element.rows`, D240), a Natural
     /// of at least 1 known when the page is built, or none for a field of one
     /// line. Apart from the element's compile, whose frame each level of a
@@ -1984,7 +2015,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
     }
 
     /// The first text a TextField's or a CodeEditor's draft takes from the data
-    /// (`initial`, D136): an expression of the program, a text known when the
+    /// (`initial`, D136), or the value of a Choice's first option (D244): an expression of the program, a text known when the
     /// page is built as a constant, or none for an absent one.
     fn initial(
         &mut self,
@@ -4215,6 +4246,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         }
         let rows = self.rows(el, scope, control)?;
         let opened = self.opened(el, scope, control)?;
+        let stays = self.stays(el, scope, control)?;
         if decorative && kind != "Image" {
             return Err(el.invalid("only an image is decorative"));
         }
@@ -4469,10 +4501,10 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 el.invalid("the Tab key's indentation (`tabIndents`) belongs to a CodeEditor")
             );
         }
-        if initial.is_some() && !matches!(control, "TextField" | "CodeEditor") {
+        if initial.is_some() && !matches!(control, "TextField" | "CodeEditor" | "Choice") {
             return Err(el.invalid(
-                "a draft's first text from the data (`initial`) belongs to a TextField or a \
-                 CodeEditor",
+                "a draft's first text from the data (`initial`) belongs to a TextField, a \
+                 CodeEditor or a Choice",
             ));
         }
         if language.is_some() && !(kind == "Text" && role == Some("Code") && control.is_empty()) {
@@ -4575,12 +4607,12 @@ impl<'m, 'i> Compiler<'m, 'i> {
             None => Map::new(),
             Some(codes) => self.message_texts(&message_refs, scope, codes, &what)?,
         };
-        // A TextField names its one case, `changed`, where it takes a first
-        // text from the data (D136).
+        // A TextField and a Choice name their one case, `changed`, where they
+        // take a first text or option from the data (D136, D244).
         if let Some(codes) = codes
             && control != "Form"
             && codes != messages::EMPTY
-            && (control != "TextField" || initial.is_some())
+            && (!matches!(control, "TextField" | "Choice") || initial.is_some())
         {
             Self::require_messages(el, &texts, codes, &what)?;
         }
@@ -4798,6 +4830,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             accessible_name,
             available,
             opened,
+            stays,
             rows,
             numbers,
             meter,
@@ -4852,6 +4885,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             accessible_name,
             available,
             opened,
+            stays,
             rows,
             numbers,
             meter,
@@ -4934,6 +4968,14 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 }
                 node.kids = vec![legend(need_label("Choice")?)];
                 node.kids.extend(kids);
+                // Its first option from the data (D244), as a field's first text.
+                if let Some(first) = initial {
+                    node.attr("data-draft", json!(""));
+                    node.extra.insert("initial".into(), first);
+                    node.extra.insert("messages".into(), Json::Object(texts));
+                    node.extra.insert("label".into(), need_label("Choice")?);
+                    node.kids.push(changed_note());
+                }
             }
             (_, "ListField" | "MapField") => {
                 // A list of values (D78): an ordered list of entries, empty at
@@ -5428,6 +5470,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 // empty text, leaves the button named by its text.
                 if let Some(label) = given(&label) {
                     node.attr("aria-label", label);
+                }
+                if let Some(on) = stays {
+                    node.attr("aria-pressed", on);
                 }
                 node.kids = text_nodes();
             }
@@ -5981,6 +6026,7 @@ struct Before<'m> {
     accessible_name: Option<Json>,
     available: Option<Json>,
     opened: bool,
+    stays: Option<Json>,
     rows: Option<u64>,
     numbers: Vec<(&'static str, Json)>,
     meter: bool,

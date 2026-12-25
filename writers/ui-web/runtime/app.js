@@ -2080,7 +2080,7 @@ export function indentation(text, start) {
   return " ".repeat(INDENT - (column % INDENT))
 }
 
-const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for", "href", "pattern", "inputmode", "aria-label", "aria-labelledby", "aria-describedby", "aria-errormessage", "data-value", "data-closed-set", "min", "max", "low", "high", "optimum", "data-bar", "data-part"])
+const ATTRIBUTES = new Set(["id", "class", "role", "type", "name", "value", "for", "href", "pattern", "inputmode", "aria-label", "aria-labelledby", "aria-describedby", "aria-errormessage", "aria-pressed", "data-value", "data-closed-set", "min", "max", "low", "high", "optimum", "data-bar", "data-part"])
 // A meter's range, parts and best value (records/console-design.md D105): an absent one is left out,
 // as the writer leaves it out of a meter it knows.
 const METER = new Set(["min", "max", "low", "high", "optimum"])
@@ -3820,9 +3820,10 @@ function elementView(el, b, env, rt) {
     if (b.marks) markGraph(el, b.marks, inner)
   }
   apply()
+  const kids = bind([...el.childNodes], inner, rt)
+  // After its children: the first option of a Choice is one of them.
   const draft = b.initial ? draftView(el, b, inner) : null
   if (draft) draft.update()
-  const kids = bind([...el.childNodes], inner, rt)
   if (b.bars) measureBars(el)
   if (b.ring) drawRing(el, rt.program.unknown)
   if (b.line) drawLine(el, b.line, inner)
@@ -3846,8 +3847,8 @@ function elementView(el, b, env, rt) {
   const self = {
     update() {
       apply()
-      if (draft) draft.update()
       kids.update()
+      if (draft) draft.update()
       if (b.bars) measureBars(el)
       if (b.ring) drawRing(el, rt.program.unknown)
       if (b.line) drawLine(el, b.line, inner)
@@ -4066,9 +4067,19 @@ function stageView(el, entries = {}) {
  * text, which the field takes while the person has not edited it (draftStep). Once edited, a poll
  * never overwrites it; while the data's text differs from the text the draft started from, the note
  * of the field's wrapper (data-draft, its data-changed) shows the IR's message `changed`, filled
- * with the label, and is empty otherwise.
+ * with the label, and is empty otherwise. A Choice, a fieldset, does the same with the option it has
+ * chosen, by its value (D244). It has no answer of the person once the option they chose is gone, and
+ * chooses none while no option has the data's value.
  */
 function draftView(el, b, env) {
+  const radios = () => [...el.querySelectorAll('input[type="radio"]')]
+  const field = el.localName !== "fieldset"
+    ? {read: () => el.value, take: text => { el.value = text }, gone: () => false}
+    : {
+      read: () => radios().find(r => r.checked)?.value ?? "",
+      take: text => { for (const r of radios()) r.checked = r.value === text },
+      gone: () => !radios().some(r => r.checked),
+    }
   let state = {data: undefined, base: undefined, edited: false}
   const note = el.closest("[data-draft]")?.querySelector("[data-changed]") ?? null
   function noted() {
@@ -4077,14 +4088,15 @@ function draftView(el, b, env) {
     if (note.textContent !== text) note.textContent = text
   }
   el.addEventListener("input", () => {
-    state = draftStep(state, {event: "input", draft: el.value}).state
+    state = draftStep(state, {event: "input", draft: field.read()}).state
     noted()
   })
   return {
     update() {
-      const next = draftStep(state, {event: "data", text: evaluate(b.initial, env), draft: el.value})
+      if (state.edited && field.gone()) state = {...state, edited: false}
+      const next = draftStep(state, {event: "data", text: evaluate(b.initial, env), draft: field.read()})
       state = next.state
-      if (next.take !== undefined) el.value = next.take
+      if (next.take !== undefined) field.take(next.take)
       noted()
     },
   }

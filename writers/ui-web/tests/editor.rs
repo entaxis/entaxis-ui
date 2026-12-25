@@ -332,7 +332,7 @@ fn a_text_field_and_a_code_editor_take_their_first_text_from_the_data() {
     let page = text("writers/ui-web/tests/golden/editor-page/editor.html");
     let program = live(&page);
     let found = drafts(&program);
-    assert_eq!(found.len(), 2, "the caption and the source");
+    assert_eq!(found.len(), 3, "the caption, the source and the verdict");
     let path = |b: &Json| b["initial"]["p"].as_array().expect("a path")[1..].to_vec();
     assert_eq!(path(found[0]), [json!("data"), json!("caption")]);
     assert_eq!(
@@ -351,11 +351,88 @@ fn a_text_field_and_a_code_editor_take_their_first_text_from_the_data() {
     assert_eq!(found[1]["label"], json!("Source"));
     // Each wrapper holds the note the runtime fills, empty until then.
     let note = "<p class=\"ui-changed\" data-changed=\"\" role=\"status\"></p>";
-    assert_eq!(page.matches(note).count(), 2);
+    assert_eq!(page.matches(note).count(), 3);
     assert!(page.contains(
         "<div id=\"editor.live.form.caption\" class=\"ui-field kit-field\" data-draft=\"\">"
     ));
-    assert_eq!(page.matches("data-draft=\"\"").count(), 2);
+    assert_eq!(page.matches("data-draft=\"\"").count(), 3);
+}
+
+/// A Choice takes its first option from the data as a field its first text
+/// (D244): the binding and the note stand on its fieldset.
+#[test]
+fn a_choice_takes_its_first_option_from_the_data() {
+    let page = text("writers/ui-web/tests/golden/editor-page/editor.html");
+    let program = live(&page);
+    let verdict = drafts(&program)[2].clone();
+    assert_eq!(
+        verdict["initial"]["p"].as_array().expect("a path")[1..],
+        [json!("data"), json!("verdict")]
+    );
+    assert_eq!(verdict["label"], json!("Verdict"));
+    assert_eq!(
+        verdict["messages"],
+        json!({ "changed": [
+            { "ph": "label" },
+            ": the answer changed on the server since you chose; your choice is kept",
+        ] })
+    );
+    let choice = page
+        .split("<fieldset ")
+        .find(|t| t.contains("id=\"editor.live.form.verdict\""))
+        .expect("the verdict's fieldset");
+    let choice = &choice[..choice.find("</fieldset>").expect("its end")];
+    assert!(choice.contains("data-draft=\"\""), "{choice}");
+    assert_eq!(choice.matches("type=\"radio\"").count(), 2);
+    assert!(
+        !choice.contains(" checked"),
+        "the runtime chooses: {choice}"
+    );
+    assert!(
+        choice.ends_with("<p class=\"ui-changed\" data-changed=\"\" role=\"status\"></p>"),
+        "{choice}"
+    );
+}
+
+/// A button says whether what it chose holds (D245), `false` too, and no
+/// other button says anything of it.
+#[test]
+fn a_button_says_whether_what_it_chose_holds() {
+    let page = text("writers/ui-web/tests/golden/editor-page/editor.html");
+    let program = live(&page);
+    let held: Vec<&Json> = program["bindings"]
+        .as_array()
+        .expect("the bindings")
+        .iter()
+        .filter(|b| b["a"].get("aria-pressed").is_some())
+        .collect();
+    assert_eq!(held.len(), 1, "the button that holds the source");
+    let of = &held[0]["a"]["aria-pressed"][0]["x"]["istrue"]["p"];
+    assert_eq!(
+        of.as_array().expect("a path")[1..],
+        [json!("data"), json!("held")]
+    );
+
+    let (code, message) = refusal(&edited(
+        "kit/ActionButton.spec",
+        "    expression = \"pressed\"\n    dependencies = [\"pressed\"]\n",
+        "    expression = \"id\"\n    dependencies = [\"id\"]\n",
+    ));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert!(
+        message.contains("whether an ActionButton is pressed (`pressed`) is"),
+        "{message}"
+    );
+    let (code, message) = refusal(&edited(
+        "kit/TextField.spec",
+        "    required = kitTextField_n0_required\n",
+        "    required = kitTextField_n0_required\n    pressed = kitTextField_n0_required\n",
+    ));
+    assert_eq!(code, "ui-web-invalid", "{message}");
+    assert!(
+        message.contains("staying pressed (`pressed`) belongs to an ActionButton"),
+        "{message}"
+    );
 }
 
 #[test]
@@ -547,7 +624,7 @@ fn a_code_view_needs_its_lines_and_takes_no_tab_key_and_no_first_text() {
     assert_eq!(code, "ui-web-invalid", "{message}");
     assert!(
         message.contains(
-            "a draft's first text from the data (`initial`) belongs to a TextField or a CodeEditor"
+            "a draft's first text from the data (`initial`) belongs to a TextField, a CodeEditor or a Choice"
         ),
         "{message}"
     );

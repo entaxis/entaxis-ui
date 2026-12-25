@@ -2,12 +2,12 @@ spec 0.1
 
 package ui::kit
 
-use ui::{Appearance, Binding, Body, Component, Element, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
+use ui::{Appearance, Binding, Body, Component, Element, MessageText, Parameter, Run, Semantics, SlotDecl, SlotRef, TextRuns}
 
-# One required member of a closed set, none selected at first; the draft holds the value of the selected option under its form key, with the name of its closed set when closedSet names one, as a member of spec-model/2 needs; for spec-model/1 leave closedSet out.
+# One required member of a closed set, none selected at first, or with initial the option of that value, which the choice follows in the data until the person chooses; then a poll never changes it, and changedMessage notes that the data changed under it. The draft holds the value of the selected option under its form key, with the name of its closed set when closedSet names one, as a member of spec-model/2 needs; for spec-model/1 leave closedSet out.
 kitChoice : Component {
     symbol = "Choice"
-    parameters = [kitChoice_p_id, kitChoice_p_name, kitChoice_p_label, kitChoice_p_closedSet]
+    parameters = [kitChoice_p_id, kitChoice_p_name, kitChoice_p_label, kitChoice_p_closedSet, kitChoice_p_initial, kitChoice_p_changedMessage]
     slots = [kitChoice_s_children]
     body = kitChoice_n0
 }
@@ -32,6 +32,17 @@ kitChoice_p_closedSet : Parameter {
     valueType = "Option<Text>"
 }
 
+kitChoice_p_initial : Parameter {
+    name = "initial"
+    valueType = "Option<Text>"
+}
+
+kitChoice_p_changedMessage : Parameter {
+    name = "changedMessage"
+    valueType = "Text"
+    default = "{label}: the answer changed on the server since you chose; your choice is kept"
+}
+
 kitChoice_s_children : SlotDecl {
     name = "children"
     content = Block
@@ -48,6 +59,7 @@ kitChoice_n0_el : Element {
     anchor = kitChoice_n0_id
     field = kitChoice_n0_name
     closedSet = kitChoice_n0_closedSet
+    initial = kitChoice_n0_initial
     appearance = kitChoice_n0_app
     semantics = kitChoice_n0_sem
     children = [kitChoice_n1]
@@ -86,6 +98,11 @@ kitChoice_n0_closedSet_r0_v : Binding {
     dependencies = ["closedSet"]
 }
 
+kitChoice_n0_initial : Binding {
+    expression = "initial"
+    dependencies = ["initial"]
+}
+
 kitChoice_n0_app : Appearance {
     variant = kitChoice_n0_variant
 }
@@ -103,6 +120,26 @@ kitChoice_n0_sem : Semantics {
     role = Choice
     control = Choice
     label = kitChoice_n0_label
+    messages = [kitChoice_n0_changedMessage]
+}
+
+kitChoice_n0_changedMessage : MessageText {
+    code = "changed"
+    text = kitChoice_n0_changedMessage_text
+}
+
+kitChoice_n0_changedMessage_text : TextRuns {
+    runs = [kitChoice_n0_changedMessage_text_r0]
+}
+
+kitChoice_n0_changedMessage_text_r0 : Run {
+    form = Binding
+    binding = kitChoice_n0_changedMessage_text_r0_v
+}
+
+kitChoice_n0_changedMessage_text_r0_v : Binding {
+    expression = "changedMessage"
+    dependencies = ["changedMessage"]
 }
 
 kitChoice_n0_label : TextRuns {

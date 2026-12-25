@@ -24,8 +24,10 @@ const SHOTS = fileURLToPath(new URL("../../../../build/writers/ui-web/screenshot
 const LOOK = JSON.parse(readFileSync(new URL("editor-look.json", import.meta.url), "utf8"))
 const PATH = LOOK.source.path
 
-/** A check as GET _/editor/check answers it: an empty source of PATH and no markers, with `over`. */
-const check = (over = {}) => ({caption: "", source: {index: 0, path: PATH, text: "", lines: []}, diagnostics: [], notes: [], ...over})
+/** A check as GET _/editor/check answers it: an empty source of PATH that passes, and no markers, with `over`. */
+const check = (over = {}) => ({
+  caption: "", source: {index: 0, path: PATH, text: "", lines: []}, diagnostics: [], notes: [], verdict: "passes", held: false, ...over,
+})
 
 /** The routes of the page in `context`: its files, the check `svc.check` and the posts, which `svc.posted` keeps. */
 async function serve(context, svc) {
@@ -43,6 +45,10 @@ async function serve(context, svc) {
       svc.posted.push(request.postData())
       if (svc.afterPost) svc.check = svc.afterPost
       return route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({revision: svc.posted.length})})
+    }
+    if (request.method() === "POST" && pathname === "/_/editor/hold") {
+      svc.check = {...svc.check, held: !svc.check.held}
+      return route.fulfill({status: 200, contentType: "application/json", body: "{}"})
     }
     return route.fulfill({status: 404, contentType: "text/plain", body: "404 page not found\n"})
   })
@@ -294,10 +300,12 @@ test("the list of the markers is reached by keyboard, each moving the caret to i
   expect([now.start, now.end]).toEqual([4, 4])
   await expect(source.line(1)).toHaveText("en  try 1 : Text")
   // In the notes, where the author does not, Tab moves the focus on: the notes have no markers, so
-  // to the remark, and from there to the form's button.
+  // to the remark, the verdict, and from there to the form's button.
   await notes.input.focus()
   await page.keyboard.press("Tab")
   await expect(page.getByRole("textbox", {name: "Remark"})).toBeFocused()
+  await page.keyboard.press("Tab")
+  await expect(page.getByRole("radio", {name: "Passes"})).toBeFocused()
   await page.keyboard.press("Tab")
   await expect(page.getByRole("button", {name: "Save and check"})).toBeFocused()
   expect(await notes.input.inputValue()).toBe("")
@@ -324,7 +332,7 @@ test("the form posts each field's draft as its text, and the check that follows 
   await page.getByRole("button", {name: "Save and check"}).click()
   await expect.poll(() => svc.posted.length).toBe(1)
   expect(svc.posted[0]).toBe(JSON.stringify({
-    args: {caption: {kind: "text", value: ""}, source: {kind: "text", value: sourceText}, notes: {kind: "text", value: notesText}, remark: {kind: "text", value: "Look at\nthe emoji"}},
+    args: {caption: {kind: "text", value: ""}, source: {kind: "text", value: sourceText}, notes: {kind: "text", value: notesText}, remark: {kind: "text", value: "Look at\nthe emoji"}, verdict: {kind: "member", name: "passes"}},
   }))
   // The check after the submission marks the code points the markers name.
   await expect(source.marks("error")).toHaveText(["変数"])
@@ -473,6 +481,64 @@ test("once edited, a poll never overwrites a draft, and the note says the data c
   await expect(captionInput).toHaveValue("Fourth")
   await expect(source.input).toHaveValue(LOOK.source.text)
   await expect(source.note).toHaveText("")
+})
+
+test("a choice takes its first option from the data until the person chooses, and says that the data changed after", async ({editor: page, svc}) => {
+  const verdict = page.getByRole("group", {name: "Verdict"})
+  const passes = verdict.getByRole("radio", {name: "Passes"})
+  const back = verdict.getByRole("radio", {name: "Goes back"})
+  const note = verdict.getByRole("status")
+  const poll = async over => {
+    svc.check = check(over)
+    await Promise.all([page.waitForResponse(r => r.url().endsWith("/_/editor/check")), page.clock.runFor(2000)])
+  }
+  await expect(passes).toBeChecked()
+  // Untouched, the choice follows the data. A value that is no option's chooses none, and the next one does again.
+  await poll({verdict: "back"})
+  await expect(back).toBeChecked()
+  await poll({verdict: "later"})
+  await expect(back).not.toBeChecked()
+  await expect(passes).not.toBeChecked()
+  await poll({verdict: "back"})
+  await expect(back).toBeChecked()
+  // The person chooses: a poll keeps it, and the note tells of a change after it alone.
+  await passes.check()
+  await poll({verdict: "back", caption: "Same verdict"})
+  await expect(page.getByRole("textbox", {name: "Caption"})).toHaveValue("Same verdict")
+  await expect(passes).toBeChecked()
+  await expect(note).toHaveText("")
+  await poll({verdict: "later"})
+  const {messages} = (await program(page)).bindings.find(b => b.initial && b.label === "Verdict")
+  await expect(note).toHaveText(said(messages.changed, {label: "Verdict"}))
+  await expect(passes).toBeChecked()
+  // The data comes to hold the choice, which follows it again.
+  await poll({verdict: "passes"})
+  await expect(note).toHaveText("")
+  await poll({verdict: "back"})
+  await expect(back).toBeChecked()
+  await page.getByRole("button", {name: "Save and check"}).click()
+  await expect.poll(() => svc.posted.length).toBe(1)
+  expect(JSON.parse(svc.posted[0]).args.verdict).toEqual({kind: "member", name: "back"})
+})
+
+test("a button that stays pressed says whether what it chose holds, and shows it", async ({editor: page, svc}) => {
+  const hold = page.getByRole("button", {name: "Hold"})
+  const ground = name => page.evaluate(n => {
+    const probe = document.body.appendChild(document.createElement("i"))
+    probe.style.background = `var(--ui-${n})`
+    const color = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    return color
+  }, name)
+  await expect(hold).toHaveAttribute("aria-pressed", "false")
+  await expect(hold).toHaveCSS("background-color", await ground("control"))
+  await hold.click()
+  await page.mouse.move(0, 0)
+  await expect(hold).toHaveAttribute("aria-pressed", "true")
+  await expect(hold).toHaveCSS("background-color", await ground("accent"))
+  svc.check = check()
+  await page.clock.runFor(2000)
+  await expect(hold).toHaveAttribute("aria-pressed", "false")
 })
 
 test("the code view shows its lines in their classes' colors, numbered, with the markers of its file", async ({editor: page, svc}) => {

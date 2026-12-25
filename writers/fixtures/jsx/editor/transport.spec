@@ -4,7 +4,7 @@ spec 0.1
 # (records/console-design.md D129 to D136): GET _/editor/check, the source
 # and its last check in the shapes entaxis-studio answers them (its
 # ui/studio.spec and src/source.rs, branch model2), with the caption and the
-# markers of the notes, and POST _/editor/source, the submission of the
+# markers of the notes, POST _/editor/hold, and POST _/editor/source, the submission of the
 # form whose draft holds the caption and both texts. As console/console.spec,
 # it is library source in spec 0.1 and checks with `.model/` alone: no JSX
 # form writes a route or a use.
@@ -73,12 +73,15 @@ type SourceFile {
 }
 
 # The check of a source, as GET _/editor/check answers it: the caption, the
-# source with its lines, spec's diagnostics, and the markers of the notes.
+# source with its lines, spec's diagnostics, and the markers of the notes, the
+# verdict so far, and whether the source is held.
 type EditorCheck {
     caption : Text = ""
     source : SourceFile
     diagnostics : List<Diagnostic> = []
     notes : List<ui::Marker> = []
+    verdict : Text = ""
+    held : Bool = false
 }
 
 # What POST _/editor/source answers: the revision the texts were saved as.
@@ -107,7 +110,7 @@ editorCheck : HttpUse {
     route = editorCheckRoute
     answer = "EditorCheck"
     refresh = 2s
-    after = [editorSource]
+    after = [editorSource, editorHold]
 }
 
 editorSource : HttpUse {
@@ -118,6 +121,25 @@ editorSource : HttpUse {
     route = editorSourceRoute
     answer = "EditorSaved"
     timeout = 10s
+}
+
+editorHoldRoute : HttpRoutePlan {
+    name = "hold"
+    method = "POST"
+    path = "_/editor/hold"
+}
+
+editorHold : HttpUse {
+    name = "hold"
+    query = false
+    opening = false
+    route = editorHoldRoute
+    answer = "EditorSaved"
+}
+
+holdSource : Action {
+    name = "holdSource"
+    transport = editorHold
 }
 
 saveSource : Action {
