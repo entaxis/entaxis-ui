@@ -54,7 +54,8 @@
 //!   (D125), which the runtime places with ui-layout's wasm module and
 //!   draws; a code editor's or a code view's markers, lines, file and Tab
 //!   key (D129 to D135); and a field's first text from the data
-//!   (`initial`, D136).
+//!   (`initial`, D136); and `stage` on a Stage, `{"entries"?: {key: ID}}`,
+//!   the elements of the page its drawing may take a reader to (D236).
 //! - the comment `ui:<n>`: `{"t": parts}`, a live text after it.
 //!
 //! An element with `fragments`, texts, starts with an empty `span` for each,
@@ -80,6 +81,9 @@ pub(crate) struct Written {
     pub(crate) html: String,
     pub(crate) bindings: Vec<Json>,
     pub(crate) repeated: Option<String>,
+    /// The IDs of the elements the page shows from the start, none of them
+    /// in a live node, in the order of the page.
+    pub(crate) ids: Vec<String>,
 }
 
 /// The instance path of the current place and the paths of the enclosing
@@ -99,12 +103,15 @@ pub(crate) fn write(root: &[Json]) -> Written {
         bindings: Vec::new(),
         ids: BTreeMap::new(),
         repeated: None,
+        order: Vec::new(),
+        templates: 0,
     };
     w.nodes(root, &Ctx::default());
     Written {
         html: w.out,
         bindings: w.bindings,
         repeated: w.repeated,
+        ids: w.order,
     }
 }
 
@@ -114,6 +121,10 @@ struct Writer {
     /// The choices around each element of an ID, by the ID's parts as JSON.
     ids: BTreeMap<String, Vec<Vec<usize>>>,
     repeated: Option<String>,
+    /// The IDs outside each live node, in order, and how many live nodes are
+    /// around the place.
+    order: Vec<String>,
+    templates: usize,
 }
 
 impl Writer {
@@ -152,7 +163,9 @@ impl Writer {
     fn template(&mut self, binding: Json, node: &Map<String, Json>, ctx: &Ctx) {
         let n = self.bind(binding);
         self.out.push_str(&format!("<template data-ui=\"{n}\">"));
+        self.templates += 1;
         self.kids(node, ctx);
+        self.templates -= 1;
         self.out.push_str("</template>");
     }
 
@@ -245,6 +258,11 @@ impl Writer {
             .map(|(_, id)| id.clone());
         for (_, parts) in attributes.iter().filter(|(name, _)| name == "id") {
             self.id(parts, &ctx.tests);
+            if self.templates == 0
+                && let Some(id) = static_text(parts)
+            {
+                self.order.push(id);
+            }
         }
         self.out.push('<');
         self.out.push_str(tag);
@@ -279,7 +297,7 @@ impl Writer {
         for key in [
             "scope", "submit", "press", "ext", "local", "present", "add", "remove", "messages",
             "label", "tone", "bars", "ring", "line", "time", "figure", "total", "table",
-            "filtered", "marks", "graph", "editor", "initial",
+            "filtered", "marks", "graph", "editor", "initial", "stage",
         ] {
             if let Some(v) = node.get(key) {
                 live.insert(key.into(), v.clone());
@@ -340,7 +358,7 @@ pub(crate) fn segment_part(parts: &Json) -> Json {
 
 /// A segment of an instance path: letters, digits and `-` kept, every other
 /// byte written `_XX`; `_` for an empty text.
-fn segment(text: &str) -> String {
+pub(crate) fn segment(text: &str) -> String {
     let mut out = String::new();
     for b in text.bytes() {
         if b.is_ascii_alphanumeric() || b == b'-' {

@@ -122,6 +122,49 @@ fn an_image_of_no_resource_is_refused_by_name() {
     );
 }
 
+/// A Stage names the script of its drawing, a resource of the model, says in
+/// words what the page has to say without it, and holds nothing else (D236).
+#[test]
+fn a_stage_without_its_script_or_its_words_is_refused_by_name() {
+    let given = [
+        ("label", "label=\"L\""),
+        ("about", "about=\"A\""),
+        ("stop", "stop=\"S\""),
+        ("script", "script=\"gallery::tile\""),
+    ];
+    let stage = |without: &str, more: &str| {
+        let kept = given.iter().filter(|(name, _)| *name != without);
+        let attributes: Vec<&str> = kept.map(|(_, a)| *a).chain([more]).collect();
+        problem(
+            "pictures",
+            "",
+            &format!("<Stage id=\"s\" {}", attributes.join(" ")),
+        )
+    };
+    for (without, more, why) in [
+        ("label", "/>", "a Stage needs its name: `label`"),
+        ("about", "/>", "what its drawing shows: `about`"),
+        ("stop", "/>", "the button that ends its script: `stop`"),
+        ("script", "/>", "the resource of its script: `script`"),
+        (
+            "script",
+            "script=\"gallery::round\"/>",
+            "no std::core::Resource `gallery::round`",
+        ),
+        ("", "within=\"list\"/>", "`within`: both or neither"),
+        ("", "value=\"1\"/>", "value takes an expression: value={"),
+        (
+            "",
+            "><Text id=\"t\">x</Text></Stage>",
+            "a Stage holds no children",
+        ),
+        ("", "href=\"a.html\"/>", "href"),
+    ] {
+        let message = stage(without, more);
+        assert!(message.contains(why), "{more}: {message}");
+    }
+}
+
 /// A count of a value (D178) counts the items of a list, or the values a
 /// field has in them, and the value is one of their kind.
 #[test]

@@ -2280,3 +2280,35 @@ answered. A page could name a stored record or an evaluated instance, and no dec
   with an English default. A difference that has no share, because the declared value is 0, says so in words.
 - *Not chosen.* A function in the language that reads the model: a unit would then depend on the checker that reads
   it. A form for each table in the writer: the page could not choose its words or its order.
+
+**D236 A script of the project makes a drawing in a frame that reaches nothing (2026-12-25, order of entaxis-org;
+fixture: `writers/fixtures/jsx/counter`; tests: `writers/ui-web/tests/stage.rs`,
+`writers/ui-web/tests/browser/stage.spec.mjs`).** *Before.* A page drew graphs, rings and lines from values, and nothing
+that a reader turns or walks around. A project that needed such a view had no way to put it on a page.
+
+- **The kind `Stage` holds one drawing.** It names a script of the project, a `std::core::Resource` that the build ships,
+  and one value that is known when the page is built. The project writes the script. The page does not trust it.
+- **The script runs in a worker inside a frame.** The frame has an origin of its own (`sandbox="allow-scripts"` alone)
+  and stands in the page as text (`srcdoc`). Its policy allows the loader by its hash and a worker of its own text:
+  `default-src 'none'; script-src 'sha256-…'; worker-src blob:`. The worker takes that policy over. It has no document,
+  no window, no address, no store and no WebRTC, and every request it tries is refused.
+- **The page adds `frame-src 'none'`**, so the frame goes to no address that could carry what it knows. The text of a
+  frame that stands in the page needs no source.
+- **Script and value stand in the frame as JSON**, each `<` as `\u003c`, and the text of the frame is escaped once more
+  for its attribute. No text of the project ends an element of the frame or of the page.
+- **The script gets a canvas and messages**: the value, the size, the look, and what the reader does over the canvas. It
+  can ask for one thing: that the page goes to an entry the page named for it. The page follows once for each click or
+  key, and only to an element it holds. An entry without an element is refused at the build.
+- **The page says everything in text without the drawing.** `about` stands above it always. The frame is hidden until its
+  script runs and again when it fails, so a reader without a script, or whose script ends with an error, sees the text
+  and no gap. `stop` names the button that ends the script; the picture stays.
+- **Refused by name**: a Stage on a page with a request, a form or a program run, in a live place, in a link or a button,
+  or with a live value; a script above 1 MiB or that is no UTF-8 text; a value with a number above 2^53 - 1, deeper than
+  16 or with more than 100,000 parts. A page that holds a request or a credential shows no foreign script.
+- The browser tests try each way out twice: with the policies it is refused, and without them the same script reaches the
+  second server. A test that could not see a request would be red.
+- *What it does not prove.* A script can use the processor of the reader until the page stops it. Nothing here limits
+  that but the button and the end of the page.
+- *Not chosen.* The script in the frame's document: a document has WebRTC, which no policy of a page refuses in every
+  browser, so it could send what it knows. A script in the page: it would read the page and its session. A picture made
+  at the build: a reader cannot turn it.

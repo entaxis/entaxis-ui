@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="frame-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kettles on a counter</title>
+<link rel="stylesheet" href="app.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main id="ui-root"><div id="counter" class="Column kit-stack"><h1 id="counter.title" class="kit-heading">Three kettles on a counter</h1><div id="counter.drawing" aria-label="The kettles beside each other" class="ui-stage" role="group" data-ui="0"><p class="ui-stage-about">The kettles stand beside each other, each as large as what it holds. Choose one in the drawing, or read their values below.</p><div class="ui-stage-view" hidden><iframe allow="" class="ui-stage-frame" referrerpolicy="no-referrer" sandbox="allow-scripts" srcdoc="&lt;!doctype html&gt;&lt;html lang=&quot;en&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta http-equiv=&quot;Content-Security-Policy&quot; content=&quot;default-src &#39;none&#39;; script-src &#39;sha256-Eq/GcAz+SmjzlQvbfMpg/l9u4SLryv8wHeZLwGRSfAA=&#39;; worker-src blob:&quot;&gt;&lt;meta name=&quot;color-scheme&quot; content=&quot;dark light&quot;&gt;&lt;title&gt;The kettles beside each other&lt;/title&gt;&lt;/head&gt;&lt;body&gt;&lt;canvas role=&quot;application&quot; aria-label=&quot;The kettles beside each other&quot; tabindex=&quot;0&quot;&gt;&lt;/canvas&gt;&lt;script type=&quot;application/json&quot; id=&quot;given&quot;&gt;{&quot;schemes&quot;:[&quot;dark&quot;,&quot;light&quot;],&quot;script&quot;:&quot;// The drawing of the synthetic page counter.html: a kettle for each system it gets, as large as its\n// volume. It stands for the script a project writes, so it knows nothing of ui-web but the messages\n// that writers/ui-web/runtime/stage.js names.\nlet canvas\nlet ink\nlet kettles = []\nlet chosen = -1\n\nfunction draw() {\n  const {width, height} = canvas\n  const step = width / kettles.length\n  const most = Math.cbrt(Math.max(...kettles.map(k =&gt; k.volume)))\n  const base = height * 0.85\n  ink.clearRect(0, 0, width, height)\n  ink.fillStyle = \&quot;#8a8f98\&quot;\n  ink.fillRect(0, base, width, height * 0.02)\n  kettles.forEach((kettle, i) =&gt; {\n    const size = Math.cbrt(kettle.volume) / most * Math.min(step, height) * 0.4\n    kettle.at = {x: step * (i + 0.5), y: base - size, size}\n    ink.fillStyle = kettle.colour === \&quot;white\&quot; ? \&quot;#e8e4da\&quot; : \&quot;#9fb4c7\&quot;\n    ink.beginPath()\n    ink.arc(kettle.at.x, kettle.at.y, size, 0, 2 * Math.PI)\n    ink.fill()\n    ink.lineWidth = Math.max(2, height * 0.012)\n    ink.strokeStyle = i === chosen ? \&quot;#d97706\&quot; : \&quot;#5b6470\&quot;\n    ink.stroke()\n  })\n}\n\nfunction choose(i, say) {\n  chosen = i\n  draw()\n  if (say &amp;&amp; i &gt;= 0) postMessage({type: \&quot;select\&quot;, id: kettles[i].key})\n}\n\nonmessage = ({data}) =&gt; {\n  if (data.type === \&quot;start\&quot;) {\n    canvas = data.canvas\n    ink = canvas.getContext(\&quot;2d\&quot;)\n    kettles = data.value.map(({key, parameters}) =&gt; {\n      const read = Object.fromEntries(parameters.map(p =&gt; [p.name, p.value.value]))\n      return {key, volume: Number(read.volume), colour: read.colour}\n    })\n    choose(kettles.findIndex(k =&gt; k.key === data.show), false)\n  }\n  if (data.type === \&quot;size\&quot;) {\n    canvas.width = data.width\n    canvas.height = data.height\n    draw()\n  }\n  if (data.type === \&quot;show\&quot;) choose(kettles.findIndex(k =&gt; k.key === data.id), false)\n  if (data.type === \&quot;pointer\&quot; &amp;&amp; data.event === \&quot;up\&quot;) {\n    const hit = kettles.findIndex(({at}) =&gt; Math.hypot(data.x - at.x, data.y - at.y) \u003c= at.size)\n    if (hit &gt;= 0) choose(hit, true)\n  }\n  if (data.type === \&quot;key\&quot;) {\n    const step = {ArrowLeft: -1, ArrowRight: 1}[data.key]\n    if (step) choose((Math.max(chosen, step \u003c 0 ? 0 : -1) + step + kettles.length) % kettles.length, false)\n    if (data.key === \&quot;Enter\&quot;) choose(chosen, true)\n  }\n}\n&quot;,&quot;value&quot;:[{&quot;key&quot;:&quot;kettle&quot;,&quot;name&quot;:&quot;kettle::Kettle&quot;,&quot;parameters&quot;:[{&quot;changed&quot;:false,&quot;label&quot;:&quot;Volume&quot;,&quot;name&quot;:&quot;volume&quot;,&quot;source&quot;:&quot;plate&quot;,&quot;summary&quot;:null,&quot;value&quot;:{&quot;text&quot;:&quot;0.0017 m³&quot;,&quot;unit&quot;:&quot;m3&quot;,&quot;value&quot;:&quot;0.0017&quot;}},{&quot;changed&quot;:false,&quot;label&quot;:&quot;Colour&quot;,&quot;name&quot;:&quot;colour&quot;,&quot;source&quot;:&quot;plate&quot;,&quot;summary&quot;:null,&quot;value&quot;:{&quot;text&quot;:&quot;steel&quot;,&quot;unit&quot;:&quot;&quot;,&quot;value&quot;:&quot;steel&quot;}}],&quot;scenarios&quot;:[&quot;takes-its-power&quot;],&quot;summary&quot;:&quot;An electric kettle as a person sees it: what it takes, what it holds.&quot;,&quot;variant&quot;:null},{&quot;key&quot;:&quot;travel&quot;,&quot;name&quot;:&quot;kettle::Kettle&quot;,&quot;parameters&quot;:[{&quot;changed&quot;:true,&quot;label&quot;:&quot;Volume&quot;,&quot;name&quot;:&quot;volume&quot;,&quot;source&quot;:&quot;leaflet&quot;,&quot;summary&quot;:null,&quot;value&quot;:{&quot;text&quot;:&quot;5e-4 m³&quot;,&quot;unit&quot;:&quot;m3&quot;,&quot;value&quot;:&quot;0.0005&quot;}},{&quot;changed&quot;:false,&quot;label&quot;:&quot;Colour&quot;,&quot;name&quot;:&quot;colour&quot;,&quot;source&quot;:&quot;plate&quot;,&quot;summary&quot;:null,&quot;value&quot;:{&quot;text&quot;:&quot;steel&quot;,&quot;unit&quot;:&quot;&quot;,&quot;value&quot;:&quot;steel&quot;}}],&quot;scenarios&quot;:[&quot;takes-its-power&quot;],&quot;summary&quot;:&quot;An electric kettle as a person sees it: what it takes, what it holds.&quot;,&quot;variant&quot;:&quot;travel&quot;},{&quot;key&quot;:&quot;office&quot;,&quot;name&quot;:&quot;kettle::Kettle&quot;,&quot;parameters&quot;:[{&quot;changed&quot;:true,&quot;label&quot;:&quot;Volume&quot;,&quot;name&quot;:&quot;volume&quot;,&quot;source&quot;:&quot;leaflet&quot;,&quot;summary&quot;:null,&quot;value&quot;:{&quot;text&quot;:&quot;0.003 m³&quot;,&quot;unit&quot;:&quot;m3&quot;,&quot;value&quot;:&quot;0.003&quot;}},{&quot;changed&quot;:true,&quot;label&quot;:&quot;Colour&quot;,&quot;name&quot;:&quot;colour&quot;,&quot;source&quot;:&quot;leaflet&quot;,&quot;summary&quot;:null,&quot;value&quot;:{&quot;text&quot;:&quot;white&quot;,&quot;unit&quot;:&quot;&quot;,&quot;value&quot;:&quot;white&quot;}}],&quot;scenarios&quot;:[&quot;takes-its-power&quot;],&quot;summary&quot;:&quot;An electric kettle as a person sees it: what it takes, what it holds.&quot;,&quot;variant&quot;:&quot;office&quot;}]}&lt;/script&gt;&lt;script&gt;// The loader of a Stage&#39;s frame (records/console-design.md D236), the one
+// script the policy of the frame lets run in its document. It starts the
+// script of the project in a worker, which has no document, gives it the
+// canvas and the value, and passes on what the reader does over the canvas.
+//
+// To the script: `start` {canvas, value, width, height, scale, dark, still,
+// show}, then `size` {width, height, scale}, `look` {dark, still}, `pointer`
+// {event: &quot;down&quot; | &quot;move&quot; | &quot;up&quot; | &quot;leave&quot;, x, y, buttons}, `wheel` {delta, x,
+// y}, `key` {key, shift} and `show` {id}. Every measure is in pixels of the
+// canvas, `scale` of them for one of the page. `still` says that the reader
+// wants no motion.
+//
+// From the script: `select` {id}, passed on once for a key or for a pointer
+// that goes up, and `failed`, when it cannot draw. An error it does not catch
+// is `failed` too.
+&quot;use strict&quot;
+const given = JSON.parse(document.getElementById(&quot;given&quot;).textContent)
+const canvas = document.querySelector(&quot;canvas&quot;)
+const darkness = matchMedia(&quot;(prefers-color-scheme: dark)&quot;)
+const stillness = matchMedia(&quot;(prefers-reduced-motion: reduce)&quot;)
+const KEYS = new Set([&quot;ArrowLeft&quot;, &quot;ArrowRight&quot;, &quot;ArrowUp&quot;, &quot;ArrowDown&quot;, &quot;Home&quot;, &quot;End&quot;, &quot;Enter&quot;, &quot; &quot;, &quot;+&quot;, &quot;-&quot;, &quot;0&quot;])
+let worker = null
+let state = &quot;waiting&quot;
+let may = false
+let show
+let size
+let move
+document.documentElement.style.blockSize = &quot;100%&quot;
+Object.assign(document.body.style, {margin: &quot;0&quot;, blockSize: &quot;100%&quot;, overflow: &quot;hidden&quot;})
+Object.assign(canvas.style, {display: &quot;block&quot;, inlineSize: &quot;100%&quot;, blockSize: &quot;100%&quot;, touchAction: &quot;pan-y&quot;})
+
+const say = message =&gt; parent.postMessage(message, &quot;*&quot;)
+
+function tell(message) {
+  if (state === &quot;drawing&quot;) worker.postMessage(message)
+}
+
+function end(next) {
+  worker?.terminate()
+  state = next
+}
+
+function failed() {
+  if (state === &quot;ended&quot;) return
+  end(&quot;ended&quot;)
+  say({type: &quot;failed&quot;})
+}
+
+function look() {
+  const dark = given.schemes.length &gt; 1 ? darkness.matches : given.schemes[0] === &quot;dark&quot;
+  return {dark, still: stillness.matches}
+}
+
+function measured() {
+  const scale = devicePixelRatio
+  const pixels = length =&gt; Math.round(length * scale)
+  return {width: pixels(canvas.clientWidth), height: pixels(canvas.clientHeight), scale}
+}
+
+function start() {
+  try {
+    canvas.width = size.width
+    canvas.height = size.height
+    const surface = canvas.transferControlToOffscreen()
+    // A promise the script leaves rejected ends as an error of the worker.
+    const text = `${given.script}\n;addEventListener(&quot;unhandledrejection&quot;, e =&gt; { e.preventDefault(); setTimeout(() =&gt; { throw e.reason }) })`
+    worker = new Worker(URL.createObjectURL(new Blob([text], {type: &quot;text/javascript&quot;})))
+    worker.onerror = event =&gt; {
+      event.preventDefault()
+      failed()
+    }
+    worker.onmessage = ({data}) =&gt; {
+      if (data?.type === &quot;failed&quot;) failed()
+      if (data?.type !== &quot;select&quot; || typeof data.id !== &quot;string&quot; || !may) return
+      may = false
+      say({type: &quot;select&quot;, id: data.id})
+    }
+    worker.postMessage({type: &quot;start&quot;, canvas: surface, value: given.value, ...size, ...look(), show}, [surface])
+    state = &quot;drawing&quot;
+  } catch {
+    failed()
+  }
+}
+
+new ResizeObserver(() =&gt; {
+  const now = measured()
+  if (state === &quot;ended&quot; || !now.width || !now.height) return
+  if (size &amp;&amp; now.width === size.width &amp;&amp; now.height === size.height) return
+  size = now
+  if (state === &quot;waiting&quot;) start()
+  else tell({type: &quot;size&quot;, ...size})
+}).observe(canvas)
+
+for (const query of [darkness, stillness]) query.addEventListener(&quot;change&quot;, () =&gt; tell({type: &quot;look&quot;, ...look()}))
+
+function pointer(event, name) {
+  const scale = devicePixelRatio
+  return {type: &quot;pointer&quot;, event: name, x: event.offsetX * scale, y: event.offsetY * scale, buttons: event.buttons}
+}
+
+// The last move of a picture&#39;s time, so a script that is slow is not sent more than it can draw.
+function moved() {
+  if (move) tell(move)
+  move = undefined
+}
+
+canvas.addEventListener(&quot;pointerdown&quot;, event =&gt; {
+  canvas.setPointerCapture(event.pointerId)
+  moved()
+  tell(pointer(event, &quot;down&quot;))
+})
+canvas.addEventListener(&quot;pointermove&quot;, event =&gt; {
+  if (!move) requestAnimationFrame(moved)
+  move = pointer(event, &quot;move&quot;)
+})
+canvas.addEventListener(&quot;pointerup&quot;, event =&gt; {
+  moved()
+  may = true
+  tell(pointer(event, &quot;up&quot;))
+})
+for (const name of [&quot;pointercancel&quot;, &quot;pointerleave&quot;]) {
+  canvas.addEventListener(name, event =&gt; {
+    moved()
+    tell(pointer(event, &quot;leave&quot;))
+  })
+}
+// A wheel turns the page, and the drawing when Control or Command is held.
+canvas.addEventListener(&quot;wheel&quot;, event =&gt; {
+  if (!event.ctrlKey &amp;&amp; !event.metaKey) return
+  event.preventDefault()
+  const scale = devicePixelRatio
+  tell({type: &quot;wheel&quot;, delta: event.deltaY, x: event.offsetX * scale, y: event.offsetY * scale})
+}, {passive: false})
+canvas.addEventListener(&quot;keydown&quot;, event =&gt; {
+  if (event.ctrlKey || event.metaKey || event.altKey || !KEYS.has(event.key)) return
+  event.preventDefault()
+  may = true
+  tell({type: &quot;key&quot;, key: event.key, shift: event.shiftKey})
+})
+
+addEventListener(&quot;message&quot;, ({source, data}) =&gt; {
+  if (source !== parent) return
+  if (data?.type === &quot;hello&quot; &amp;&amp; state !== &quot;ended&quot;) say({type: &quot;ready&quot;})
+  if (data?.type === &quot;stop&quot;) end(&quot;ended&quot;)
+  if (data?.type === &quot;show&quot;) {
+    show = data.id
+    tell({type: &quot;show&quot;, id: show})
+  }
+})
+say({type: &quot;ready&quot;})
+&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;" title="The kettles beside each other"></iframe><button type="button">Stop the drawing</button></div></div><div id="counter.list" class="Column kit-stack"><div id="counter.list.kettle.panel" class="Column kit-panel"><div id="counter.list.kettle.panel.head" class="Row kit-panel-header"><h2 id="counter.list.kettle.panel.head.name" class="kit-subheading">kettle</h2></div><table id="counter.list.kettle.panel.values" aria-label="Values" tabindex="0"><thead><tr id="counter.list.kettle.panel.values.head"><th id="counter.list.kettle.panel.values.head.name" scope="col">Name</th><th id="counter.list.kettle.panel.values.head.value" scope="col">Value</th><th id="counter.list.kettle.panel.values.head.source" scope="col">Source</th></tr></thead><tbody><tr id="counter.list.kettle.panel.values.volume.parameter"><th id="counter.list.kettle.panel.values.volume.parameter.name" scope="row">Volume</th><td id="counter.list.kettle.panel.values.volume.parameter.value">0.0017 m³</td><td id="counter.list.kettle.panel.values.volume.parameter.source">plate</td></tr><tr id="counter.list.kettle.panel.values.colour.parameter"><th id="counter.list.kettle.panel.values.colour.parameter.name" scope="row">Colour</th><td id="counter.list.kettle.panel.values.colour.parameter.value">steel</td><td id="counter.list.kettle.panel.values.colour.parameter.source">plate</td></tr></tbody></table></div><div id="counter.list.travel.panel" class="Column kit-panel"><div id="counter.list.travel.panel.head" class="Row kit-panel-header"><h2 id="counter.list.travel.panel.head.name" class="kit-subheading">travel</h2></div><table id="counter.list.travel.panel.values" aria-label="Values" tabindex="0"><thead><tr id="counter.list.travel.panel.values.head"><th id="counter.list.travel.panel.values.head.name" scope="col">Name</th><th id="counter.list.travel.panel.values.head.value" scope="col">Value</th><th id="counter.list.travel.panel.values.head.source" scope="col">Source</th></tr></thead><tbody><tr id="counter.list.travel.panel.values.volume.parameter"><th id="counter.list.travel.panel.values.volume.parameter.name" scope="row">Volume</th><td id="counter.list.travel.panel.values.volume.parameter.value">5e-4 m³</td><td id="counter.list.travel.panel.values.volume.parameter.source">leaflet</td></tr><tr id="counter.list.travel.panel.values.colour.parameter"><th id="counter.list.travel.panel.values.colour.parameter.name" scope="row">Colour</th><td id="counter.list.travel.panel.values.colour.parameter.value">steel</td><td id="counter.list.travel.panel.values.colour.parameter.source">plate</td></tr></tbody></table></div><div id="counter.list.office.panel" class="Column kit-panel"><div id="counter.list.office.panel.head" class="Row kit-panel-header"><h2 id="counter.list.office.panel.head.name" class="kit-subheading">office</h2></div><table id="counter.list.office.panel.values" aria-label="Values" tabindex="0"><thead><tr id="counter.list.office.panel.values.head"><th id="counter.list.office.panel.values.head.name" scope="col">Name</th><th id="counter.list.office.panel.values.head.value" scope="col">Value</th><th id="counter.list.office.panel.values.head.source" scope="col">Source</th></tr></thead><tbody><tr id="counter.list.office.panel.values.volume.parameter"><th id="counter.list.office.panel.values.volume.parameter.name" scope="row">Volume</th><td id="counter.list.office.panel.values.volume.parameter.value">0.003 m³</td><td id="counter.list.office.panel.values.volume.parameter.source">leaflet</td></tr><tr id="counter.list.office.panel.values.colour.parameter"><th id="counter.list.office.panel.values.colour.parameter.name" scope="row">Colour</th><td id="counter.list.office.panel.values.colour.parameter.value">white</td><td id="counter.list.office.panel.values.colour.parameter.source">leaflet</td></tr></tbody></table></div></div></div></main>
+<script type="application/json" id="ui-live">{"bindings":[{"stage":{"entries":{"kettle":"counter.list.kettle.panel","office":"counter.list.office.panel","travel":"counter.list.travel.panel"}}}],"schema":"ui-web/12","types":{},"uses":{}}</script>
+</body>
+</html>

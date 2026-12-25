@@ -65,7 +65,8 @@ use spec_model::{Instance, TypeRef, Value as SpecValue};
 
 use crate::types::{FieldKind, Members, Shape, Types, unwrap_option};
 
-/// The type of a resource, whose picture an Image shows (D177).
+/// The type of a resource, whose picture an Image shows (D177) or whose script
+/// a Stage runs (D236).
 const RESOURCE: &str = "std::core::Resource";
 
 /// What does not resolve: the coverage kind of its construct, why, and its
@@ -286,18 +287,24 @@ impl<'a> Resolver<'a> {
             }
             _ => None,
         };
-        if e.kind == PortableKind::Image
+        // The resource of an Image's picture or of a Stage's script.
+        let resource = match e.kind {
+            PortableKind::Image => Some(("source", "whose picture an Image shows")),
+            PortableKind::Stage => Some(("script", "whose script a Stage runs")),
+            _ => None,
+        };
+        if let Some((attribute, use_of)) = resource
             && let Some(Attribute {
                 value: Value::Text {
                     text: name, span, ..
                 },
                 ..
-            }) = e.attribute("source")
+            }) = e.attribute(attribute)
             && self.named(name, RESOURCE).is_none()
         {
             self.problem(
                 "resource",
-                format!("the model has no {RESOURCE} `{name}`, whose picture an Image shows"),
+                format!("the model has no {RESOURCE} `{name}`, {use_of}"),
                 *span,
             );
         }
@@ -1320,6 +1327,9 @@ pub(crate) fn needs_model(c: &Component, inputs: &Inputs) -> Option<(Span, &'sta
                 Value::Action { .. } => Some((a.span, "an event")),
                 _ if e.kind == PortableKind::Image && a.name == "source" => {
                     Some((a.span, "the resource of an Image"))
+                }
+                _ if e.kind == PortableKind::Stage && a.name == "script" => {
+                    Some((a.span, "the resource of a Stage"))
                 }
                 Value::Expr {
                     expr: Expr::Compare { .. },

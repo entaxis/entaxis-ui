@@ -101,6 +101,7 @@ use crate::model::{Ir, Obj};
 use crate::records::{self, NO_UNKNOWN, Unread};
 use crate::routes::{self, FrontEnd, INVALID_ROUTE, Segment, held};
 use crate::run::Runs;
+use crate::stage::{self, Ground};
 use crate::types;
 
 /// Calls nest at most this deep; a component that calls itself is refused.
@@ -605,6 +606,8 @@ pub(crate) struct Compiler<'m, 'i> {
     brand: bool,
     /// The overlay's brand, which fills the page's Brand.
     fill: Option<&'i BrandFill>,
+    /// What the page gives its Stages (D236).
+    ground: Option<&'i Ground<'i>>,
     /// The digest of the request the page is written for, which an entry's
     /// parameter of type `ui::Model` shows (records/console-design.md D171);
     /// none when the writer is called on a model without a request.
@@ -662,12 +665,20 @@ impl<'m, 'i> Compiler<'m, 'i> {
             header: false,
             brand: false,
             fill: None,
+            ground: None,
             digest: None,
             forward: None,
             press: None,
             runs: None,
             page_runs: Vec::new(),
         }
+    }
+
+    /// The compiler with what the page gives its Stages
+    /// (records/console-design.md D236).
+    pub(crate) fn with_ground(mut self, ground: &'i Ground<'i>) -> Self {
+        self.ground = Some(ground);
+        self
     }
 
     /// The compiler with the digest `digest` of the writer's request, the
@@ -3503,6 +3514,124 @@ impl<'m, 'i> Compiler<'m, 'i> {
         Ok(())
     }
 
+    /// A Stage's region (records/console-design.md D236): a named group that
+    /// says in words what the drawing shows, then the frame of the drawing and
+    /// the button that ends it, both hidden until the runtime hears that the
+    /// frame can draw.
+    #[inline(never)]
+    fn stage_region(
+        &mut self,
+        el: &Obj<'m, 'i>,
+        role: Option<&str>,
+        label: &Option<Json>,
+        variant: &Option<Json>,
+        scope: &Scope,
+        node: &mut El,
+    ) -> Result<(), Refusal> {
+        if let Some(r) = role {
+            return Err(el.unsupported(format!("a Stage of role {r}")));
+        }
+        let ir = self.ir;
+        let d = ir.obj(el.req_reference("drawing")?, "ui::Drawing")?;
+        let said = |what: &str, text: Option<Json>| match text {
+            Some(Json::String(text)) if !text.trim().is_empty() => Ok(text),
+            None | Some(Json::String(_)) => Err(el.invalid(format!("a Stage needs {what}"))),
+            Some(_) => Err(el.unsupported(format!(
+                "a Stage needs {what} when the page is built, and it is known at run time alone"
+            ))),
+        };
+        let label = said("its name (`label`)", label.clone())?;
+        let about = self.runs(d.req_reference("about")?, scope)?;
+        let about = said(
+            "the text that says what its drawing shows (`about`)",
+            Some(about),
+        )?;
+        let stop = self.runs(d.req_reference("stop")?, scope)?;
+        let stop = said(
+            "the words of the button that ends its script (`stop`)",
+            Some(stop),
+        )?;
+        let mut known = |field: &str| -> Result<Option<PVal>, Refusal> {
+            let Some(binding) = d.reference(field)? else {
+                return Ok(None);
+            };
+            match self.stage(binding, scope)? {
+                Staged::Const(v) => Ok(Some(v)),
+                Staged::Live(_) => Err(d.unsupported(format!(
+                    "the `{field}` of a Stage known at run time alone: the page gives its drawing \
+                     what is known when it is built, and sends it nothing else"
+                ))),
+            }
+        };
+        let value = known("value")?.unwrap_or(PVal::Absent);
+        let value = stage::value(ir, &value)
+            .map_err(|why| d.invalid(format!("the value of a Stage: {why}")))?;
+        let entries = match known("entries")? {
+            None => None,
+            Some(PVal::List(items)) => {
+                let binding = d.req_reference("entries")?;
+                let item = self.binding_type(binding, scope)?;
+                let item = item.as_ref().and_then(types::item);
+                let keys = stage::keys(ir, &items, item.as_ref())
+                    .map_err(|why| d.invalid(format!("the entries of a Stage: {why}")))?;
+                Some(keys)
+            }
+            Some(v) => {
+                return Err(d.invalid(format!(
+                    "the entries of a Stage are a list, not {}",
+                    described(&v)
+                )));
+            }
+        };
+        let within = d.reference("within")?;
+        if entries.is_some() != within.is_some() {
+            return Err(d.invalid(
+                "a Stage names the entries a reader can choose (`entries`) and the element that \
+                 repeats them (`within`): both or neither",
+            ));
+        }
+        let mut binding = json!({});
+        if let (Some(keys), Some(within)) = (entries, within) {
+            let within = self.runs(within, scope)?;
+            binding["within"] = json!(said("the ID of `within`", Some(within))?);
+            binding["entries"] = json!(keys);
+        }
+        let source = d.req_reference("script")?;
+        let ground = self
+            .ground
+            .ok_or_else(|| d.unsupported("a Stage on a page that gives none its ground"))?;
+        let script = ground.scripts.get(source).ok_or_else(|| {
+            d.invalid(format!("the script of the resource `{source}` is unknown"))
+        })?;
+
+        node.attr("class", class(&[json!("ui-stage")], variant));
+        node.attr("role", json!("group"));
+        node.attr("aria-label", json!(label));
+        let mut words = El::new("p", None);
+        words.attr("class", json!("ui-stage-about"));
+        words.kids = vec![json!({ "t": about })];
+        let mut frame = El::new("iframe", None);
+        frame.attr("class", json!("ui-stage-frame"));
+        frame.attr("title", json!(label));
+        frame.attr("sandbox", json!("allow-scripts"));
+        frame.attr("allow", json!(""));
+        frame.attr("referrerpolicy", json!("no-referrer"));
+        frame.attr(
+            "srcdoc",
+            json!(stage::document(ground, script, &value, &label)),
+        );
+        let mut button = El::new("button", None);
+        button.attr("type", json!("button"));
+        button.kids = vec![json!({ "t": stop })];
+        let mut view = El::new("div", None);
+        view.attr("class", json!("ui-stage-view"));
+        view.bools.insert("hidden".into(), json!(true));
+        view.kids = vec![frame.json(), button.json()];
+        node.kids = vec![words.json(), view.json()];
+        node.extra.insert("stage".into(), binding);
+        Ok(())
+    }
+
     /// The children of a Graph's region for its diagram `d`
     /// (records/console-design.md D121 to D125). A graph known when the page is
     /// built is placed by `ui_layout::diagram::graph_place` and drawn from
@@ -4019,7 +4148,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         // A link or a button holds no other interactive element (§4, D203):
         // a press would answer to both.
         if place.interactive
-            && (matches!(kind, "Link" | "Button")
+            && (matches!(kind, "Link" | "Button" | "Stage")
                 || !matches!(control, "" | "AccessNotice" | "FilterCount"))
         {
             return Err(el.invalid(format!(
@@ -4104,6 +4233,13 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 "a diagram belongs to a Graph"
             }));
         }
+        if el.has("drawing") != (kind == "Stage") {
+            return Err(el.invalid(if kind == "Stage" {
+                "a Stage needs its drawing, the script that makes it"
+            } else {
+                "a drawing belongs to a Stage"
+            }));
+        }
         let points = el.reference("points")?;
         if points.is_some() != (kind == "Line") {
             return Err(el.invalid(if kind == "Line" {
@@ -4147,6 +4283,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
         figure_place(el, kind, text.is_some() || !children.is_empty())?;
         if kind == "Graph" && !children.is_empty() {
             return Err(el.invalid("a Graph holds no children: it draws its diagram"));
+        }
+        if kind == "Stage" && !children.is_empty() {
+            return Err(el.invalid("a Stage holds no children: its script draws it"));
         }
         if as_name.is_some() && control != "Form" {
             return Err(el.invalid("a form scope belongs to a Form"));
@@ -5580,6 +5719,16 @@ impl<'m, 'i> Compiler<'m, 'i> {
                 // A state machine's graph (D121), drawn from ui-layout's
                 // positions.
                 self.graph_region(el, role, &label, &variant, scope, &mut node)?;
+            }
+            ("Stage", "") => {
+                // A drawing of a script of the project (D236).
+                if place.live {
+                    return Err(el.unsupported(
+                        "a Stage in a part of the page that is known at run time alone: its \
+                         frame is written when the page is built",
+                    ));
+                }
+                self.stage_region(el, role, &label, &variant, scope, &mut node)?;
             }
             ("Button", "") => {
                 node.tag = "button";

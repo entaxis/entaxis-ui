@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import {test} from "node:test"
 import {
-  HttpError, POLL_MS, ValueError, canonical, client, pageTimes, parseJson, poller, recordedFetch, stringifyJson,
+  HttpError, POLL_MS, ValueError, canonical, client, pageTimes, parseJson, poller, recordedFetch, stageMessage, stringifyJson,
 } from "./app.js"
 
 const text = value => ({kind: "text", value})
@@ -259,4 +259,16 @@ test("a reload asked for during a load is forgotten once the poller stops", asyn
   loads[0].resolve("last")
   await poll.ended()
   assert.equal(loads.length, 1)
+})
+
+test("a page takes three messages of the frame of a drawing and no other", () => {
+  const entries = {travel: "list.travel.panel"}
+  assert.deepEqual(stageMessage({type: "ready"}, entries), {ready: true})
+  assert.deepEqual(stageMessage({type: "failed"}, entries), {failed: true})
+  assert.deepEqual(stageMessage({type: "select", id: "travel"}, entries), {go: "list.travel.panel"})
+  for (const said of [
+    null, undefined, "ready", 7, [], {}, {type: "go", id: "travel"}, {type: "select"}, {type: "select", id: 7},
+    {type: "select", id: ["travel"]}, {type: "select", id: "office"}, {type: "select", id: "toString"},
+    {type: "select", id: "__proto__"}, {type: "select", id: "list.travel.panel"},
+  ]) assert.equal(stageMessage(said, entries), undefined, JSON.stringify(said))
 })

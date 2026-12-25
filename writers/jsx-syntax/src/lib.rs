@@ -441,6 +441,7 @@ pub enum PortableKind {
     Graph,
     Link,
     Image,
+    Stage,
 }
 
 /// The attributes of a Link that give its destination (`ui::Destination`,
@@ -475,6 +476,15 @@ pub const GRAPH_MESSAGES: [&str; 11] = [
     "legendFailing",
 ];
 
+/// The attributes of a Stage that bind what its script gets and what it lets a
+/// reader choose (`ui::Drawing`, records/console-design.md D236), each an
+/// expression.
+pub const STAGE_BINDINGS: [&str; 2] = ["value", "entries"];
+
+/// The texts of a Stage (D236): what its drawing shows, the words of the button
+/// that ends its script, and the ID of the element that repeats its entries.
+pub const STAGE_TEXTS: [&str; 3] = ["about", "stop", "within"];
+
 /// The attributes of a Time (records/console-design.md D221), each a binding.
 pub const TIMES: [&str; 4] = ["since", "until", "asOf", "at"];
 
@@ -488,7 +498,7 @@ pub const TOTALS: [&str; 2] = ["sum", "largest"];
 
 impl PortableKind {
     /// Every portable kind of the slice.
-    pub const ALL: [PortableKind; 25] = [
+    pub const ALL: [PortableKind; 26] = [
         PortableKind::Column,
         PortableKind::Row,
         PortableKind::Text,
@@ -514,13 +524,14 @@ impl PortableKind {
         PortableKind::Graph,
         PortableKind::Link,
         PortableKind::Image,
+        PortableKind::Stage,
     ];
 
     /// The tag and the `ui::ElementKind` member: `Column`, `Row`, `Text`,
     /// `OrderedList`, `UnorderedList`, `ListItem`, `Quote`, `Table`, `TableRow`,
     /// `HeaderCell`, `Cell`, `Caption`, `BarList`, `Bar`, `Ring`, `RingPart`,
     /// `Line`, `Time`, `DescriptionList`, `DescriptionGroup`, `DescriptionTerm`,
-    /// `DescriptionDetails`, `Graph`, `Link`, `Image`.
+    /// `DescriptionDetails`, `Graph`, `Link`, `Image`, `Stage`.
     pub fn name(self) -> &'static str {
         match self {
             PortableKind::Column => "Column",
@@ -548,6 +559,7 @@ impl PortableKind {
             PortableKind::Graph => "Graph",
             PortableKind::Link => "Link",
             PortableKind::Image => "Image",
+            PortableKind::Stage => "Stage",
         }
     }
 
@@ -594,6 +606,7 @@ impl PortableKind {
                 | PortableKind::Graph
                 | PortableKind::Link
                 | PortableKind::Image
+                | PortableKind::Stage
         )
     }
 

@@ -158,9 +158,10 @@ struct Body {
 // stands in the middle; a line of the points of a figure's past, which lies
 // behind the figure's texts; how long something took or when it was; a
 // description list of groups, each a name and its value: a description term
-// and its description details; and the graph of a state machine.
+// and its description details; the graph of a state machine; and a drawing that
+// a script of the project makes in a frame of its own.
 #[seq(64)]
-enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, Line, Time, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph }
+enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, Line, Time, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph, Stage }
 
 // An element: its local ID, kind, content, destination, layout request,
 // appearance, semantics, event bindings and ordered children. `anchor` binds
@@ -230,7 +231,9 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // sum. A Cell shows one figure, or its runs or children. `sorts` lets the
 // reader of a Table sort its rows by the column of a HeaderCell.
 // `diagram` is what a Graph draws and marks: a state machine's graph and its
-// current node, enabled and taken transitions (graph.spec Diagram). `markers`
+// current node, enabled and taken transitions (graph.spec Diagram). `drawing` is
+// what a Stage shows: a script of the project and what it gets (stage.spec
+// Drawing). `markers`
 // binds the live list of `ui::Marker` (editor.spec) a CodeEditor or a CodeView
 // draws over its text, a field of a Query's answer, `lines` the live list of
 // `ui::CodeLine` a CodeView shows and a CodeEditor highlights, and `file` the
@@ -250,15 +253,15 @@ enum ElementKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button
 // Text, headings, quotes, header cells, captions, bars and the terms of a
 // description list hold runs, not children; a data cell, a list item and the
 // details of a term hold runs or children, not both;
-// images, host leaves and graphs have no children.
+// images, host leaves, graphs and stages have no children.
 // Open: a line, and only a line, draws points. Needs `present` evaluated at
 // check time.
 // Open: a Time, and only a Time, has times, `since` or `at` and not both.
 // Needs `present` evaluated at check time.
 // Open: a Cell shows one figure, or its runs or children. Needs `present`
 // evaluated at check time.
-// Open: a graph, and only a graph, draws a diagram. Needs `present`
-// evaluated at check time.
+// Open: a graph, and only a graph, draws a diagram, and a stage, and only a
+// stage, has a drawing. Needs `present` evaluated at check time.
 // Open: the rules below read through the optional semantics. Needs paths
 // through `Option` in checks. Each predicate stands for the expression
 // in its comment.
@@ -431,8 +434,9 @@ self.id != "",
 self.as != "",
 spec01::unique(self.children),
 spec01::unique(self.events),
-!(self.kind == ElementKind.Text || self.kind == ElementKind.Heading || self.kind == ElementKind.Image || self.kind == ElementKind.Host || self.kind == ElementKind.Quote || self.kind == ElementKind.HeaderCell || self.kind == ElementKind.Caption || self.kind == ElementKind.Bar || self.kind == ElementKind.RingPart || self.kind == ElementKind.Line || self.kind == ElementKind.Time || self.kind == ElementKind.DescriptionTerm || self.kind == ElementKind.Graph) || spec01::empty(self.children),
+!(self.kind == ElementKind.Text || self.kind == ElementKind.Heading || self.kind == ElementKind.Image || self.kind == ElementKind.Host || self.kind == ElementKind.Quote || self.kind == ElementKind.HeaderCell || self.kind == ElementKind.Caption || self.kind == ElementKind.Bar || self.kind == ElementKind.RingPart || self.kind == ElementKind.Line || self.kind == ElementKind.Time || self.kind == ElementKind.DescriptionTerm || self.kind == ElementKind.Graph || self.kind == ElementKind.Stage) || spec01::empty(self.children),
 spec01::present(self.diagram) == (self.kind == ElementKind.Graph),
+spec01::present(self.drawing) == (self.kind == ElementKind.Stage),
 spec01::present(self.points) == (self.kind == ElementKind.Line),
 (spec01::present(self.since) || spec01::present(self.at)) == (self.kind == ElementKind.Time),
 !spec01::present(self.at) || spec01::absent(self.since),
@@ -501,6 +505,7 @@ struct Element {
     high: TextRuns?;
     optimum: TextRuns?;
     diagram: Diagram?;
+    drawing: Drawing?;
     points: Binding?;
     since: Binding?;
     until: Binding?;
@@ -903,7 +908,7 @@ struct Binding {
 // The kinds of a resolved instance: the element kinds, a host slot and an
 // embedded component instance (0.6.x page Card).
 #[seq(85)]
-enum InstanceKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, Line, Time, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph, Slot, Card }
+enum InstanceKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Button, Image, Group, Host, OrderedList, UnorderedList, ListItem, Quote, Table, TableRow, HeaderCell, Cell, Caption, BarList, Bar, Ring, RingPart, Line, Time, DescriptionList, DescriptionGroup, DescriptionTerm, DescriptionDetails, Graph, Stage, Slot, Card }
 
 // One resolved text run: the definition node it came from, its presentation
 // variant, its text, how it shows inline and, for a link, its resolved local

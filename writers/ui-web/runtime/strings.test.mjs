@@ -116,6 +116,9 @@ const MACHINE = new Set([
   "li", "tr", "tbody", "filter", "facet", "shown",
   // What says that nobody knows a list or a value, and the drawing it stands for (D227).
   "td", "meter",
+  // A Stage (D236): its view and its frame, the state before its script runs, the types of the messages
+  // between the page and the frame, and the events that bring one.
+  "stage", "view", "iframe", "waiting", "hello", "ready", "select", "show", "message", "hashchange",
 ])
 
 /** The index of the parameter `what` of each function `src` declares, by its name. */

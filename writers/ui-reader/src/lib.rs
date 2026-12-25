@@ -55,8 +55,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use jsx_syntax::{
     Attribute, Call, CallBody, Class, CompareOp, Component, Each, Element, Expr, GRAPH_BINDINGS,
-    If, Inline, Key, LINK_DESTINATIONS, Node, PortableKind, Program, Query, Refusal, Span,
-    TextBody, TextRun, Value, is_message, message_code,
+    If, Inline, Key, LINK_DESTINATIONS, Node, PortableKind, Program, Query, Refusal,
+    STAGE_BINDINGS, STAGE_TEXTS, Span, TextBody, TextRun, Value, is_message, message_code,
 };
 use spec_model::{BinOp, Expr as SpecExpr, Value as SpecValue};
 use spec_protocol::{
@@ -1163,6 +1163,42 @@ impl<'a> Lower<'a> {
         self.messages(n, messages);
     }
 
+    /// The Drawing `<n>_drawing` of a Stage (records/console-design.md D236):
+    /// the resource of its script, the Bindings `<n>_value` and `<n>_entries`
+    /// and the texts `<n>_about`, `<n>_stop` and `<n>_within`.
+    fn drawing(&mut self, n: &str, e: &Element) {
+        let name = format!("{n}_drawing");
+        let mut fields = Vec::new();
+        if let Some(Attribute {
+            value: Value::Text { text, .. },
+            ..
+        }) = e.attribute("script")
+        {
+            fields.push(("script", text.clone()));
+        }
+        for field in STAGE_BINDINGS.into_iter().chain(STAGE_TEXTS) {
+            if e.attribute(field).is_some() {
+                fields.push((field, format!("{n}_{field}")));
+            }
+        }
+        self.inst(name.clone(), "Drawing", fields, e.tag.start_tag);
+        self.value(&name, "script", e.attribute("script"));
+        for field in STAGE_BINDINGS {
+            if let Some(Attribute {
+                value: Value::Expr { expr, .. },
+                ..
+            }) = e.attribute(field)
+            {
+                self.binding(format!("{n}_{field}"), expr, None);
+            }
+        }
+        for field in STAGE_TEXTS {
+            if let Some(a) = e.attribute(field) {
+                self.attribute_runs(format!("{n}_{field}"), a);
+            }
+        }
+    }
+
     fn key_coverage(&mut self, key: Option<&Key>) {
         if let Some(k) = key {
             self.cover(k.span, "attribute:key");
@@ -1384,7 +1420,9 @@ impl<'a> Lower<'a> {
         if get("available").is_some() {
             fields.push(("available", format!("{n}_available")));
         }
-        if get("value").is_some() {
+        // The value of a Stage goes to its script (records/console-design.md D236).
+        let stage = e.kind == PortableKind::Stage;
+        if get("value").is_some() && !stage {
             fields.push(("value", format!("{n}_value")));
         }
         if get("language").is_some() {
@@ -1417,6 +1455,9 @@ impl<'a> Lower<'a> {
         }
         if graph {
             fields.push(("diagram", format!("{n}_diagram")));
+        }
+        if stage {
+            fields.push(("drawing", format!("{n}_drawing")));
         }
         // A line's points (D219) and the times of a Time (D221); a code
         // editor's and a code view's markers,
@@ -1482,7 +1523,7 @@ impl<'a> Lower<'a> {
         {
             self.binding(format!("{n}_available"), expr, None);
         }
-        if let Some(a) = get("value") {
+        if let Some(a) = get("value").filter(|_| !stage) {
             self.attribute_runs(format!("{n}_value"), a);
         }
         if let Some(a) = get("language") {
@@ -1504,6 +1545,9 @@ impl<'a> Lower<'a> {
         }
         if graph {
             self.diagram(&n, e, &graph_messages);
+        }
+        if stage {
+            self.drawing(&n, e);
         }
         for attr in BOUND_ATTRIBUTES {
             if let Some(Attribute {

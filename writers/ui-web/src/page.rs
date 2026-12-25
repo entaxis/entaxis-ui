@@ -73,6 +73,11 @@ pub(crate) struct Tokens {
 }
 
 impl Tokens {
+    /// The color scheme of the theme, `light` or `dark`.
+    pub(crate) fn scheme(&self) -> &str {
+        &self.scheme
+    }
+
     /// Whether a face of the tokens names the family `family`.
     pub(crate) fn names_family(&self, family: &str) -> bool {
         let quoted = format!("\"{family}\"");
@@ -830,6 +835,9 @@ pub(crate) struct Head<'a> {
     pub(crate) title: &'a str,
     pub(crate) language: Option<&'a str>,
     pub(crate) icon: Option<&'a Icon>,
+    /// Whether the page holds a Stage, whose frame goes to no address
+    /// (records/console-design.md D236).
+    pub(crate) stage: bool,
 }
 
 /// `index.html`: the page's `about`, the style sheet, the runtime, the
@@ -870,8 +878,16 @@ pub(crate) fn index_html(
         .map(|s| format!(" lang=\"{}\"", escape(s)))
         .unwrap_or_default();
     let icon = about.icon.map(|i| i.link(root)).unwrap_or_default();
+    let policy = if about.stage {
+        format!(
+            "<meta http-equiv=\"Content-Security-Policy\" content=\"{}\">\n",
+            crate::stage::PAGE_POLICY
+        )
+    } else {
+        String::new()
+    };
     format!(
-        "<!doctype html>\n<html{lang}>\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" \
+        "<!doctype html>\n<html{lang}>\n<head>\n<meta charset=\"utf-8\">\n{policy}<meta name=\"viewport\" \
          content=\"width=device-width, initial-scale=1\">\n<title>{}</title>\n{icon}{head}\n</head>\n\
          <body>\n{header}<{element} id=\"ui-root\">{body}</{element}>\n<script type=\"application/json\" \
          id=\"ui-live\">{json}</script>\n</body>\n</html>\n",

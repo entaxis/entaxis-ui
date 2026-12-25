@@ -1245,6 +1245,21 @@ form[aria-busy="true"] { cursor: progress; }
   border-radius: var(--ui-radius-md);
 }
 
+/* A Stage (records/console-design.md D236): what its drawing shows in words, then the frame of the
+   drawing, as wide as its place, and the button that ends it. */
+.ui-stage { display: flex; flex-direction: column; gap: var(--ui-space-sm); }
+.ui-stage-about { margin: 0; }
+.ui-stage-view { display: flex; flex-direction: column; gap: var(--ui-space-sm); }
+.ui-stage-view[hidden] { display: none; }
+.ui-stage-view > button { align-self: flex-start; }
+
+.ui-stage-frame {
+  block-size: var(--ui-measure-card);
+  background: var(--ui-background);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+}
+
 .ui-graph > svg { display: block; margin-inline: auto; font-family: var(--ui-font-code); }
 .ui-node circle { fill: var(--ui-control); stroke: var(--ui-control-line); stroke-width: var(--ui-border); }
 .ui-node.ui-initial circle { stroke: var(--ui-ink); stroke-width: var(--ui-border-strong); }
@@ -5659,6 +5674,7 @@ function elementView(el, b, env, rt) {
   if (time) time.update()
   const editor = b.editor ? editorView(el, b, inner) : null
   if (editor) editor.update()
+  const stage = b.stage ? stageView(el, b.stage.entries) : null
   const self = {
     update() {
       apply()
@@ -5682,6 +5698,7 @@ function elementView(el, b, env, rt) {
         stopWaiting(graph)
       }
       if (time) time.dispose()
+      if (stage) stage.dispose()
       kids.dispose()
     },
   }
@@ -5809,6 +5826,69 @@ function elementView(el, b, env, rt) {
     })
   }
   return self
+}
+
+/**
+ * What the page takes of a message of a Stage's frame (records/console-design.md D236): `ready`,
+ * `failed`, or the ID of the element that `entries` has for the entry a `select` names. Any other
+ * message says nothing.
+ */
+export function stageMessage(said, entries) {
+  if (said === null || typeof said !== "object") return undefined
+  if (said.type === "ready" || said.type === "failed") return {[said.type]: true}
+  if (said.type !== "select" || typeof said.id !== "string" || !Object.hasOwn(entries, said.id)) return undefined
+  return {go: entries[said.id]}
+}
+
+/**
+ * The Stage `el` (records/console-design.md D236). Its frame shows once its loader says that it runs,
+ * and hides when its script fails; the text above it stands in both cases. An entry the reader chooses
+ * in the drawing is followed as a link to its element is, and the drawing hears of an entry the
+ * page goes to. The frame has an origin of its own, so it is known by its window alone.
+ */
+function stageView(el, entries = {}) {
+  const view = el.querySelector(":scope > .ui-stage-view")
+  const frame = view.querySelector("iframe")
+  const stop = view.querySelector("button")
+  let state = "waiting"
+  const tell = message => frame.contentWindow?.postMessage(message, "*")
+  const show = () => {
+    const at = globalThis.location.hash.slice(1)
+    const entry = Object.keys(entries).find(key => entries[key] === at)
+    if (entry !== undefined) tell({type: "show", id: entry})
+  }
+  const heard = event => {
+    if (state === "ended" || event.source === null || event.source !== frame.contentWindow) return
+    const said = stageMessage(event.data, entries)
+    if (said?.ready && state === "waiting") {
+      state = "shown"
+      view.hidden = false
+      show()
+    } else if (said?.failed) {
+      state = "ended"
+      view.hidden = true
+    } else if (said?.go !== undefined && state === "shown") {
+      const link = document.createElement("a")
+      link.href = `#${said.go}`
+      link.click()
+    }
+  }
+  const ended = () => {
+    tell({type: "stop"})
+    state = "ended"
+    stop.disabled = true
+  }
+  globalThis.addEventListener("message", heard)
+  globalThis.addEventListener("hashchange", show)
+  stop.addEventListener("click", ended)
+  // The frame may have been there before the page listened.
+  tell({type: "hello"})
+  return {
+    dispose() {
+      globalThis.removeEventListener("message", heard)
+      globalThis.removeEventListener("hashchange", show)
+    },
+  }
 }
 
 /**

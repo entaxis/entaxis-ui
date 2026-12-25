@@ -136,7 +136,7 @@ type Body {
 # was (D221); a description list of groups, each a
 # name and its value: a description term and its description details (D111);
 # and the graph of a state machine (D121).
-type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Ring | RingPart | Line | Time | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph
+type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Ring | RingPart | Line | Time | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph | Stage
 
 # An element: its local ID, kind, content, destination, layout request,
 # appearance, semantics, event bindings and ordered children. `anchor` binds
@@ -211,7 +211,8 @@ type ElementKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link 
 # (records/console-design.md D222).
 # `diagram` is what a Graph draws and marks: a state machine's graph and
 # its current node, enabled and taken transitions (graph.spec Diagram,
-# records/console-design.md D121). `markers` binds the live list of
+# records/console-design.md D121). `drawing` is what a Stage shows
+# (stage.spec Drawing). `markers` binds the live list of
 # `ui::Marker` (editor.spec) a CodeEditor or a CodeView draws over its
 # text, a field of a Query's answer, `lines` the live list of
 # `ui::CodeLine` a CodeView shows and a CodeEditor highlights, and `file`
@@ -249,6 +250,7 @@ type Element {
     high : Option<TextRuns>
     optimum : Option<TextRuns>
     diagram : Option<Diagram>
+    drawing : Option<Drawing>
     points : Option<Binding>
     since : Option<Binding>
     until : Option<Binding>
@@ -280,10 +282,13 @@ type Element {
     # description list hold runs, not children; a data cell, a list item and
     # the details of a term hold runs or children, not both (D143, D215);
     # images, host leaves and graphs have no children (§4).
-    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == Quote or kind == HeaderCell or kind == Caption or kind == Bar or kind == RingPart or kind == Line or kind == Time or kind == DescriptionTerm or kind == Graph implies empty(children)
+    check kind == Text or kind == Heading or kind == Image or kind == Host or kind == Quote or kind == HeaderCell or kind == Caption or kind == Bar or kind == RingPart or kind == Line or kind == Time or kind == DescriptionTerm or kind == Graph or kind == Stage implies empty(children)
     # Open: a graph, and only a graph, draws a diagram. Needs `present`
     # evaluated at check time.
     check present(diagram) == (kind == Graph)
+    # Open: a stage, and only a stage, has a drawing. Needs `present`
+    # evaluated at check time.
+    check present(drawing) == (kind == Stage)
     # Open: a line, and only a line, draws points (D219). Needs `present`
     # evaluated at check time.
     check present(points) == (kind == Line)
@@ -772,7 +777,7 @@ type Binding {
 
 # The kinds of a resolved instance: the element kinds, a host slot and an
 # embedded component instance (0.6.x page Card).
-type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Ring | RingPart | Line | Time | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph | Slot | Card
+type InstanceKind = Column | Row | Grid | Stack | Scroll | Text | Heading | Link | Button | Image | Group | Host | OrderedList | UnorderedList | ListItem | Quote | Table | TableRow | HeaderCell | Cell | Caption | BarList | Bar | Ring | RingPart | Line | Time | DescriptionList | DescriptionGroup | DescriptionTerm | DescriptionDetails | Graph | Stage | Slot | Card
 
 # One resolved text run: the definition node it came from, its presentation
 # variant, its text, how it shows inline and, for a link, its resolved local

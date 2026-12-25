@@ -9,8 +9,8 @@ use crate::markup::{Markup, RawAttr, RawAttrKind, RawBody, RawItem, RawNode, Raw
 use crate::{
     Attribute, Call, CallBody, Class, Component, Each, Element, Else, Expr, FIGURES,
     GRAPH_BINDINGS, GRAPH_MESSAGES, If, Insertion, Key, LINK_DESTINATIONS, Node, PortableKind,
-    Program, Query, RUN_MESSAGES, Refusal, Slot, Span, TIMES, TOTALS, Tag, TextBody, TextRun,
-    Value, is_message, message_code, placeholder_problem,
+    Program, Query, RUN_MESSAGES, Refusal, STAGE_BINDINGS, STAGE_TEXTS, Slot, Span, TIMES, TOTALS,
+    Tag, TextBody, TextRun, Value, is_message, message_code, placeholder_problem,
 };
 
 const NOT_IN_SLICE: &str = "not in the slice";
@@ -709,6 +709,7 @@ fn element(
         let graph = kind == PortableKind::Graph;
         let link = kind == PortableKind::Link;
         let image = kind == PortableKind::Image;
+        let stage = kind == PortableKind::Stage;
         let problem = match a.name.as_str() {
             // A Graph (records/console-design.md D121) takes its ID, variant
             // and label, the expressions of what it draws and marks, and the
@@ -758,6 +759,26 @@ fn element(
                 )
             }),
             other if image && other != "key" => Some(undeclared(other, a.span)),
+            // A Stage (records/console-design.md D236) takes its ID, its variant
+            // and its name, the resource of its script, what the script gets,
+            // the entries it may take a reader to, and its texts.
+            "id" | "variant" | "label" if stage => None,
+            "script" if stage => (!literal || !is_name(text)).then(|| {
+                portable(
+                    "script names a std::core::Resource of the model: script=\"heart\"",
+                    Class::Invalid,
+                    a.span,
+                )
+            }),
+            other if stage && STAGE_BINDINGS.contains(&other) => literal.then(|| {
+                portable(
+                    format!("{other} takes an expression: {other}={{…}}"),
+                    Class::Unsupported,
+                    a.span,
+                )
+            }),
+            other if stage && STAGE_TEXTS.contains(&other) => None,
+            other if stage && other != "key" => Some(undeclared(other, a.span)),
             // The figure of a Cell, and that the reader may sort the rows by
             // the column of a HeaderCell (records/console-design.md D222).
             "sorts" if kind == PortableKind::HeaderCell => (!is_true(&a.value)).then(|| {
@@ -996,6 +1017,35 @@ fn element(
             ok = false;
         }
     }
+    // A Stage names its script and says what it shows without it
+    // (records/console-design.md D236).
+    if kind == PortableKind::Stage {
+        let given = |attribute: &str| {
+            raw.attrs
+                .iter()
+                .any(|a| matches!(&a.kind, RawAttrKind::Named { name, .. } if name == attribute))
+        };
+        let problem = if !given("script") {
+            Some("a Stage needs the resource of its script: `script`")
+        } else if !given("label") {
+            Some("a Stage needs its name: `label`")
+        } else if !given("about") {
+            Some("a Stage needs the text that says what its drawing shows: `about`")
+        } else if !given("stop") {
+            Some("a Stage needs the words of the button that ends its script: `stop`")
+        } else if given("entries") != given("within") {
+            Some(
+                "a Stage names the entries a reader can choose, `entries`, and the element that \
+                 repeats them, `within`: both or neither",
+            )
+        } else {
+            None
+        };
+        if let Some(why) = problem {
+            refusals.push(refusal("element:portable", Class::Invalid, why, tag.span));
+            ok = false;
+        }
+    }
     // A Line is drawn of its points (records/console-design.md D219).
     if kind == PortableKind::Line
         && !raw
@@ -1067,6 +1117,14 @@ fn element(
             refusals.push(unsupported(
                 "element:form",
                 "an Image holds no children: it shows the picture of its source",
+                tag.body.unwrap_or(tag.span),
+            ));
+            None
+        }
+        Some(s) if kind == PortableKind::Stage && !matches!(s, Shape::Empty) => {
+            refusals.push(unsupported(
+                "element:form",
+                "a Stage holds no children: its script draws it",
                 tag.body.unwrap_or(tag.span),
             ));
             None

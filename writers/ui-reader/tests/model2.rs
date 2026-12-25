@@ -523,6 +523,7 @@ fn the_console_package_holds_the_units_of_its_components() {
     const GAUGES: &str = "writers/fixtures/jsx/gauges";
     const LEVELS: &str = "writers/fixtures/jsx/levels";
     const KETTLES: &str = "writers/fixtures/jsx/kettles";
+    const COUNTER: &str = "writers/fixtures/jsx/counter";
     for (dir, with, units) in [
         ("kit", &[".model"][..], KIT),
         (
@@ -560,6 +561,16 @@ fn the_console_package_holds_the_units_of_its_components() {
             KETTLES,
             &[".model", KIT, "writers/fixtures/jsx/levels/model.spec"][..],
             "writers/fixtures/kettles",
+        ),
+        (
+            COUNTER,
+            &[
+                ".model",
+                KIT,
+                "writers/fixtures/jsx/levels/model.spec",
+                "writers/fixtures/jsx/counter/drawing.spec",
+            ][..],
+            "writers/fixtures/counter",
         ),
     ] {
         let package = common::package_of(dir);

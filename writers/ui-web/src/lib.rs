@@ -140,6 +140,7 @@ mod ring;
 mod routes;
 mod run;
 mod service;
+mod stage;
 mod time;
 mod types;
 pub mod v4;
@@ -643,11 +644,12 @@ fn recording(ir: &Ir, name: &str) -> Result<serde_json::Value, Refusal> {
 }
 
 /// Whether a live binding of a page reads and changes that page alone: rows
-/// that their filters choose, and the text that counts them (D187).
+/// that their filters choose, and the text that counts them (D187), and the
+/// drawing of a Stage (D236).
 fn of_the_page(binding: &serde_json::Value) -> bool {
     binding.as_object().is_some_and(|b| {
         b.iter().all(|(name, value)| match name.as_str() {
-            "filtered" => true,
+            "filtered" | "stage" => true,
             "messages" => value
                 .as_object()
                 .is_some_and(|m| m.keys().all(|case| case == "shown")),
@@ -887,6 +889,45 @@ fn run_host_of(
     Ok(serde_json::Value::Object(digests))
 }
 
+/// Whether the page `page` of the file `file` holds a Stage, whose bindings in
+/// `written` then name the elements its drawing may take a reader to
+/// (records/console-design.md D236). A drawing is a script the page does not
+/// trust, so it stands on no page that asks or tells a service anything: one
+/// with a request, a form or a program is refused by name.
+fn staged_drawings(
+    page: &model::Obj,
+    file: &str,
+    program: &compile::Program,
+    written: &mut html::Written,
+) -> Result<bool, Refusal> {
+    let has = |name: &str| written.bindings.iter().any(|b| b.get(name).is_some());
+    if !has("stage") {
+        return Ok(false);
+    }
+    let other = if let Some(name) = program.uses.keys().next() {
+        Some(format!("the request {name}"))
+    } else if let Some(run) = program.run_instances.first() {
+        Some(format!("the program run {run}"))
+    } else if has("submit") || has("scope") {
+        Some("a form".to_string())
+    } else {
+        None
+    };
+    if let Some(other) = other {
+        return Err(page.unsupported(format!(
+            "the page `{file}` holds a Stage and {other}: the script of a Stage is not trusted, so \
+             it stands on a page that shows what is known when it is built and asks no service"
+        )));
+    }
+    for binding in &mut written.bindings {
+        if let Some(stage) = binding.get_mut("stage") {
+            *stage = stage::placed(stage, &written.ids)
+                .map_err(|why| page.invalid(format!("the Stage of the page `{file}`: {why}")))?;
+        }
+    }
+    Ok(true)
+}
+
 /// A binary file of the answer.
 fn binary_file(path: impl Into<String>, bytes: Vec<u8>) -> WrittenFile {
     WrittenFile::from(BinaryFile {
@@ -934,6 +975,8 @@ fn render_pages(
     // its icon, and the overlay's font files, each a resource whose bytes
     // the request carries (D161, D194).
     let pictures = images::pictures(ir, overlay.as_ref(), &options.resources)?;
+    // The scripts of the model's Stages (D236).
+    let scripts = stage::scripts(ir, &options.resources)?;
     let fonts = fonts::fonts(ir, overlay.as_ref(), &options.resources)?;
     let icon = match &overlay {
         Some(o) => o.reference("icon")?.map(|i| &pictures[i]),
@@ -1134,7 +1177,19 @@ fn render_pages(
                 }
             }),
         });
+        let schemes = if scripts.is_empty() {
+            Vec::new()
+        } else {
+            let themes = page::themes(ir, page_theme.0, page_theme.1, STYLE, layer.as_ref())?;
+            themes.iter().map(|t| t.scheme().to_string()).collect()
+        };
+        let ground = stage::Ground {
+            scripts: &scripts,
+            schemes,
+            language,
+        };
         let program = compile::Compiler::new(ir, &root, &front, &pictures, single)
+            .with_ground(&ground)
             .with_brand(fill.as_ref())
             .with_digest(options.digest.as_deref())
             .with_runs(&runs)
@@ -1156,13 +1211,14 @@ fn render_pages(
                  (records/console-design.md D118)"
             )));
         }
-        let written = html::write(&program.root);
+        let mut written = html::write(&program.root);
         if let Some(id) = &written.repeated {
             return Err(p.invalid(format!(
                 "the page `{file}` holds two elements with the ID `{id}`: an ID is unique in its \
                  page, so elements beside each other have different IDs (rule validPage)"
             )));
         }
+        let stage = staged_drawings(p, file, &program, &mut written)?;
         // A single file opened from file:// is a static report with no API;
         // a page that talks to an API is served same-origin by the service
         // at `/` (records/console-design.md D104, org adr-0028 and adr-0029),
@@ -1226,6 +1282,7 @@ fn render_pages(
             live.to_string(),
             root,
             program.header,
+            stage,
         ));
         live_graph |= program.live_graph;
     }
@@ -1252,7 +1309,7 @@ fn render_pages(
     let mut files = Vec::new();
     match options.output {
         Output::Site => {
-            for (file, title, language, html, main, live, root, header) in &staged {
+            for (file, title, language, html, main, live, root, header, stage) in &staged {
                 files.push(text_file(
                     file.to_string(),
                     page::index_html(
@@ -1260,6 +1317,7 @@ fn render_pages(
                             title,
                             language: *language,
                             icon,
+                            stage: *stage,
                         },
                         html,
                         *main,
@@ -1329,7 +1387,7 @@ fn render_pages(
                 css: &css,
                 js: RUNTIME,
             };
-            for (file, title, language, html, main, live, _, header) in &staged {
+            for (file, title, language, html, main, live, _, header, stage) in &staged {
                 files.push(text_file(
                     file.to_string(),
                     page::index_html(
@@ -1337,6 +1395,7 @@ fn render_pages(
                             title,
                             language: *language,
                             icon,
+                            stage: *stage,
                         },
                         html,
                         *main,

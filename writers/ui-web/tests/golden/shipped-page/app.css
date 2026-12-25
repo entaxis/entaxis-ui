@@ -1246,6 +1246,21 @@ form[aria-busy="true"] { cursor: progress; }
   border-radius: var(--ui-radius-md);
 }
 
+/* A Stage (records/console-design.md D236): what its drawing shows in words, then the frame of the
+   drawing, as wide as its place, and the button that ends it. */
+.ui-stage { display: flex; flex-direction: column; gap: var(--ui-space-sm); }
+.ui-stage-about { margin: 0; }
+.ui-stage-view { display: flex; flex-direction: column; gap: var(--ui-space-sm); }
+.ui-stage-view[hidden] { display: none; }
+.ui-stage-view > button { align-self: flex-start; }
+
+.ui-stage-frame {
+  block-size: var(--ui-measure-card);
+  background: var(--ui-background);
+  border: var(--ui-border) solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+}
+
 .ui-graph > svg { display: block; margin-inline: auto; font-family: var(--ui-font-code); }
 .ui-node circle { fill: var(--ui-control); stroke: var(--ui-control-line); stroke-width: var(--ui-border); }
 .ui-node.ui-initial circle { stroke: var(--ui-ink); stroke-width: var(--ui-border-strong); }
