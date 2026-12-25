@@ -41,7 +41,8 @@ test("B1: the page runs the compiled program, shows its output and exit, and sen
   const phase = byId(page, "echo.program.head.status.phase")
   await expect(phase).toHaveText("Running")
   await expect(phase).toHaveAttribute("data-tone", "ok")
-  expect(seen.workers).toHaveLength(1)
+  // The run is Running once its worker is made, and the browser tells of a new worker a moment later.
+  await expect.poll(() => seen.workers).toHaveLength(1)
   const log = lines(page, "echo.program.log.log")
   await expect(page.getByRole("log", {name: "Output"})).toBeVisible()
   // The log is one stop of the Tab key, a line of it none (D228).

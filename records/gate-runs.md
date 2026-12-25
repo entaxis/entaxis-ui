@@ -261,3 +261,10 @@ For the decision whether the step retires with the 0.6.x Studio (adr-0027). The 
 - **Cause.** The drawing is the same. The pictures differ in four pixels at the lower left corner of its frame, by 1 of 255: Chromium rounds the blended pixels of a round corner up or down from one picture to the next.
 - A wait for two more frames of the script did not help: 122 of 200 failed.
 - **Fix.** The test compares the drawing without 8 pixels at its edge. 400 of 400 passed under the same load.
+
+## writers:browser, run.spec.mjs: no worker when the run is Running (2026-12-25)
+
+- Revision: 711fb42, half of the gate with a browser. 277 tests passed, one failed: "B1: the page runs the compiled program, shows its output and exit, and sends its uses to it". It had counted 0 workers where one is expected. The test is this way since a18edcb.
+- **Cause.** The page says "Running" as soon as it has made the worker, before the worker answers anything. Playwright hears of a new worker from the browser a moment later. The test counted without waiting. The later counts of this file follow an answer of the worker, which comes after that notice.
+- Proof, 12 of the test side by side on one machine: 5 of 400 failed, each at this count with 0 workers.
+- **Fix.** The test waits for the count. 400 of 400 passed under the same load.
