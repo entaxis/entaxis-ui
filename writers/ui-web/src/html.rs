@@ -55,7 +55,9 @@
 //!   draws; a code editor's or a code view's markers, lines, file and Tab
 //!   key (D129 to D135); and a field's first text from the data
 //!   (`initial`, D136); and `stage` on a Stage, `{"entries"?: {key: ID}}`,
-//!   the elements of the page its drawing may take a reader to (D236).
+//!   the elements of the page its drawing may take a reader to (D236);
+//!   and `names`, parts, on a `span` whose text is theirs, each name in it
+//!   as code (D237).
 //! - the comment `ui:<n>`: `{"t": parts}`, a live text after it.
 //!
 //! An element with `fragments`, texts, starts with an empty `span` for each,
@@ -297,7 +299,7 @@ impl Writer {
         for key in [
             "scope", "submit", "press", "ext", "local", "present", "add", "remove", "messages",
             "label", "tone", "bars", "ring", "line", "time", "figure", "total", "table",
-            "filtered", "marks", "graph", "editor", "initial", "stage",
+            "filtered", "marks", "graph", "editor", "initial", "stage", "names",
         ] {
             if let Some(v) = node.get(key) {
                 live.insert(key.into(), v.clone());

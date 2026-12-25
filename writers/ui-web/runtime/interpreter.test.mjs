@@ -11,7 +11,7 @@ import {
   evaluate, failureOf, fill, formStep, graphMarks, graphPositions, graphRequest, holdChecks, idempotencyKey, inputText, itemKeys, keyOf, keySkew,
   liveAttribute, loadedStep, mappedTone, message, mount, outcomeUnknown, parseJson, partsText, queryString, readSince, runErrorOf, same, segment, sender,
   stateGraph, tagged, taggedRecord, textOf, barWidths, linePath, ringArcs, ringTotal, leaveMenus, shownRows,
-  ages, clockText, spanText, columnTotal, figureNumeral, figureText, figureUnits, rowOrder,
+  ages, clockText, spanText, columnTotal, figureNumeral, figureText, figureUnits, namesOf, rowOrder,
 } from "./app.js"
 
 const env = (values) => Object.assign(Object.create(null), values)
@@ -293,6 +293,14 @@ test("a thousand points are a short path", () => {
   assert.ok(path.match(/[ML]/g).length <= 804, path)
   assert.deepEqual(past, {first: "0", last: "81", lowest: "0", highest: "999"})
   assert.match(path, /^M0 1000L.*L200 919$/)
+})
+
+// The one rule of the names in a text (records/console-design.md D237), on the cases the writer's
+// unit test holds (src/compile.rs).
+test("a name in a text stands between two backquotes", () => {
+  for (const {text, pieces} of JSON.parse(readFileSync(new URL("../tests/names-cases.json", import.meta.url), "utf8"))) {
+    assert.deepEqual(namesOf(text), pieces, text)
+  }
 })
 
 // The one rule of how long something took or has run (records/console-design.md D221), on the cases

@@ -733,9 +733,11 @@ enum RunForm { Literal, Binding, Message, SlotRef }
 // the run's destination. It is apart from the run's form, which says where its
 // text comes from, so a binding or a slot's content may be emphasized. A
 // document's text comes as such runs, never as markup: a literal holding `*`,
-// `_`, a backquote, `[`, `<` or `\` is text with those characters.
+// `_`, a backquote, `[`, `<` or `\` is text with those characters. Names is for
+// a text from the data, such as the title of an item: each piece of it between
+// two backquotes shows as Code without them, and the rest is plain.
 #[seq(75)]
-enum InlineForm { Plain, Emphasis, Strong, Code, Link }
+enum InlineForm { Plain, Emphasis, Strong, Code, Link, Names }
 
 // Open: the value the form names is present and no other. Needs
 // `present` and `absent` evaluated at check time.
@@ -746,7 +748,8 @@ enum InlineForm { Plain, Emphasis, Strong, Code, Link }
 !(self.form == RunForm.Binding) || spec01::present(self.binding) && spec01::absent(self.literal) && spec01::absent(self.message) && spec01::absent(self.slot),
 !(self.form == RunForm.Message) || spec01::present(self.message) && spec01::absent(self.literal) && spec01::absent(self.binding) && spec01::absent(self.slot),
 !(self.form == RunForm.SlotRef) || spec01::present(self.slot) && spec01::absent(self.literal) && spec01::absent(self.binding) && spec01::absent(self.message),
-(self.inline == InlineForm.Link) == spec01::present(self.destination)
+(self.inline == InlineForm.Link) == spec01::present(self.destination),
+!(self.inline == InlineForm.Names) || self.form == RunForm.Binding
 ])]
 struct Run {
     form: RunForm;
@@ -915,6 +918,7 @@ enum InstanceKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Butto
 // address or its external address (Run.inline, Run.destination).
 // Open: a link run has one address, local or external, and no other run
 // has one. Needs `present` and `absent` evaluated at check time.
+// A run of the form Names is resolved to runs of Plain and Code.
 // A local address is a document of the site, an anchor of the page, or
 // both, ^(([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html)?(#[a-zA-Z0-9_.-]*)?$,
 // or a file beside them (Destination), written without groups:
@@ -929,6 +933,7 @@ enum InstanceKind { Column, Row, Grid, Stack, Scroll, Text, Heading, Link, Butto
 self.node != "",
 spec01::length(self.text) <= spec01::natural(16384),
 (self.inline == InlineForm.Link) == (spec01::present(self.href) || spec01::present(self.external)),
+self.inline != InlineForm.Names,
 !spec01::present(self.href) || spec01::absent(self.external),
 self.href == "" || spec01::matches(self.href, "#[a-zA-Z0-9_.-]*") || (spec01::matches(self.href, "[a-zA-Z0-9_/-]+[.]html") || spec01::matches(self.href, "[a-zA-Z0-9_/-]+[.]html#[a-zA-Z0-9_.-]*") || spec01::matches(self.href, "[a-zA-Z0-9_/-]+[.][a-zA-Z0-9_.-]+") && !spec01::contains(self.href, "..") && !spec01::endsWith(self.href, ".")) && !spec01::startsWith(self.href, "/") && !spec01::contains(self.href, "//") && !spec01::contains(self.href, "/."),
 spec01::matches(self.external, "https?://[A-Za-z0-9.-]+") || spec01::matches(self.external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}") || spec01::matches(self.external, "https?://[A-Za-z0-9.-]+[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") || spec01::matches(self.external, "https?://[A-Za-z0-9.-]+:[0-9]{1,5}[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") || spec01::matches(self.external, "https?://\\[::1\\]") || spec01::matches(self.external, "https?://\\[::1\\]:[0-9]{1,5}") || spec01::matches(self.external, "https?://\\[::1\\][/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*") || spec01::matches(self.external, "https?://\\[::1\\]:[0-9]{1,5}[/?#][A-Za-z0-9._~:/?#@!$&'()*+,;=%\\[\\]-]*"),

@@ -1,0 +1,12 @@
+[
+  {"text": "", "pieces": []},
+  {"text": "no name", "pieces": [["no name", false]]},
+  {"text": "`spec fmt`", "pieces": [["spec fmt", true]]},
+  {"text": "Run `spec fmt` before `spec check`.", "pieces": [["Run ", false], ["spec fmt", true], [" before ", false], ["spec check", true], [".", false]]},
+  {"text": "`a``b`", "pieces": [["a", true], ["b", true]]},
+  {"text": "one ` alone", "pieces": [["one ` alone", false]]},
+  {"text": "`a` and ` alone", "pieces": [["a", true], [" and ` alone", false]]},
+  {"text": "nothing `` between", "pieces": [["nothing `` between", false]]},
+  {"text": "``a`", "pieces": [["`", false], ["a", true]]},
+  {"text": "``` `ä\nß` <b>", "pieces": [["``", false], [" ", true], ["ä\nß` <b>", false]]}
+]

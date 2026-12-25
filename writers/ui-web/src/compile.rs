@@ -23,9 +23,10 @@
 //!   "add"?: var, "remove"?: {"of": var, "key": expr}, "messages"?:
 //!   messages, "label"?: parts, "marks"?: {"current"?: expr, "enabled"?:
 //!   expr, "taken"?: expr, "maybe"?: expr, "failing"?: expr}, "editor"?:
-//!   editor, "fragments"?: [text]}` (`marks`: the live marks of a Graph's SVG,
-//!   records/console-design.md D121, D123, D168; `fragments`: IDs of places at
-//!   the start of the element, D218),
+//!   editor, "fragments"?: [text], "names"?: parts}` (`marks`: the live marks
+//!   of a Graph's SVG, records/console-design.md D121, D123, D168;
+//!   `fragments`: IDs of places at the start of the element, D218; `names`: a
+//!   live text whose names the runtime writes as code, D237),
 //!   `{"t": parts}`,
 //!   `{"if": expr, "c": [node]}`,
 //!   `{"each": expr, "as": var, "key": expr, "pos"?: var, "c": [node]}`
@@ -2218,7 +2219,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
 
     /// The content of a TextRuns as staged nodes (records/console-design.md
     /// D55): plain runs as text, a run of an inline form as its element
-    /// around its text, `em`, `strong`, `code`, or `a` to its destination.
+    /// around its text, `em`, `strong`, `code`, or `a` to its destination, and
+    /// a run of the form Names as its pieces, which the runtime writes into a
+    /// `span` when it knows them (D237).
     /// `links` is false inside a link or a button, which holds no link. A
     /// literal is text whatever characters it holds: nothing is read as
     /// markup.
@@ -2239,8 +2242,9 @@ impl<'m, 'i> Compiler<'m, 'i> {
         let runs = ir.obj(name, "ui::TextRuns")?;
         for run in runs.references("runs")? {
             let run = ir.obj(run, "ui::Run")?;
-            let tag = match run.member("inline")?.unwrap_or("Plain") {
-                "Plain" => None,
+            let inline = run.member("inline")?.unwrap_or("Plain");
+            let tag = match inline {
+                "Plain" | "Names" => None,
                 "Emphasis" => Some("em"),
                 "Strong" => Some("strong"),
                 "Code" => Some("code"),
@@ -2263,7 +2267,17 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     }
                 }
             } else {
-                content.push(json!({ "t": self.run_part(&run, scope)? }));
+                match self.run_part(&run, scope)? {
+                    Json::String(text) if inline == "Names" => content = names_of(&text),
+                    parts if inline == "Names" => {
+                        let parts = match parts {
+                            Json::Array(parts) => parts,
+                            part => vec![part],
+                        };
+                        content.push(json!({ "el": "span", "names": parts }));
+                    }
+                    parts => content.push(json!({ "t": parts })),
+                }
             }
             let Some(tag) = tag else {
                 out.extend(content);
@@ -6299,6 +6313,29 @@ fn merge_texts(nodes: Vec<Json>) -> Vec<Json> {
     out
 }
 
+/// The nodes of a text with names in it (D237): each piece between two
+/// backquotes as `code` without them, the rest as text. `namesOf` of the
+/// runtime reads the same (tests/names-cases.json).
+fn names_of(text: &str) -> Vec<Json> {
+    let mut out = Vec::new();
+    let (mut from, mut at) = (0, 0);
+    while let Some(open) = text[at..].find('`').map(|i| at + i) {
+        let Some(close) = text[open + 1..].find('`').map(|i| open + 1 + i) else {
+            break;
+        };
+        at = close;
+        if close > open + 1 {
+            out.push(json!({ "t": text[from..open] }));
+            out.push(json!({ "el": "code", "c": [{ "t": text[open + 1..close] }] }));
+            at = close + 1;
+            from = at;
+        }
+    }
+    out.push(json!({ "t": text[from..] }));
+    out.retain(|node| node["t"] != "");
+    out
+}
+
 /// Parts with adjacent texts joined; one text alone is that text.
 fn parts_json(parts: Vec<Json>) -> Json {
     let mut out: Vec<Json> = Vec::new();
@@ -7522,6 +7559,24 @@ fn live(s: Staged) -> Result<Json, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The one rule of the names in a text (D237), on the cases the runtime
+    /// holds (`namesOf`).
+    #[test]
+    fn a_name_in_a_text_stands_between_two_backquotes() {
+        let cases: Vec<Json> = serde_json::from_str(include_str!("../tests/names-cases.json"))
+            .expect("the cases are JSON");
+        for case in &cases {
+            let nodes: Vec<Json> = names_of(case["text"].as_str().expect("a text"))
+                .into_iter()
+                .map(|node| match node.get("el") {
+                    Some(_) => json!([node["c"][0]["t"], true]),
+                    None => json!([node["t"], false]),
+                })
+                .collect();
+            assert_eq!(Json::Array(nodes), case["pieces"], "{}", case["text"]);
+        }
+    }
 
     #[test]
     fn a_local_link_is_a_document_of_the_site_or_an_anchor_of_the_page() {

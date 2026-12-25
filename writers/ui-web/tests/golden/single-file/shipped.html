@@ -5582,6 +5582,21 @@ function instance(template, env, rt) {
   }
 }
 
+/** The pieces of a text with names in it, each with whether it is one: what stands between two backquotes (D237). */
+export function namesOf(text) {
+  return text.split(/`([^`]+)`/).map((piece, i) => [piece, i % 2 === 1]).filter(([piece]) => piece !== "")
+}
+
+/** Fills `el` with the pieces of `text`, each name as code. */
+function sayNames(el, text) {
+  el.replaceChildren(...namesOf(text).map(([piece, name]) => {
+    if (!name) return piece
+    const code = el.ownerDocument.createElement("code")
+    code.textContent = piece
+    return code
+  }))
+}
+
 function textView(mark, b, env) {
   const node = mark.ownerDocument.createTextNode(partsText(b.t, env))
   mark.after(node)
@@ -5633,6 +5648,7 @@ function elementView(el, b, env, rt) {
   if (b.local) inner = extend(inner, b.local, localRecord({present: false, items: [], next: 0}, () => refresh()))
   if (b.messages) MESSAGES.set(el, {messages: b.messages, label: () => partsText(b.label ?? "", inner)})
   const graph = b.graph ? {key: undefined, seq: 0, waiting: undefined} : undefined
+  let names
   function apply() {
     for (const [name, parts] of attributes) {
       const unknown = MEASURED.has(name) ? unknownOf(parts, inner) : undefined
@@ -5659,6 +5675,7 @@ function elementView(el, b, env, rt) {
       const tone = mappedTone(b.tone, partsText(b.tone.of, inner))
       if (el.getAttribute("data-tone") !== tone) el.setAttribute("data-tone", tone)
     }
+    if (b.names && names !== (names = partsText(b.names, inner))) sayNames(el, names)
     if (graph) placeGraph(el, b, inner, graph, rt.root)
     if (b.marks) markGraph(el, b.marks, inner)
   }

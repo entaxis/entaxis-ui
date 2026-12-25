@@ -622,8 +622,10 @@ type RunForm = Literal | Binding | Message | SlotRef
 # from the run's form, which says where its text comes from, so a binding or
 # a slot's content may be emphasized. A document's text comes as such runs,
 # never as markup: a literal holding `*`, `_`, a backquote, `[`, `<` or `\`
-# is text with those characters.
-type InlineForm = Plain | Emphasis | Strong | Code | Link
+# is text with those characters. Names is for a text from the data, such as
+# the title of an item: each piece of it between two backquotes shows as Code
+# without them, and the rest is plain.
+type InlineForm = Plain | Emphasis | Strong | Code | Link | Names
 
 type Run {
     form : RunForm
@@ -642,6 +644,7 @@ type Run {
     check form == SlotRef implies present(slot) and absent(literal) and absent(binding) and absent(message)
     # Open: a link run goes to its destination, and no other run has one.
     check (inline == Link) == present(destination)
+    check inline == Names implies form == Binding
 }
 
 # A localized message with named typed arguments, so translators can reorder
@@ -795,6 +798,8 @@ type ResolvedRun {
     # Open: a link run has one address, local or external, and no other run
     # has one. Needs `present` and `absent` evaluated at check time.
     check (inline == Link) == (present(href) or present(external))
+    # A run of the form Names is resolved to runs of Plain and Code.
+    check inline != Names
     check present(href) implies absent(external)
     # A local address is a document of the site, an anchor of the page, or
     # both, ^(([a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+[.]html)?(#[a-zA-Z0-9_.-]*)?$,

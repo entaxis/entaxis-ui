@@ -2316,3 +2316,19 @@ that a reader turns or walks around. A project that needed such a view had no wa
 - *Not chosen.* The script in the frame's document: a document has WebRTC, which no policy of a page refuses in every
   browser, so it could send what it knows. A script in the page: it would read the page and its session. A picture made
   at the build: a reader cannot turn it.
+
+**D237 A text from the data shows the names in it as code (2026-12-25; fixture: `writers/fixtures/jsx/past/names.spec`;
+tests: `writers/ui-web/tests/pieces.rs`, `writers/ui-web/tests/browser/past.spec.mjs` and the shared cases
+`writers/ui-web/tests/names-cases.json`).** *Before.* A run is code as a whole (D55). A page that shows texts people
+wrote, such as the titles of a list of work, could not show a name inside one: the reader saw its backquotes, or a
+script of the page cut the text into pieces.
+
+- **`InlineForm.Names` is chosen for a run that reads a value.** Each piece between two backquotes is a `code` element
+  without them, the rest is text. A backquote without a partner stays, and two with nothing between them stay.
+- **It is the only sign that is read.** No emphasis, no link and no element comes from a text of the data (D55).
+- A literal run has no names in it: its author writes a run of the form Code. The model holds that as a rule.
+- A text that is known when the page is built holds its `code` elements in the HTML. The runtime writes the others into
+  a `span`, and writes one again only when its text changed.
+- A resolved run has no such form: it is resolved to runs of Plain and Code, which a terminal shows already.
+- *Not chosen.* A list of pieces in the data: each service or page would cut its texts itself. Reading every bound text
+  this way: a page that shows a text as it is would lose its backquotes.

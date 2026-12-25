@@ -335,6 +335,44 @@ fn a_ring_is_drawn_when_known_and_marked_when_live() {
     assert_eq!(program.matches("\"ring\":true").count(), 1, "{program}");
 }
 
+/// The names in a text from the data (D237) are code. A text that is known
+/// when the page is built holds them, and the runtime writes the others: the
+/// binding is the whole text.
+#[test]
+fn the_names_in_a_text_are_code() {
+    let files = rendered(&model("past", &same)).expect("the pages");
+    let page = file(&files, "names.html");
+    assert_eq!(
+        element(page, "names.known", "</p>"),
+        "<p id=\"names.known\">Run <code>spec fmt</code> before <code>spec check</code>, not \
+         &lt;b&gt;after&lt;/b&gt;.</p>"
+    );
+    let live = live(page);
+    let names: Vec<_> = live["bindings"]
+        .as_array()
+        .expect("the bindings")
+        .iter()
+        .filter_map(|b| b.get("names"))
+        .collect();
+    assert_eq!(names.len(), 1, "{names:?}");
+    assert_eq!(names[0][0]["x"]["p"][1], "name", "{names:?}");
+}
+
+/// Only a run that reads a value has names in it: a text the author writes
+/// says itself what is code.
+#[test]
+#[should_panic(expected = "inline == Names implies form == Binding")]
+fn a_literal_run_has_no_names_in_it() {
+    model("past", &|name, text| match name {
+        "names.spec" => replaced(
+            text,
+            "    literal = \": \"\n",
+            "    literal = \": \"\n    inline = Names\n",
+        ),
+        _ => text,
+    });
+}
+
 /// The past of a figure (D219) known when the page is built holds its path
 /// and says its values: a gap breaks the line, one point is a dash, equal
 /// points a level line, and a figure without a value of its past stands

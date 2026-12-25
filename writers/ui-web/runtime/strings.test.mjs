@@ -75,6 +75,8 @@ const MACHINE = new Set([
   "part", "ring", "track", "arc", "pathLength", "dasharray", "dashoffset", "sum", "menu",
   // What the points of a figure's past are held to one kind of, their times and their values (D219).
   "times", "values", "at",
+  // The element of a name in a text (D237).
+  "code",
   // The times a Time says (D221).
   "since", "until", "asOf",
   // A figure of a cell, a total under its column and the order a column sorts its rows by (D222).

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Names</title>
+<link rel="stylesheet" href="app.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main id="ui-root"><div id="names" class="Column"><p id="names.known">Run <code>spec fmt</code> before <code>spec check</code>, not &lt;b&gt;after&lt;/b&gt;.</p><template data-ui="0"><ul id="names.pages"><template data-ui="1"><li data-ui="2"><span data-ui="3"></span><!--ui:4--></li></template></ul></template></div></main>
+<script type="application/json" id="ui-live">{"bindings":[{"args":{},"as":"v1","messages":{"answer":["The pages cannot be read now."],"http":["The pages cannot be read now."],"httpEmpty":["The pages cannot be read now."],"httpText":["The pages cannot be read now."],"input":["The pages cannot be read now."],"network":["The pages cannot be read now."]},"query":"visits"},{"as":"v2","at":"i1","each":{"p":["v1","data","pages"]},"key":{"p":["v3"]},"path":["names.pages.",{"sx":[{"x":{"p":["v3"]}}]}],"pos":"v3"},{"a":{"id":[{"x":{"p":["i1"]}},".page"]}},{"names":[{"x":{"p":["v2","name"]}}]},{"t":[": ",{"x":{"p":["v2","visits"]}}]}],"schema":"ui-web/12","types":{"shop::Loaded":{"checks":[{"clause":"identity(name)","test":{"identity":{"p":["name"]}}}],"fields":[{"name":"name","required":true,"type":{"kind":"named","name":"Text"}},{"name":"visits","required":true,"type":{"kind":"named","name":"Natural"}}]},"shop::Visit":{"fields":[{"name":"at","required":true,"type":{"kind":"named","name":"Text"}},{"name":"value","required":false,"type":{"args":[{"kind":"named","name":"Natural"}],"kind":"named","name":"Option"}}]},"shop::Visits":{"fields":[{"name":"now","required":true,"type":{"kind":"named","name":"Natural"}},{"default":[],"name":"past","required":false,"type":{"args":[{"kind":"named","name":"shop::Visit"}],"kind":"named","name":"List"}},{"default":[],"name":"pages","required":false,"type":{"args":[{"kind":"named","name":"shop::Loaded"}],"kind":"named","name":"List"}}]}},"uses":{"visits":{"after":[],"answer":"shop::Visits","body":[],"method":"GET","path":"api/visits","refresh":2000}}}</script>
+</body>
+</html>
