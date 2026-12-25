@@ -188,6 +188,20 @@ fn a_page_holds_a_drawing_in_a_frame_that_reaches_nothing() {
     assert!(page == expected, "the page differs from {GOLDEN}");
 }
 
+/// A record the drawing gets stands in the page whole, also a field that no
+/// element of the page shows.
+#[test]
+fn a_page_holds_every_field_of_what_its_drawing_gets() {
+    let answer = answer_with(&|_, text| text, Some(script()), &[]);
+    let page = page(&answer);
+    let frame = frame(page);
+    let field = "takes-its-power";
+    assert_eq!(given(&frame)["value"][1]["scenarios"], json!([field]));
+    let (before, rest) = page.split_once(" srcdoc=\"").expect("the frame");
+    let (_, after) = rest.split_once('"').expect("its end");
+    assert!(!before.contains(field) && !after.contains(field));
+}
+
 /// No text of the script or the page ends an element of the frame: the frame
 /// gives each back as it was written.
 #[test]

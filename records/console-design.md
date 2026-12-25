@@ -2299,6 +2299,10 @@ that a reader turns or walks around. A project that needed such a view had no wa
 - **The script gets a canvas and messages**: the value, the size, the look, and what the reader does over the canvas. It
   can ask for one thing: that the page goes to an entry the page named for it. The page follows once for each click or
   key, and only to an element it holds. An entry without an element is refused at the build.
+- **The page holds the whole value.** A record stands in the frame with each of its fields, also one that the page
+  shows nowhere. A page for the public gives the drawing a record made for it.
+- **A script that sends without end is ended.** More than 300 messages that nobody takes, between two events of the
+  reader, count as a failure. Else they would keep the button of the page and the keys of the reader waiting.
 - **The page says everything in text without the drawing.** `about` stands above it always. The frame is hidden until its
   script runs and again when it fails, so a reader without a script, or whose script ends with an error, sees the text
   and no gap. `stop` names the button that ends the script; the picture stays.

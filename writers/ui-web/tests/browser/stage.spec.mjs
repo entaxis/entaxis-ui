@@ -315,6 +315,21 @@ test("a script that never ends holds up nothing, and is stopped", async ({page, 
   await expect(page.getByText(ABOUT)).toBeVisible()
 })
 
+test("a script that sends without end is ended, and one that says little is not", async ({page, site}) => {
+  await drawn(page, site, {script: "onmessage = () => { for (;;) postMessage({type: 'select', id: 'travel'}) }"})
+  await expect.poll(() => page.workers().length).toBe(0)
+  await expect(view(page)).toBeHidden()
+  await expect(page.getByText(ABOUT)).toBeVisible()
+  // The count starts again with each event of the reader.
+  const worker = await drawn(page, site, {script: "onmessage = ({data}) => { if (data.type === 'start' || data.event === 'up') for (let i = 0; i < 200; i++) postMessage(i) }"})
+  await expect(view(page)).toBeVisible()
+  for (const i of [0, 1, 2]) await press(page, i)
+  await worker.evaluate("0")
+  await settled(page)
+  await expect(view(page)).toBeVisible()
+  expect(page.workers()).toHaveLength(1)
+})
+
 test("a server whose own policy lets no script of the page's text run shows the text alone", async ({page, site}) => {
   const worker = await drawn(page, site, {headers: {"content-security-policy": "script-src 'self'"}})
   expect(worker).toBe(null)

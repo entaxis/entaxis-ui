@@ -14,7 +14,9 @@ package ui;
 // A drawing. `script` is a resource of placement Product that the build ships,
 // a classic script of a worker in UTF-8, whose text a writer's request
 // carries. `value` binds what the script gets, known when the page is built: a
-// text, a number, a Boolean, a record or a list of them. `about` says what the
+// text, a number, a Boolean, a record or a list of them. The page holds all of
+// it, each field of a record as well, also one that no element shows: a page for
+// the public gives the drawing a record made for it. `about` says what the
 // drawing shows and stands above it, also where nothing is drawn. `stop` names
 // the button that ends the script; the picture stays as it is then.
 // `entries` binds the things the drawing lets a reader choose, a list known

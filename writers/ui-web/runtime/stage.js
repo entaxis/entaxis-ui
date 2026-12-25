@@ -12,16 +12,20 @@
 //
 // From the script: `select` {id}, passed on once for a key or for a pointer
 // that goes up, and `failed`, when it cannot draw. An error it does not catch
-// is `failed` too.
+// is `failed` too, and so is a script that goes on sending what nobody takes.
 "use strict"
 const given = JSON.parse(document.getElementById("given").textContent)
 const canvas = document.querySelector("canvas")
 const darkness = matchMedia("(prefers-color-scheme: dark)")
 const stillness = matchMedia("(prefers-reduced-motion: reduce)")
+// How many messages nobody takes a script may send between two events of the
+// reader. One that sends without end would keep the reader's own waiting.
+const UNTAKEN = 300
 const KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "Enter", " ", "+", "-", "0"])
 let worker = null
 let state = "waiting"
 let may = false
+let untaken = 0
 let show
 let size
 let move
@@ -33,6 +37,12 @@ const say = message => parent.postMessage(message, "*")
 
 function tell(message) {
   if (state === "drawing") worker.postMessage(message)
+}
+
+// What the reader does over the canvas.
+function done(message) {
+  untaken = 0
+  tell(message)
 }
 
 function end(next) {
@@ -70,10 +80,11 @@ function start() {
       failed()
     }
     worker.onmessage = ({data}) => {
-      if (data?.type === "failed") failed()
-      if (data?.type !== "select" || typeof data.id !== "string" || !may) return
-      may = false
-      say({type: "select", id: data.id})
+      if (state !== "drawing") return
+      if (data?.type === "select" && typeof data.id === "string" && may) {
+        may = false
+        say({type: "select", id: data.id})
+      } else if (data?.type === "failed" || ++untaken > UNTAKEN) failed()
     }
     worker.postMessage({type: "start", canvas: surface, value: given.value, ...size, ...look(), show}, [surface])
     state = "drawing"
@@ -100,14 +111,14 @@ function pointer(event, name) {
 
 // The last move of a picture's time, so a script that is slow is not sent more than it can draw.
 function moved() {
-  if (move) tell(move)
+  if (move) done(move)
   move = undefined
 }
 
 canvas.addEventListener("pointerdown", event => {
   canvas.setPointerCapture(event.pointerId)
   moved()
-  tell(pointer(event, "down"))
+  done(pointer(event, "down"))
 })
 canvas.addEventListener("pointermove", event => {
   if (!move) requestAnimationFrame(moved)
@@ -116,12 +127,12 @@ canvas.addEventListener("pointermove", event => {
 canvas.addEventListener("pointerup", event => {
   moved()
   may = true
-  tell(pointer(event, "up"))
+  done(pointer(event, "up"))
 })
 for (const name of ["pointercancel", "pointerleave"]) {
   canvas.addEventListener(name, event => {
     moved()
-    tell(pointer(event, "leave"))
+    done(pointer(event, "leave"))
   })
 }
 // A wheel turns the page, and the drawing when Control or Command is held.
@@ -129,13 +140,13 @@ canvas.addEventListener("wheel", event => {
   if (!event.ctrlKey && !event.metaKey) return
   event.preventDefault()
   const scale = devicePixelRatio
-  tell({type: "wheel", delta: event.deltaY, x: event.offsetX * scale, y: event.offsetY * scale})
+  done({type: "wheel", delta: event.deltaY, x: event.offsetX * scale, y: event.offsetY * scale})
 }, {passive: false})
 canvas.addEventListener("keydown", event => {
   if (event.ctrlKey || event.metaKey || event.altKey || !KEYS.has(event.key)) return
   event.preventDefault()
   may = true
-  tell({type: "key", key: event.key, shift: event.shiftKey})
+  done({type: "key", key: event.key, shift: event.shiftKey})
 })
 
 addEventListener("message", ({source, data}) => {
