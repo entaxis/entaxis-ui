@@ -15,7 +15,7 @@ package ui;
 // rule over each list that holds the records; a rule over all instances
 // of the type is another rule.
 #[undeclared]
-fn identity(id: Any) -> Bool;
+fn identity(name: Any) -> Bool;
 
 #[seq(31)]
 #[rules([

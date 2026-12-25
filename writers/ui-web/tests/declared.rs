@@ -188,10 +188,7 @@ fn a_name_the_model_has_not_is_refused_with_the_names_it_has() {
 #[test]
 fn a_value_that_is_an_expression_is_refused_by_its_param() {
     let answer = answer(&|name, text| match name {
-        MODEL => {
-            text.replace("volume: 0.0005", "volume: small()")
-                + "\nfn small() -> Number {\n    0.0005\n}\n"
-        }
+        MODEL => text.replace("volume: 0.0005", "volume: 0.001 / 2"),
         _ => text,
     });
     let [one] = &answer.diagnostics[..] else {
