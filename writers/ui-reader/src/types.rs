@@ -358,6 +358,48 @@ impl<'a> Types<'a> {
             TypeRef::Signature { .. } => Some("event".into()),
         }
     }
+
+    /// Whether a value of the type `given` is of the kind `wanted` asks for,
+    /// and what a list, a set or a map holds likewise. A type of any kind
+    /// takes each, and so does one that the model does not tell. A record in
+    /// a list stands for one of another name: the writer reads its fields, as
+    /// for the points of a line (records/console-design.md D219).
+    pub(crate) fn takes(&self, wanted: &TypeRef, given: &TypeRef) -> bool {
+        let (wanted, given) = (self.plain(wanted), self.plain(given));
+        let (Some(a), Some(b)) = (self.class(wanted), self.class(given)) else {
+            return true;
+        };
+        if a != b {
+            return false;
+        }
+        let held = |ty: &'_ TypeRef| match ty {
+            TypeRef::Named { name, args } if matches!(name.as_str(), "List" | "Set" | "Map") => {
+                args.clone()
+            }
+            _ => Vec::new(),
+        };
+        let (wanted, given) = (held(wanted), held(given));
+        let record = |ty: &TypeRef| match self.plain(ty) {
+            TypeRef::Named { name, .. } => {
+                matches!(self.decl(name).map(|d| &d.shape), Some(Shape::Record(_)))
+            }
+            _ => false,
+        };
+        let fits = |(w, g): (&TypeRef, &TypeRef)| (record(w) && record(g)) || self.takes(w, g);
+        wanted.iter().zip(&given).all(fits)
+    }
+
+    /// The type `ty` without its option and behind its aliases.
+    fn plain<'t>(&'t self, ty: &'t TypeRef) -> &'t TypeRef {
+        let ty = unwrap_option(ty);
+        match ty {
+            TypeRef::Named { name, .. } => match self.decl(name).map(|d| &d.shape) {
+                Some(Shape::Alias(base)) => self.plain(base),
+                _ => ty,
+            },
+            _ => ty,
+        }
+    }
 }
 
 /// The value of a default of `spec-model/2` as `spec-model/1` holds it. A

@@ -2386,3 +2386,14 @@ otherwise. A list of groups whose open ones hold what is still to do needed a pr
 - It is a Bool known when the page is built. A page that decides by the data puts an `If` before two of them. A value
   known only at run time and `opened` on another control are refused by name.
 - *Not chosen.* A binding that opens and closes it with the data: it would close what the person has just opened.
+
+**D242 A list fits a parameter by what it holds (2026-12-25; test: `writers/ui-reader/tests/pieces.rs`).** *Before.* The
+reader held the value given to a component or an action to the kind of the parameter alone, so a list of numbers was taken
+where a list of texts is declared. Nothing behind the reader refused it: the type of a parameter is a text in the unit.
+
+- **The items of a list and a set and the keys and values of a map are compared as the value itself is**, at any depth,
+  behind an alias and an option. The refusal writes both types whole.
+- What the model does not tell is taken as before, and so is a Value at either place.
+- **A record in a list stands for one of another name**, as the points of a line do (D219). The writer reads the fields it
+  needs and names the one that is not there.
+- *Limit.* The arguments of a struct with parameters are not compared.

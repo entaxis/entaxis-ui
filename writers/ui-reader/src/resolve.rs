@@ -244,7 +244,8 @@ impl<'a> Resolver<'a> {
     }
 
     /// A value given for a parameter: of the parameter's kind where both
-    /// types are known, since values of different kinds are unequal.
+    /// types are known, since values of different kinds are unequal, and so
+    /// is what a list, a set or a map holds (records/console-design.md D242).
     fn fits(
         &mut self,
         given: Option<Ty>,
@@ -256,10 +257,7 @@ impl<'a> Resolver<'a> {
         let (Some(Some(given)), Some(ty)) = (given, ty) else {
             return;
         };
-        let (Some(a), Some(b)) = (self.types.class(&given), self.types.class(ty)) else {
-            return;
-        };
-        if a != b {
+        if !self.types.takes(ty, &given) {
             self.problem(
                 "argument",
                 format!(

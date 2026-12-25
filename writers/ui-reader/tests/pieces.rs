@@ -100,6 +100,59 @@ fn problem(piece: &str, args: &str, body: &str) -> String {
     diagnostic.message.clone()
 }
 
+/// A list, a set and a map fit a parameter by what they hold (D242): the types
+/// stand whole in the refusal, and one that is not known is taken.
+#[test]
+fn a_list_of_another_type_is_refused_by_name() {
+    let refused = |given: &str, declared: &str| {
+        let screen = |name: &str, args: &str, body: &str| File {
+            path: format!("{name}.jsx"),
+            text: format!(
+                "---\nsummary: A probe.\nargs:\n  {args}\n---\n<Stack id=\"probe\">{body}</Stack>\n"
+            ),
+        };
+        let shown = "<Paragraph id=\"p\">{count(names)}</Paragraph>";
+        let (_, answer) = read_inputs(
+            "pictures",
+            vec![
+                screen("Names", &format!("names: {declared}"), shown),
+                screen(
+                    "Probe",
+                    &format!("items: {given}"),
+                    "<Names names={items}/>",
+                ),
+            ],
+        );
+        let messages = answer.diagnostics.iter().map(|d| d.message.clone());
+        messages.collect::<Vec<_>>()
+    };
+    for (given, declared) in [
+        ("List<Natural>", "List<Text>"),
+        ("List<List<Bool>>", "List<List<Text>>"),
+        ("Set<Bool>", "Set<Natural>"),
+        ("Map<Text, Bool>", "Map<Text, Text>"),
+        ("Map<Natural, Text>", "Map<Text, Text>"),
+        ("Option<List<Natural>>", "List<Option<Text>>"),
+        ("List<ui::Point>", "List<Text>"),
+    ] {
+        assert_eq!(
+            refused(given, declared),
+            [format!(
+                "argument: a {given} for the parameter `names` of <Names>, a {declared}"
+            )]
+        );
+    }
+    for (given, declared) in [
+        ("List<Text>", "List<Text>"),
+        ("List<Text>", "List<Option<Text>>"),
+        ("List<Natural>", "List<Value>"),
+        ("Map<Text, Value>", "Map<Text, Bool>"),
+        ("List<ui::Quantity>", "List<ui::Point>"),
+    ] {
+        assert_eq!(refused(given, declared), Vec::<String>::new(), "{given}");
+    }
+}
+
 /// An Image names a resource of the model (D177).
 #[test]
 fn an_image_of_no_resource_is_refused_by_name() {
