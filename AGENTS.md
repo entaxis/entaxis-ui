@@ -1,36 +1,25 @@
 # Entaxis UI
 
-Read the rules of the organization to the end before you work: `docs/rules/agent-rules.md` of the
-private repository https://github.com/entaxis/org, whose checkout stands beside this one as `org`. They
-bind every session and every sub-agent here, and a brief to a sub-agent starts with
-`docs/rules/wave-brief.md` of the same place.
+Read `../org/docs/rules/agent-rules.md` before you work: org's rules book (`org/.model/rules.spec`)
+binds every session and sub-agent (`adr-0206`). A brief to a sub-agent starts with
+`../org/docs/rules/wave-brief.md`. This file is an orientation map only.
 
-`entaxis-ui.md` describes the product design. Record compatibility decisions, fixture evidence and profile gaps in `records/`. Implement portable behavior in typed Entaxis functions and systems. Keep platform bindings in targets. The model must check without the catalog or a target.
+Portable JSX and behavior, Kit, renderers, Web framework and Studio (`entaxis/entaxis-ui`, public).
 
-- Track open work and ownership changes in [the roadmap](.model/plan/roadmap.spec). Keep portable rules independent of browser, service and deployment APIs. Ask the owner before forwarding a language gap to Core.
-- Identify a unit by its language line. The writers read Spec and the draft model as described in [the migration record](records/spec-0.3.md). Build a pinned writer with `task writers` and check its source with `spec-ui --version --json`. Use the clean Spec revision in the writers manifest for `task writers:service`.
-- The original packages are entaxis:systems/1, deprecated by org decision `adr-0001`. Org decision `adr-0008` moves this repository to Entaxis Spec in phases. [The inventory](records/migration.md) holds the phases and each package's class. UI 0.6.x gets fixes and release maintenance only. Add no package, part, system, function, query or scenario in the old language. A fix puts its check into an existing scenario or `examples` block. [The boundary check](ui-proof.spec) caps the tracked `.spec` files; lower the cap when a file is retired. Send migration decisions to the org session.
-- Lose no feature of UI 0.6.x in the move to Entaxis Spec, ergonomics included. The owner, 2026-12-17: "I hope in that migration you are not sacrificing any features we gained with the first iteration. That would not be acceptable, even if its about ergonomics". Each feature and check has a row in [the parity ledger](records/parity.md). Users switch to the new line only when every row is proven there.
-- Org takes this repository's decisions for the owner (org `adr-0009`), except credentials, security, money or costs, and architecture.
-- Never build a workaround (org `adr-0010`). When another repository or tool lacks a capability, stop with an error that names it and send the gap to `entaxis-org` for triage; org routes it to the owner session. The owner, 2026-12-17: "if you have lang gaps, send it to entaxis-org for triage". Add no stand-in, shim, local patch, copied code, skipped check or hand-edited path.
-- Make every change in a tree from `worktree create` (org `adr-0011`). Run `git fetch origin` first and create the tree with `--base origin/main`. One agent works in one tree. Never use `git worktree add` or edit the main checkout. After the merge run `worktree finish --discard-cache --archive`, then `worktree gc --repo <main checkout> --apply`.
-- Author only `.spec` in the numbered projects and `studio/`. Keep generated host code out of strings there. Use [the boundary check](ui-proof.spec) for package placement, permitted imports and the decreasing Go file and byte budgets. Retire host code by moving behavior into Entaxis and proving the existing command end to end. Preserve checks on private inputs, file access and replacement of published output.
-- Read [the review](records/review.md) for proof boundaries and [the inventory](records/migration.md) for current owners. The pinned release catalog differs from catalog main.
-- Use the Entaxis bot and managed worktrees. Keep the comparison patches out of the tutorial repository. Publish binary add-ons through entaxis/entaxis. Check the full Git history, release assets and embedded resources for private inputs before publication.
-- Run at most 5 sub-agents at the same time, background ones included. Queue the rest.
-- Every sub-agent brief states org `adr-0012`: run a build or test in the foreground with the Bash timeout 600000 ms, never in the background with polling of its log; one slot job and one agent per tree; no heredoc into a stdin reader; a refused command comes back to the lead session with its text, never wrapped or rerouted, and no edits to `~/.config/*`; a batch's integration agent applies only the AGENTS.md lines the lead session hands it verbatim, and the lead session reviews that diff before the push; merge commits have a body.
-- Use only public inputs and synthetic fixtures for framework work and release checks. Private application checks belong in the application's own organization. Keep names, paths, evidence, counts and scan rules out of this repository, including Git metadata, issues and build logs.
-- Before a push, verify the workspace privacy hook returned by `git rev-parse --git-path hooks/pre-push` is installed and executable. Stop on a missing or failed check. Never bypass it. Keep the policy outside all checkouts. Before the gate of a commit to be pushed, run that hook without pushing: pass the remote name and URL, and on stdin from a file the line `<local ref> <tip> refs/heads/main <origin/main>`; a finding after the gate forces a rewrite and a second gate.
-- Build releases from a clean export of tracked files. Check the staged packages against the release commit and verify all target checksums before uploading. Recheck the draft against the same digests before publishing. Deploy only a directory that a check has tested.
-- Keep the user build independent of the workstation. The standalone command runs Entaxis directly. Keep semantics in the specifications and transport and file ownership in the command. Do not put workspace orchestration in the user guide.
-- Run every build and test through `slot --timeout 30m`. Without `--here` the scheduler sends this repository's jobs to the build node. `task check` runs there and needs nothing installed for this repository: `SPEC_REV` in `Taskfile.yml` and `CIR_REV` in `Layout.yml` pin Spec and cir, `writers/run-host/Cargo.toml` pins the interpreter a page runs and through it entaxis-host, `writers/ui-web/tests/browser/package-lock.json` pins Playwright and its Chromium. Keep references to this machine's scheduler out of reader documentation and rendered pages. Run the full suite on the clean commit before publishing.
-- Run integration tests through `slot --timeout 30m task check`, the whole gate. Never run the engine of UI 0.6.x (org `adr-0075`). The recipes that ran it and the workflow of the documentation are gone; the last revision with them is `391c0d9` (records/console-design.md D204). Write none again. Prove a row of the parity ledger with a test of the new line; [docs/old-engine.md](docs/old-engine.md) says what each group needs.
-- Run `task files` on the commit before a push, beside `task check`. It refuses a tracked file that the rules do not allow, a Python file first. The variable `FORMATS_SOURCE` names the workspace of its program and has no default; on the build node that path is one more `--root`.
-- Write no block script, no `sh:` and no inline program in a task file or a workflow (org `adr-0076`). A step is one command. What decides something is a command of a tool here, with a test.
-- Keep tests and drivers independent of generated output. Compare the integrated site and its baseline. Preserve source, never edit generated HTML.
-- Update changed golden records only after reviewing the semantic and visual differences. The Swift templates are raw text parts. Format the emitter entry point separately to preserve readable templates.
-- Keep layout decisions in Entaxis and widget measurement in the target.
-- Keep consumer-specific fields, examples, session setup and independent owner evidence in the application. Derive interactions here from the existing declaration. Reuse Core and the catalog ui-journey dialect. Keep browser operations in targets/web and report unsupported surfaces as gaps. Use only disposable local fixtures for writes.
-- Keep generated output in build/. Track reviewed, reproducible records outside it. Run the same suite after any merge and before publishing.
-- Preserve the existing users of systems/ui, ui-core, ui-web and their dependents until each migration has its own comparison and rollback.
-- adr-0094: files that are not `.spec` are kept at a minimum; a new piece of dev process is a spec unit where the language holds it, else its gap goes to entaxis-org; no migration by this.
+## Layout
+
+| Path | What |
+|---|---|
+| `0-spec/`, `1-kit/`, `2-web/`, `3-web/`, `studio/` | Numbered UI layers and Studio (`.spec` sources; `ui-proof.spec` checks boundaries) |
+| `writers/` | `spec-ui` writer (`ui-web`, `ui-reader`, `ui-model`, `layout`, `run-host`) |
+| `.model/plan/roadmap.spec` | Open work and ownership |
+| `records/` | Migration inventory (`migration.md`), parity ledger (`parity.md`), review (`review.md`), `spec-0.3.md` |
+| `entaxis-ui.md`, `docs/old-engine.md` | Product design and parity proofs |
+
+## Commands
+
+Run builds and tests through `slot --timeout 30m` on a build node (never `slot --local`):
+
+- `slot --timeout 30m task check` — full gate (`SPEC_REV` in `Taskfile.yml`, `CIR_REV` in `Layout.yml`).
+- `slot --root "$FORMATS_SOURCE" task files` — check tracked file rules before push.
+- `slot task writers` — build pinned `spec-ui` writer (`spec-ui --version --json`).
