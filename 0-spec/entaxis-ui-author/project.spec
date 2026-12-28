@@ -166,13 +166,17 @@ fn jsx_mixed_body(t: JsxTag) -> Bool {
     }
 }
 
+/// Use explicit declarations already held as values. A systems/2 caller supplies the list directly
+/// instead of resolving component names through decl().
+fn jsx_components_from(decls: List<JsxDeclaration>) -> List<JsxDeclaration> {
+    decls
+}
+
 /// Check all branches before the first field is read. A final step confirms the stop after at most
 /// 32 nonempty levels. Return UI005 if any work remains at that boundary.
 fn jsx_check_component(c: JsxDeclaration, components: Map<String, JsxDeclaration>,
     target: JsxTarget) -> String {
-    let bad = has(c, "view") || has(c, "let") || has(c, "state")
-        || len(default(c.template, [])) != 1
-        || !has(c, "args");
+    let bad = len(default(c.template, [])) != 1 || !has(c, "args");
     if bad {
         "UI001"
     } else {
