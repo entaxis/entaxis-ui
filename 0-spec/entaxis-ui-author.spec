@@ -20,6 +20,7 @@ struct JsxResult {
 }
 
 /// Components have typed arguments. The template is a heterogeneous sequence of host tokens.
+#[open(true)]
 struct JsxDeclaration {
     name: String,
     qualified: String?,
