@@ -25,3 +25,12 @@ fn http_app_problems(app: String, opening: String) -> List<String>;
 
 /// `http_app_script` reads the world: its body is in the world file, its value open (F20).
 fn http_app_script(app: String, opening: String) -> String;
+
+/// Decl-free variant: uses an application declaration value already held by the caller (body in world file).
+fn http_app_uses_from(app_decl: Any, opening: String) -> List<entaxis-ui-http::HttpUse>;
+
+/// Decl-free session shape from an application declaration value (body in world file).
+fn http_app_session_from(app_decl: Any) -> entaxis-ui-http::HttpSession;
+
+/// Decl-free session checks from an application declaration value (body in world file).
+fn http_app_session_problems_from(app_decl: Any) -> List<String>;

@@ -211,3 +211,129 @@ fn http_app_script(app: String, opening: String) -> String {
             + bapp_js_end()
     }
 }
+
+/// Decl-free variant: uses an application declaration value already held by the caller.
+fn http_app_uses_from(app_decl: Any, opening: String) -> List<entaxis-ui-http::HttpUse> {
+    let screens = default(
+        bapp_param(app_decl, "screens"),
+        default(app_decl.screens, []),
+    );
+    let entries = flatten(map(screens, |s| default(s.elements, [])));
+    map(
+        filter(entries, |e| contains(["operation", "query"], bapp_element_kind(e))),
+        |e| {
+            name: default(e.binds.operation, default(e.binds.query, "")),
+            query: bapp_element_kind(e) == "query",
+            fields: keys(default(e.binds.input, {})),
+            opening: false,
+        },
+    )
+        + (if opening == "" {
+            []
+        } else {
+            [{name: opening, query: false, fields: [], opening: true}]
+        })
+}
+
+/// Decl-free session shape from an application declaration value.
+fn http_app_session_from(app_decl: Any) -> entaxis-ui-http::HttpSession {
+    let d = app_decl;
+    let name = default(bapp_param(d, "session_read"), default(d.session_read, ""));
+    let screens = default(bapp_param(d, "screens"), default(d.screens, []));
+    let fields = flatten(map(screens, |s| default(s.elements, [])));
+    let query = find(fields, |e| default(e.binds.query, "") == name);
+    {
+        read: name,
+        input: if name == "" { {} } else { default(query.binds.input, {}) },
+        identity: default(bapp_param(d, "session_identity"), default(d.session_identity, [])),
+        logout: default(bapp_param(d, "logout_link"), default(d.logout_link, "")),
+        precondition: default(
+            bapp_param(d, "session_precondition"),
+            default(d.session_precondition, ""),
+        ),
+        readback: default(bapp_param(d, "session_readback"), default(d.session_readback, "")),
+    }
+}
+
+/// Decl-free session checks. Operations come from the supplied declaration value.
+fn http_app_session_problems_from(app_decl: Any) -> List<String> {
+    let d = app_decl;
+    let placed = default(bapp_param(d, "placement"), default(d.placement, ""));
+    let session = http_app_session_from(d);
+    let screens = default(bapp_param(d, "screens"), default(d.screens, []));
+    let fields = flatten(map(screens, |s| default(s.elements, [])));
+    let uses = filter(fields, |e| default(e.binds.query, "") == session.read);
+    let fixed = session.read != "" && len(uses) > 0
+        && all(uses, |e| default(e.binds.input, {}) == session.input)
+        && all(
+            keys(session.input),
+            |k| type_of(session.input[k]) == "string"
+                && bapp_input(placed, session.input[k], "string").from == "literal",
+        );
+    let shows = default(default(d.shows, {}).operations, {});
+    let ops = if has(d, "operations") && type_of(d.operations) == "list" {
+        d.operations
+    } else {
+        map(
+            filter(keys(shows), |k| type_of(shows[k]) == "map"),
+            |k| merge(shows[k], {name: k}),
+        )
+    };
+    let query = find(ops, |o| o.name == session.read);
+    let record = if query == null {
+        {}
+    } else {
+        default(
+            default(query.returns_type, {}).record,
+            default(default(query.returns, {}).record, default(query.record, {})),
+        )
+    };
+    let strings = filter(keys(record), |k| record[k] == "string");
+    let calls = http_app_uses_from(d, "");
+    http_session_problems(session, fixed, strings)
+        + (if session.precondition == "" {
+            []
+        } else {
+            map(
+                filter(
+                    calls,
+                    |c| {
+                        let op = find(ops, |o| o.name == c.name);
+                        let t = default(op.input[session.precondition], "");
+                        !http_precondition_ok(
+                            session,
+                            c,
+                            default(op.http.body, []),
+                            http_session_record(t, true),
+                        )
+                    },
+                ),
+                |c| c.name
+                    + " needs a transport-only session_precondition matching session_identity",
+            )
+        })
+        + (if session.readback == "" {
+            []
+        } else {
+            map(
+                filter(
+                    filter(calls, |c| c.query && c.name != session.read),
+                    |c| {
+                        let op = find(ops, |o| o.name == c.name);
+                        let reply = default(op.returns_type, default(op.returns, {}));
+                        let field = default(default(reply, {}).record[session.readback], "");
+                        !http_identity_fields(session, http_session_record(field, false))
+                    },
+                ),
+                |c| c.name + " needs a required session_readback matching session_identity",
+            )
+        })
+        + (if session.logout != ""
+            && (session.logout == default(bapp_param(d, "refresh_link"), default(d.refresh_link, ""))
+                || !any(fields, |e| e.id == session.logout && has(e, "link"))) {
+            ["logout_link needs a separate existing link"]
+        } else {
+            []
+        })
+}
+
