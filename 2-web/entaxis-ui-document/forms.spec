@@ -1,3 +1,5 @@
+systems 2
+
 part entaxis-ui-document;
 
 /// Controls with their own native HTML element. A style token never selects behavior.
@@ -88,35 +90,71 @@ examples valid_form_controls {
     ) => false;
 }
 
-/// The initial DOM contains no field values, network destinations or enabled actions.
-component FormControl(n: entaxis-ui::PageNode) {
-    <If test={n.control == "Form"}>
-      <form id={n.id} aria-label={n.label} class="Column kit-form">
-        <Each of={default(n.children, [])} as="child">
-          <DocumentNode n={child} />
-        </Each>
-      </form>
-    </If>
-    <If test={n.control == "TextField"}>
-      <div class="kit-field">
-        <label for={n.id}>{n.label}</label>
-        <input id={n.id} type="text" aria-describedby={n.id + "-hint"} required="true" disabled="true" />
-        <p id={n.id + "-hint"}>{n.text}</p>
-      </div>
-    </If>
-    <If test={n.control == "Checkbox"}>
-      <label class="kit-checkbox" for={n.id}>
-        <input id={n.id} type="checkbox" disabled="true" />
-        {n.text}
-      </label>
-    </If>
-    <If test={n.control == "SubmitButton"}>
-      <button id={n.id} type="submit" class="kit-submit" disabled="true">{n.text}</button>
-    </If>
-    <If test={n.control == "ActionButton"}>
-      <button id={n.id} type="button" class="kit-action" disabled="true">{n.text}</button>
-    </If>
-    <If test={n.control == "AccessNotice"}>
-      <p id={n.id} role="status" class="kit-notice">{n.text}</p>
-    </If>
+/// The text that the component `FormControl` draws.
+fn FormControl(n: entaxis-ui::PageNode) -> String {
+    (if n.control == "Form" {
+            "<form"
+                + component_attribute("id", n.id)
+                + component_attribute("aria-label", n.label)
+                + " class=\"Column kit-form\">"
+                + join_with(map(default(n.children, []), |child| DocumentNode(child)), "")
+                + "</form>"
+        } else {
+            ""
+        })
+        + (if n.control == "TextField" {
+            "<div class=\"kit-field\"><label"
+                + component_attribute("for", n.id)
+                + ">"
+                + component_escaped(n.label)
+                + "</label><input"
+                + component_attribute("id", n.id)
+                + " type=\"text\""
+                + component_attribute("aria-describedby", n.id + "-hint")
+                + " required disabled><p"
+                + component_attribute("id", n.id + "-hint")
+                + ">"
+                + component_escaped(n.text)
+                + "</p></div>"
+        } else {
+            ""
+        })
+        + (if n.control == "Checkbox" {
+            "<label class=\"kit-checkbox\""
+                + component_attribute("for", n.id)
+                + "><input"
+                + component_attribute("id", n.id)
+                + " type=\"checkbox\" disabled>"
+                + component_escaped(n.text)
+                + "</label>"
+        } else {
+            ""
+        })
+        + (if n.control == "SubmitButton" {
+            "<button"
+                + component_attribute("id", n.id)
+                + " type=\"submit\" class=\"kit-submit\" disabled>"
+                + component_escaped(n.text)
+                + "</button>"
+        } else {
+            ""
+        })
+        + (if n.control == "ActionButton" {
+            "<button"
+                + component_attribute("id", n.id)
+                + " type=\"button\" class=\"kit-action\" disabled>"
+                + component_escaped(n.text)
+                + "</button>"
+        } else {
+            ""
+        })
+        + (if n.control == "AccessNotice" {
+            "<p"
+                + component_attribute("id", n.id)
+                + " role=\"status\" class=\"kit-notice\">"
+                + component_escaped(n.text)
+                + "</p>"
+        } else {
+            ""
+        })
 }

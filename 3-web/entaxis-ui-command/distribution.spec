@@ -1,3 +1,5 @@
+systems 2
+
 part entaxis-ui-command;
 
 /// Relative paths in a standalone Linux installation. A source build also needs the toolchain at
@@ -166,16 +168,4 @@ fn browser_package() -> List<String> {
         "studio/analysis/",
         "fixtures/http/",
     ]
-}
-
-/// The same inputs stage a fresh local installation and describe the minimum package.
-query installation {
-    package entaxis-ui-command
-    | answer distribution()
-}
-
-/// Stage the verified browser driver in the development add-on.
-query observer {
-    package entaxis-ui-command
-    | answer browser_package()
 }

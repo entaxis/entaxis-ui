@@ -1,6 +1,7 @@
+systems 2
+
 /// Choose the project, entry point and Entaxis invocation before opening a consumer world.
 package entaxis-ui-command;
-layer world;
 
 /// The command host supplies facts about the project and decoded options.
 domain commands;
@@ -154,28 +155,7 @@ fn project_plan(action: String, r: Request) -> Plan {
 }
 
 /// Plan one invocation without evaluating application declarations or touching its files.
-#[domain(commands)]
 system Commands {
-    #[cli({
-        program: "entaxis-ui-host",
-        path: ["plan"],
-        args: [
-            {field: "action", positional: 1},
-            {field: "index", positional: 2},
-            {field: "system", positional: 3},
-            {field: "scenario", positional: 4},
-            {field: "ui", positional: 5},
-            {field: "no_open", positional: 6},
-            {field: "port", positional: 7},
-            {field: "output", positional: 8},
-            {field: "parameters", positional: 9},
-            {field: "objective", positional: 10},
-            {field: "depth", positional: 11},
-            {field: "walks", positional: 12},
-            {field: "manifest", stdin: true, line: true},
-        ],
-        exit: {ok: 0, guard: 2},
-    })]
     operation plan(action: String, manifest: String, index: Bool, system: String, scenario: String,
         ui: Bool, no_open: Bool, port: Int, output: Bool, parameters: Bool, objective: String,
         depth: Int, walks: Int) {
@@ -230,18 +210,6 @@ system Commands {
     /// Decide whether the host may install its staged tree. Paths, contents and receipt bytes stay
     /// with the host. A new publication must acquire its receipt exclusively, while a replacement
     /// must have an unmodified directory and the correct regular receipt.
-    #[cli({
-        program: "entaxis-ui-host",
-        path: ["publish"],
-        args: [
-            {field: "exists", positional: 1},
-            {field: "directory", positional: 2},
-            {field: "receipt", positional: 3},
-            {field: "regular", positional: 4},
-            {field: "matches", positional: 5},
-        ],
-        exit: {ok: 0, guard: 2},
-    })]
     operation publish(exists: Bool, directory: Bool, receipt: Bool, regular: Bool, matches: Bool) {
         require exists || !directory else invalid-output;
         require receipt || !regular else invalid-receipt;

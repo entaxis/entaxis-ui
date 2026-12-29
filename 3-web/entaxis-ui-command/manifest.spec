@@ -1,3 +1,5 @@
+systems 2
+
 part entaxis-ui-command;
 
 /// Only these settings belong to the launcher. Each extension reads its own data from the project.

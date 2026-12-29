@@ -1,3 +1,5 @@
+systems 2
+
 part entaxis-ui-document;
 
 /// Exercise a pair and its refusal cases through the document target.
@@ -32,31 +34,37 @@ examples tab_shapes {
     case() => true;
 }
 
-/// Native radio groups support arrow keys without scripts. An editor may share one native text area
-/// across files and handle the selected ID itself.
-component TabStrip(n: entaxis-ui::PageNode, panels: Bool) {
-    <fieldset id={n.id} class="kit-tabs">
-      <legend>{n.label}</legend>
-      <Each of={range(len(n.children))} as="i">
-        <input type="radio" name={n.id} id={n.children[i].id} checked={i == 0} />
-        <label for={n.children[i].id}>{n.children[i].label}</label>
-        <If test={panels}>
-          <div class="kit-panel">
-            <Each of={n.children[i].children} as="child">
-              <DocumentNode n={child} />
-            </Each>
-          </div>
-        </If>
-      </Each>
-    </fieldset>
-}
-
-/// Native HTML elements group mutually exclusive choices.
-element fieldset {
-    extends: "global";
-}
-
-/// A fieldset's accessible name.
-element legend {
-    extends: "global";
+/// The text that the component `TabStrip` draws.
+fn TabStrip(n: entaxis-ui::PageNode, panels: Bool) -> String {
+    "<fieldset"
+        + component_attribute("id", n.id)
+        + " class=\"kit-tabs\"><legend>"
+        + component_escaped(n.label)
+        + "</legend>"
+        + join_with(
+            map(
+                range(len(n.children)),
+                |i| "<input type=\"radio\""
+                    + component_attribute("name", n.id)
+                    + component_attribute("id", n.children[i].id)
+                    + component_flag("checked", i == 0)
+                    + "><label"
+                    + component_attribute("for", n.children[i].id)
+                    + ">"
+                    + component_escaped(n.children[i].label)
+                    + "</label>"
+                    + (if panels {
+                        "<div class=\"kit-panel\">"
+                            + join_with(
+                                map(default(if(type_of(n.children) == "list" && i >= len(n.children), null, n.children[i]).children, []), |child| DocumentNode(child)),
+                                "",
+                            )
+                            + "</div>"
+                    } else {
+                        ""
+                    }),
+            ),
+            "",
+        )
+        + "</fieldset>"
 }

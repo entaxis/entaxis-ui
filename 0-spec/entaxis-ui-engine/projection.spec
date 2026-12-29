@@ -1,3 +1,5 @@
+systems 2
+
 part entaxis-ui-engine;
 
 /// Values authorized for one collection item. An integer key and a text key are disjoint.
@@ -158,7 +160,7 @@ fn eui_expand(n: entaxis-ui::UiNode, f: UiFrame, s: UiSnapshot) -> List<UiFrame>
                 ancestors: f.ancestors,
                 row: {
                     text: merge(f.row.text, rows[i].text),
-                    flags: merge(default(f.row.flags, {}), default(rows[i].flags, {})),
+                    flags: merge(default(f.row.flags, {}), default(if(i < len(rows), rows[i], null).flags, {})),
                 },
             },
         )
@@ -281,7 +283,7 @@ fn eui_project(p: UiProgram, s: UiSnapshot, prior: UiTree) -> UiUpdate {
                 ),
             ],
         }
-    } else if len(type_problems(s, "entaxis-ui-engine/UiSnapshot")) > 0 || has(s.text, "") {
+    } else if len(type_problems(s, entaxis-ui-engine::UiSnapshot)) > 0 || has(s.text, "") {
         {
             tree: prior,
             findings: [

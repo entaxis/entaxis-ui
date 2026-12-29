@@ -1,3 +1,5 @@
+systems 2
+
 /// Portable feature checking, composition and bounded projection. No target dependencies.
 package entaxis-ui-engine;
 use entaxis-ui;
@@ -336,7 +338,7 @@ fn eui_digest(d: entaxis-ui::UiDefinition) -> String {
 /// A build must refuse a program with findings.
 fn eui_compile(d: entaxis-ui::UiDefinition, target: String) -> UiProgram {
     let profile = eui_profile(target);
-    if len(type_problems(d, "entaxis-ui/UiDefinition")) > 0 {
+    if len(type_problems(d, entaxis-ui::UiDefinition)) > 0 {
         let safe = {symbol: "invalid", schema: "", root: "", nodes: []};
         {
             definition: safe,

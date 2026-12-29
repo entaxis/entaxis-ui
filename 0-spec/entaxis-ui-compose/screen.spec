@@ -1,3 +1,5 @@
+systems 2
+
 part entaxis-ui-compose;
 
 /// A target must explicitly offer the operations reachable from this screen.
@@ -194,7 +196,7 @@ fn supported_intent(site: Site, operations: List<String>) -> Bool {
     let action = site.intent;
     let key = default(action.selection, "");
     let args = default(action.args, {});
-    type_problems(action, "entaxis-ui-compose/Intent") == [] && surface_symbol(action.does)
+    type_problems(action, entaxis-ui-compose::Intent) == [] && surface_symbol(action.does)
         && contains(operations, action.does)
         && all(keys(args), |k| surface_symbol(k))
         && (if site.control == "Choice" {
@@ -216,7 +218,7 @@ fn site_problem(site: Site, target: ScreenTarget) -> String {
     } else if has(site, "intent") && !supported_intent(site, target.operations) {
         "unsupported-action"
     } else if has(site, "display")
-        && (type_problems(site.display, "entaxis-ui-compose/Display") != []
+        && (type_problems(site.display, entaxis-ui-compose::Display) != []
             || !all(split(site.display.field, "."), |k| surface_symbol(k))
             || !contains(["Text", "Choice", "Dialog", "AccessNotice"], site.control)) {
         "unsupported-display"

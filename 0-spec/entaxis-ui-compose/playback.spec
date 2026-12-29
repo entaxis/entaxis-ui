@@ -1,3 +1,5 @@
+systems 2
+
 part entaxis-ui-compose;
 
 /// A finite, public simulation. The adapter receives only selected display values and enabled
@@ -82,7 +84,7 @@ fn complete_graph(g: json) -> Bool {
         && len(fields) == len(set(pluck(fields, "name")))
         && all(
             fields,
-            |f| type_problems(f, "entaxis-ui-compose/ColumnValues") == [] && len(f.of) == count
+            |f| type_problems(f, entaxis-ui-compose::ColumnValues) == [] && len(f.of) == count
                 && all(f.of, |i| graph_index(i, len(f.values))),
         )
         && reachable_graph(g)
@@ -222,51 +224,11 @@ fn complete_controls(screen: Screen) -> Bool {
     )
 }
 
-/// This profile has no host calls, computed operands or nested action descriptors. The ordinary
-/// surface entry point remains available to applications that need those capabilities.
-fn finite_screen(view: BoundView, system: String) -> Screen {
-    let controls = [
-        "Column",
-        "Row",
-        "Grid",
-        "Text",
-        "Collection",
-        "Dialog",
-        "Form",
-        "Choice",
-        "Option",
-        "ActionButton",
-        "SubmitButton",
-        "AccessNotice",
-    ];
-    let ops = default(decl("system:" + system).operations, []);
-    let target = {profile: {controls: controls, bindings: {}}, operations: pluck(ops, "name")};
-    let bindings = values(default(view.nodes, {}));
-    if len(default(view.locals, [])) != 0 || any(
-        bindings,
-        |b| keys(b) != ["props"] || any(keys(b.props), |k| !contains(["intent", "display"], k)),
-    ) {
-        {code: "unsupported-binding", path: view.name, sites: []}
-    } else {
-        let screen = ui_screen(view, target);
-        if screen.code != "" {
-            screen
-        } else if !complete_controls(screen) {
-            {code: "incomplete-controls", path: view.name, sites: []}
-        } else {
-            put(screen, "system", system)
-        }
-    }
-}
+/// `finite_screen` reads the world: its body is in the world file, its value open (F20).
+fn finite_screen(view: BoundView, system: String) -> Screen;
 
-/// A successful verdict about some other property cannot stand in for the owner's checks.
-fn screen_properties(system: String, verdicts: List<json>) -> Bool {
-    let properties = default(decl("system:" + system).properties, []);
-    len(properties) == len(verdicts) && all(
-        properties,
-        |p| count(verdicts, |v| v.property == p.name && v.formula == p.formula) == 1,
-    )
-}
+/// `screen_properties` reads the world: its body is in the world file, its value open (F20).
+fn screen_properties(system: String, verdicts: List<json>) -> Bool;
 
 /// The graph must come from the selected owner. Refuse truncation and reduced projections.
 fn screen_playback(screen: Screen, file: json) -> Playback {

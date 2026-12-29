@@ -1,3 +1,5 @@
+systems 2
+
 part entaxis-ui-author;
 
 /// The caller binds each name to a field value, a record or a collection. Both supported compiler
@@ -91,50 +93,11 @@ fn jsx_component_span(tokens: List<JsxToken>, name: String) -> JsxSpan? {
     }
 }
 
-/// Tokenize each relevant file once, including when many sites use the same component.
-fn jsx_file_sources(file: String, part: Int, text: String,
-    local: List<JsxDeclaration>) -> List<JsxSource> {
-    let tokens = spec_tokens(text);
-    if has(tokens, "error") {
-        []
-    } else {
-        let spans = map(
-            local,
-            |c| {
-                name: c.qualified,
-                file: file,
-                part: part,
-                span: jsx_component_span(tokens, c.name),
-            },
-        );
-        filter(spans, |s| s.span != null)
-    }
-}
+/// `jsx_file_sources` reads the world: its body is in the world file, its value open (F20).
+fn jsx_file_sources(file: String, part: Int, text: String, local: List<JsxDeclaration>) -> List<JsxSource>;
 
-/// Match qualified declarations to Core's original package and part metadata.
-fn jsx_package_sources(package_name: String, names: List<String>) -> List<JsxSource> {
-    let root = default(spec_source(package_name), null);
-    if root == null {
-        []
-    } else {
-        let files = [root] + default(root.parts, []);
-        let components = filter(jsx_components(package_name), |c| contains(names, c.qualified));
-        flatten(
-            map(
-                range(len(files)),
-                |part| {
-                    let file = files[part];
-                    let local = filter(components, |c| default(c.file, root.file) == file.file);
-                    if len(local) == 0 {
-                        []
-                    } else {
-                        jsx_file_sources(file.file, part, file.text, local)
-                    }
-                },
-            ),
-        )
-    }
-}
+/// `jsx_package_sources` reads the world: its body is in the world file, its value open (F20).
+fn jsx_package_sources(package_name: String, names: List<String>) -> List<JsxSource>;
 
 /// Resolve each qualified owner at most once. Unavailable or ambiguous sources have no entry.
 fn jsx_sources(names: List<String>) -> List<JsxSource> {
@@ -390,7 +353,7 @@ fn jsx_forward(f: JsxFrame, t: JsxTag, c: JsxDeclaration, args: JsxScope) -> Jsx
 /// After static checking, only structural wrappers have a nonempty element body. Bind text once in
 /// the caller's scope. Braces and angle brackets in a value remain text.
 fn jsx_call(f: JsxFrame, t: JsxTag, c: JsxDeclaration, attrs: JsxScope) -> JsxStep {
-    if type_of(default(t.children[0], null)) == "map" {
+    if type_of(default(first(t.children), null)) == "map" {
         jsx_forward(f, t, c, attrs)
     } else {
         let body = if len(t.children) > 0 { jsx_value(f.data, t.children[0]) } else { "" };
@@ -410,22 +373,8 @@ fn jsx_call(f: JsxFrame, t: JsxTag, c: JsxDeclaration, attrs: JsxScope) -> JsxSt
     }
 }
 
-/// A checked include can assign owners only to its own nodes. Verify each qualified declaration
-/// against the loaded world, including declarations outside the enclosing layout's catalog.
-fn jsx_owned(result: JsxResult) -> Bool {
-    if result.code != "" || result.path == "" || default(result.root, null) == null
-        || default(result.definitions, null) == null {
-        false
-    } else {
-        let walk = page_walk(result.root);
-        len(walk.frontier) == 0
-            && sorted(keys(result.definitions)) == sorted(pluck(walk.nodes, "id"))
-            && all(
-                set(values(result.definitions)),
-                |name| name != "" && default(decl("component:" + name).qualified, "") == name,
-            )
-    }
-}
+/// `jsx_owned` reads the world: its body is in the world file, its value open (F20).
+fn jsx_owned(result: JsxResult) -> Bool;
 
 /// Expand a checked group within the same work bound as a direct call. Its resolved values stay
 /// literal. Only instance IDs change to inherit the enclosing row's key.
@@ -640,7 +589,7 @@ fn jsx_bind(defs: Map<String, JsxDeclaration>, entry: String, data: JsxScope,
             {
                 code: "",
                 path: entry,
-                root: roots[0],
+                root: first(roots),
                 definitions: from_entries(flatten(map(declared, |s| entries(s.definitions)))),
             }
         } else {

@@ -1,3 +1,5 @@
+systems 2
+
 /// Publish a local, finite preview without the application state, command inputs or handler source.
 package entaxis-ui-screen-web;
 use entaxis-ui-compose, entaxis-ui-document, html;
@@ -18,26 +20,48 @@ fn screen_html(title: String, playback: entaxis-ui-compose::Playback) -> String 
     }
 }
 
-/// All dynamic data, including the graph, passes through the HTML printer.
-component SimulationPage(title: String, screen: entaxis-ui-compose::Screen, data: String) {
-    <doctype />
-    <html lang="en">
-      <head>
-        <meta charset="utf-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>{title}</title>
-        <link rel="stylesheet" href="theme.css" />
-        <script src="simulation.js" defer="true" />
-      </head>
-      <body>
-        <main data-preview={data}>
-          <DocumentNode n={screen.tree} />
-        </main>
-      </body>
-    </html>
+/// The text that the component `SimulationPage` draws.
+fn SimulationPage(title: String, screen: entaxis-ui-compose::Screen, data: String) -> String {
+    "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>"
+        + component_escaped(title)
+        + "</title><link rel=\"stylesheet\" href=\"theme.css\"><script src=\"simulation.js\" defer></script></head><body><main"
+        + component_attribute("data-preview", data)
+        + ">"
+        + DocumentNode(screen.tree)
+        + "</main></body></html>"
 }
 
-/// Only a local, deferred binding may run on this profile.
-element script {
-    attributes: {src: "url", defer: "bool"};
+/// The text a value has in a drawing: none for null, the items of a list joined, else its JSON.
+fn component_text(value: Any) -> String {
+    if value == null {
+        ""
+    } else if type_of(value) == "string" {
+        str(value)
+    } else if type_of(value) == "list" {
+        join_with(
+            map(
+                value,
+                |item| if item == null {
+                    ""
+                } else if type_of(item) == "string" {
+                    str(item)
+                } else {
+                    to_json(item)
+                },
+            ),
+            ", ",
+        )
+    } else {
+        to_json(value)
+    }
+}
+
+/// The text of a value with the characters of the markup as references.
+fn component_escaped(value: Any) -> String {
+    replace(replace(html(component_text(value)), "\"", "&quot;"), "'", "&#39;")
+}
+
+/// An attribute with the text of a value; none for null.
+fn component_attribute(name: String, value: Any) -> String {
+    if value == null { "" } else { " " + name + "=\"" + component_escaped(value) + "\"" }
 }

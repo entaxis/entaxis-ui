@@ -1,3 +1,5 @@
+systems 2
+
 /// Code listings for the HTML target. All decoration happens at publication.
 package entaxis-ui-code-web;
 use html;
@@ -22,7 +24,7 @@ fn site_tokens(s: String) -> List<CodeToken> {
         range(len(parts)),
         |i| {
             let v = parts[i];
-            let next = default(parts[i + 1], "");
+            let next = default(if(i + 1 < len(parts), parts[i + 1], null), "");
             {
                 text: v,
                 style: if startswith(v, "//") {
@@ -90,10 +92,10 @@ fn html_tag_tokens(tag: String) -> List<CodeToken> {
     flatten(
         map(
             parts,
-            |m| if m[3] != null {
+            |m| if first(slice(m, 3, 4)) != null {
                 [{text: m[3], style: ""}, {text: m[4], style: "literal"}]
             } else {
-                let style = if m[1] != null { "tag" } else if m[2] != null { "prop" } else { "" };
+                let style = if first(slice(m, 1, 2)) != null { "tag" } else if first(slice(m, 2, 3)) != null { "prop" } else { "" };
                 [{text: m[0], style: style}]
             },
         ),
@@ -110,12 +112,12 @@ fn html_tokens(source: String) -> List<CodeToken> {
     flatten(
         map(
             parts,
-            |m| if m[3] != null {
+            |m| if first(slice(m, 3, 4)) != null {
                 html_tag_tokens(m[0])
             } else {
-                let style = if m[1] != null {
+                let style = if first(slice(m, 1, 2)) != null {
                     "comment"
-                } else if m[2] != null {
+                } else if first(slice(m, 2, 3)) != null {
                     "keyword"
                 } else {
                     ""
@@ -136,14 +138,14 @@ fn json_tokens(source: String) -> List<CodeToken> {
     flatten(
         map(
             parts,
-            |m| if m[2] != null {
+            |m| if first(slice(m, 2, 3)) != null {
                 [{text: m[1], style: "prop"}, {text: m[2], style: ""}]
             } else {
-                let style = if m[1] != null {
+                let style = if first(slice(m, 1, 2)) != null {
                     "literal"
-                } else if m[3] != null {
+                } else if first(slice(m, 3, 4)) != null {
                     "keyword"
-                } else if m[4] != null {
+                } else if first(slice(m, 4, 5)) != null {
                     "number"
                 } else {
                     ""
@@ -219,29 +221,67 @@ examples code_round_trip {
     case("let x = put(t, \"accent\", [255, 0, 0]); // café") => true;
 }
 
-/// The displayed source round trips to the loaded declaration.
-component CodeView(source: String, language: String) {
-    <pre class="code">
-      <code>
-        <Each of={code_tokens(source, language)} as="token">
-          <span class={token.style}>{token.text}</span>
-        </Each>
-      </code>
-    </pre>
+/// The text that the component `CodeView` draws.
+fn CodeView(source: String, language: String) -> String {
+    "<pre class=\"code\"><code>"
+        + join_with(
+            map(
+                default(code_tokens(source, language), []),
+                |token| "<span"
+                    + component_attribute("class", token.style)
+                    + ">"
+                    + component_escaped(token.text)
+                    + "</span>",
+            ),
+            "",
+        )
+        + "</code></pre>"
 }
 
-/// A labeled listing. The same renderer handles terminal commands and Entaxis source.
-component CodeBlock(id: String, filename: String, language: String, source: String) {
-    <div id={id} class="code-panel">
-      <div class="code-heading">
-        <span class="code-file">{filename}</span>
-        <span class="code-lang">{language}</span>
-      </div>
-      <CodeView source={source} language={language} />
-    </div>
+/// The text that the component `CodeBlock` draws.
+fn CodeBlock(id: String, filename: String, language: String, source: String) -> String {
+    "<div"
+        + component_attribute("id", id)
+        + " class=\"code-panel\"><div class=\"code-heading\"><span class=\"code-file\">"
+        + component_escaped(filename)
+        + "</span><span class=\"code-lang\">"
+        + component_escaped(language)
+        + "</span></div>"
+        + CodeView(source, language)
+        + "</div>"
 }
 
-/// Preformatted source code.
-element pre {
-    extends: "global";
+/// The text a value has in a drawing: none for null, the items of a list joined, else its JSON.
+fn component_text(value: Any) -> String {
+    if value == null {
+        ""
+    } else if type_of(value) == "string" {
+        str(value)
+    } else if type_of(value) == "list" {
+        join_with(
+            map(
+                value,
+                |item| if item == null {
+                    ""
+                } else if type_of(item) == "string" {
+                    str(item)
+                } else {
+                    to_json(item)
+                },
+            ),
+            ", ",
+        )
+    } else {
+        to_json(value)
+    }
+}
+
+/// The text of a value with the characters of the markup as references.
+fn component_escaped(value: Any) -> String {
+    replace(replace(html(component_text(value)), "\"", "&quot;"), "'", "&#39;")
+}
+
+/// An attribute with the text of a value; none for null.
+fn component_attribute(name: String, value: Any) -> String {
+    if value == null { "" } else { " " + name + "=\"" + component_escaped(value) + "\"" }
 }

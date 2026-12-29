@@ -1,3 +1,5 @@
+systems 2
+
 part entaxis-ui-appearance;
 
 /// Keep the profile's accent and optionally borrow another profile's heading and panel.
@@ -80,10 +82,8 @@ fn theme_probe(brief: DesignBrief, selected: List<ThemePair>, profile: String, r
     }
 }
 
-/// Enumerate the same input domains Core uses to explore the proposal operation.
-fn theme_domain() -> ThemeDomain {
-    decl("system:entaxis-ui-appearance/ThemeSearch").explore.inputs.propose
-}
+/// `theme_domain` reads the world: its body is in the world file, its value open (F20).
+fn theme_domain() -> ThemeDomain;
 
 /// Enumerate two framing choices for each requested wash at this rhythm.
 fn theme_variants(brief: DesignBrief, seeds: List<ThemePair>, profile: String, rhythm: Int,
@@ -220,7 +220,6 @@ fn journal_brief() -> DesignBrief {
 }
 
 /// Revisit a trial only after discarding its result. The graph retains every decision.
-#[domain(appearance)]
 system ThemeSearch {
     params {
         brief: DesignBrief = journal_brief();
@@ -244,8 +243,6 @@ system ThemeSearch {
         || state.trial.pair.bright.kit.space <= params.maxSpace
             && theme_min_contrast(state.trial.pair.bright) >= params.minContrast
             && theme_min_contrast(state.trial.pair.dark) >= params.minContrast;
-
-    measure eligible = if state.trial != null && state.trial.pair != null { 1 } else { 0 };
 
     operation propose(profile: Int, rhythm: Int, wash: Int, reframe: Bool) {
         let seeds = theme_seeds(params.brief);
@@ -364,4 +361,9 @@ system ThemeSearch {
             },
         };
     }
+    let eligible = if state.trial != null && state.trial.pair != null { 1 } else { 0 };
+}
+
+Measure eligible {
+    of: ThemeSearch.let.eligible;
 }
