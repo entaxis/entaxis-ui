@@ -1,3 +1,5 @@
+systems 2
+
 /// Bind a checked JSX form to portable control contracts. No target, service or row data.
 package entaxis-ui-forms;
 use entaxis-ui, entaxis-ui-author, entaxis-ui-kit, entaxis-ui-surface;
@@ -223,7 +225,7 @@ fn identity_input(f: Any, path: String) -> Bool {
 fn layout_operand(v: entaxis-ui-surface::Component, t: entaxis-ui-surface::Term,
     key: String) -> Int {
     let index = index_of(t.keys, key);
-    let i = if index < 0 { -1 } else { default(t.args[index], -1) };
+    let i = if index < 0 { -1 } else { default(if(type_of(t.args) == "list" && index >= len(t.args), null, t.args[index]), -1) };
     if i < 0 || i >= len(v.terms) || v.terms[i].op != "literal"
         || type_of(v.terms[i].value) != "list"
         || len(filter(flatten(pluck(v.terms, "args")), |j| j == i)) != 1
@@ -370,7 +372,7 @@ fn compose_controls(v: entaxis-ui-surface::Component, t: entaxis-ui-surface::Ter
         );
         let hidden = filter(items, |f| contains(params, f.field));
         let editable = filter(items, |f| !contains(params, f.field));
-        let path = split(default(editable[0]["data-ui-path"], ""), "/fields/")[0];
+        let path = split(default(if(type_of(editable) == "list" && 0 >= len(editable), null, editable[0])["data-ui-path"], ""), "/fields/")[0];
         let fields = form_controls(path, policy);
         let valid = path != "" && (!binding.created || !policy.partial)
             && sorted(pluck(hidden, "field")) == sorted(params)
@@ -469,7 +471,7 @@ fn compose_view(v: entaxis-ui-surface::Component,
             valid: all(selected, |i| has(reached, str(i))) && len(keys(changes)) == len(selected),
             used: map(
                 range(len(selected)),
-                |i| {command: commands[i], read: default(updates[i].read, null)},
+                |i| {command: commands[i], read: default(if(i < len(updates), updates[i], null).read, null)},
             ),
             view: merge(v, {terms: terms}),
         }
@@ -530,8 +532,8 @@ fn distinct_group_controls(inputs: Map<String, entaxis-ui-surface::InputPolicy>,
     all(
         fields,
         |f| !contains(existing, f.control) && f.kind == controls[f.control].kind
-            && default(f.nullable, true) == default(controls[f.control].nullable, true)
-            && default(f.range, null) == default(controls[f.control].range, null),
+            && default(f.nullable, true) == default(if(type_of(controls) == "list" && f.control >= len(controls), null, controls[f.control]).nullable, true)
+            && default(f.range, null) == default(if(type_of(controls) == "list" && f.control >= len(controls), null, controls[f.control]).range, null),
     )
 }
 

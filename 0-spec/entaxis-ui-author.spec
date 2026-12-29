@@ -1,3 +1,5 @@
+systems 2
+
 /// Authoring profile for entaxis:pages/1. Entaxis has already parsed and checked the JSX. The input
 /// to projection is a set of component declarations, never a component's drawing.
 package entaxis-ui-author;
@@ -36,11 +38,8 @@ struct JsxTag {
     children: List<Any>,
 }
 
-/// Resolve local declarations using the host's package index. No source scanning or registry.
-fn jsx_components(package_name: String) -> List<JsxDeclaration> {
-    let members = default(default(decl("package:" + package_name), {}).members, []);
-    map(filter(members, |m| m.kind == "component"), |m| decl("component:" + m.qualified))
-}
+/// `jsx_components` reads the world: its body is in the world file, its value open (F20).
+fn jsx_components(package_name: String) -> List<JsxDeclaration>;
 
 /// The host represents literal and expression pieces in a single string. A binding can only walk
 /// fields of the supplied arguments. No property ever becomes executable code.
@@ -252,7 +251,7 @@ fn jsx_problem(t: JsxTag, components: Map<String, JsxDeclaration>, target: JsxTa
     let k = t.kind;
     let a = t.attrs;
     let kids = t.children;
-    let child = default(kids[0], null);
+    let child = default(first(kids), null);
     let builtin = contains(["Column", "Row", "Grid", "Link", "Text", "Host", "Include"], k);
     if k == "" {
         "UI001"
@@ -297,7 +296,7 @@ fn jsx_primitive(t: JsxTag, target: JsxTarget) -> String {
     let a = t.attrs;
     let k = t.kind;
     let kids = t.children;
-    let child = default(kids[0], null);
+    let child = default(first(kids), null);
     let is_text = type_of(child) == "string";
     if any(keys(a), |key| !contains(jsx_allowed(k), key)) {
         "UI401"

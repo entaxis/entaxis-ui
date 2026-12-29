@@ -1,3 +1,5 @@
+systems 2
+
 /// Static web profile. Strings enter only escaped text and attribute positions.
 package entaxis-ui-web;
 use entaxis-ui, html;
@@ -31,23 +33,4 @@ fn eui_chapter_style() -> String {
             .5)}"
         + "@media(prefers-reduced-motion:no-preference){.eui-card{transition:border-color \
             .2s,transform .2s,box-shadow .2s}.eui-card:hover{transform:translateY(-2px)}}"
-}
-
-/// The list owns its li. Only the title is inside the anchor so its visible and accessible names
-/// agree.
-component PortableChapter(tree: entaxis-ui::ChapterView) {
-    <If test={eui_valid_chapter(tree)}>
-      <div class="eui-card" data-eui="chapter">
-        <Each of={tree.content} as="r">
-          <If test={r.role == "title"}>
-            <a class="card" href={tree.href} aria-label={tree.name}>
-              <span class="card-title">{r.text}</span>
-            </a>
-            <Else>
-              <span class={eui_card_class(r.role)}>{r.text}</span>
-            </Else>
-          </If>
-        </Each>
-      </div>
-    </If>
 }

@@ -1,3 +1,5 @@
+systems 2
+
 /// Independent observations of full page projections. The walkers in the browser and the Linux host
 /// never read these expectations.
 package entaxis-ui-page-check;
@@ -112,9 +114,9 @@ fn same_page(tree: BoundPage, layouts: List<entaxis-ui::PageLayout>, actual: Obs
         && all(
             range(len(expected)),
             |i| expected[i].id == actual.nodes[i].id && expected[i].kind == actual.nodes[i].kind
-                && default(expected[i].layout, "") == actual.nodes[i].layout
-                && default(expected[i].role, "") == actual.nodes[i].role
-                && default(expected[i].href, default(expected[i].card.href, ""))
+                && default(if(i < len(expected), expected[i], null).layout, "") == actual.nodes[i].layout
+                && default(if(i < len(expected), expected[i], null).role, "") == actual.nodes[i].role
+                && default(if(i < len(expected), expected[i], null).href, default(if(i < len(expected), expected[i], null).card.href, ""))
                     == actual.nodes[i].href
                 && actual.nodes[i].width > 0
                 && actual.nodes[i].height > 0,

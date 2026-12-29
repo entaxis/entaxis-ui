@@ -1,3 +1,5 @@
+systems 2
+
 /// Fit a labelled rectangular graph to an inline extent without scaling the text or the nodes.
 package entaxis-ui-graph;
 
@@ -241,7 +243,6 @@ fn graph_rank(across: Int, inset: Int, margin: Int) -> Int {
 }
 
 /// An independent bounded search over the same geometry, and a model of repeated width changes.
-#[domain(graph-layout)]
 system GraphSearch {
     params {
         width: Int = 278;
@@ -280,27 +281,6 @@ system GraphSearch {
         || let.g.left >= let.bounds.left && let.g.right >= let.bounds.right
             && let.g.across >= let.bounds.min_pitch
             && let.g.down >= let.bounds.down;
-
-    measure room = state.offer - let.trial.width - 2 * let.trial.inset;
-
-    measure clearance = graph_clearance(let.trial);
-
-    measure pitch = let.trial.across;
-
-    measure rank = graph_rank(params.across, params.inset, params.margin);
-
-    measure selected = if let.g == null || let.result.room < 0 {
-            -1
-        } else {
-            graph_rank(let.g.across, let.g.inset, let.g.left - let.bounds.left + 56)
-        };
-
-    measure feasible = if let.bounds.reason == "" && let.trial.across >= let.bounds.min_pitch
-            && let.trial.width + 2 * let.trial.inset <= state.offer {
-            1
-        } else {
-            0
-        };
 
     operation resize(width: Int) {
         update {
@@ -424,17 +404,6 @@ system GraphSearch {
         }
     }
 
-    objective readable {
-        scenario: "projection";
-        maximize: measures.rank;
-        subject_to: measures.feasible == 1;
-        vary: {
-            across: {min: 56, max: 112, step: 2},
-            inset: {min: 4, max: 16, step: 4},
-            margin: {min: 56, max: 64, step: 4},
-        };
-    }
-
     property safe {
         formula: "AG invariants";
     }
@@ -443,4 +412,42 @@ system GraphSearch {
         depth: 2;
         inputs: {resize: {width: [0, 277, 278, 333, 348, 495, 496]}};
     }
+    let room = state.offer - let.trial.width - 2 * let.trial.inset;
+    let clearance = graph_clearance(let.trial);
+    let rank = graph_rank(params.across, params.inset, params.margin);
+    let selected = if let.g == null || let.result.room < 0 {
+            -1
+        } else {
+            graph_rank(let.g.across, let.g.inset, let.g.left - let.bounds.left + 56)
+        };
+    let feasible = if let.bounds.reason == "" && let.trial.across >= let.bounds.min_pitch
+            && let.trial.width + 2 * let.trial.inset <= state.offer {
+            1
+        } else {
+            0
+        };
+}
+
+Measure room {
+    of: GraphSearch.let.room;
+}
+
+Measure clearance {
+    of: GraphSearch.let.clearance;
+}
+
+Measure pitch {
+    of: GraphSearch.let.trial.across;
+}
+
+Measure rank {
+    of: GraphSearch.let.rank;
+}
+
+Measure selected {
+    of: GraphSearch.let.selected;
+}
+
+Measure feasible {
+    of: GraphSearch.let.feasible;
 }

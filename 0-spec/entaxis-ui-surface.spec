@@ -1,3 +1,5 @@
+systems 2
+
 /// Ordered expressions and host capabilities of an interactive page or shell.
 package entaxis-ui-surface;
 
@@ -434,7 +436,7 @@ fn record_input(rule: RecordCheck, input: Any) -> Any {
         entries(default(rule.normalize, {})),
         projected,
         |request, field| {
-            let value = default(request[field.key], null);
+            let value = default(if(type_of(request) == "list" && field.key >= len(request), null, request[field.key]), null);
             if field.value == "trim" && type_of(value) == "string" {
                 put(request, field.key, trim(value))
             } else if contains(["labels", "lowercaseLabels"], field.value)
@@ -455,7 +457,7 @@ fn record_input(rule: RecordCheck, input: Any) -> Any {
         entries(default(rule.collections, {})),
         normalized,
         |request, entry| {
-            let value = default(request[entry.key], null);
+            let value = default(if(type_of(request) == "list" && entry.key >= len(request), null, request[entry.key]), null);
             let key = default(entry.value.generated, "");
             if key != "" && type_of(value) == "list" {
                 put(request, entry.key, record_content(value, key))
@@ -717,12 +719,8 @@ examples panel_change {
     case("closed", "escape") => {mode: "closed", focus: "keep"};
 }
 
-/// Project the finite policy once for targets that operate without an interpreter.
-fn panel_transitions() -> Map<String, Map<String, PanelChange>> {
-    let modes: List<PanelMode> = decl("type:entaxis-ui-surface/PanelMode").enum;
-    let events: List<PanelEvent> = decl("type:entaxis-ui-surface/PanelEvent").enum;
-    from_entries(map(modes, |m| [m, from_entries(map(events, |e| [e, panel_change(m, e)]))]))
-}
+/// `panel_transitions` reads the world: its body is in the world file, its value open (F20).
+fn panel_transitions() -> Map<String, Map<String, PanelChange>>;
 
 /// Wide bars retain their first three unpinned fields when a fifth needs more space.
 fn filter_layout(compact: Bool) -> FilterLayout {
@@ -765,11 +763,8 @@ examples pager_focus {
     case("size") => ["size"];
 }
 
-/// Targets choose the first available control in the same pager.
-fn pager_policy() -> Map<String, List<PagerControl>> {
-    let parts: List<PagerControl> = decl("type:entaxis-ui-surface/PagerControl").enum;
-    from_entries(map(parts, |part| [part, pager_focus(part)]))
-}
+/// `pager_policy` reads the world: its body is in the world file, its value open (F20).
+fn pager_policy() -> Map<String, List<PagerControl>>;
 
 /// Resizing must transfer focus before hiding its current owner. Leaving a menu after Tab or a
 /// pointer dismissal must respect the new destination.
@@ -792,36 +787,8 @@ examples disclosure_change {
     case("opened", "leave", "panel") => {mode: "closed", focus: "keep"};
 }
 
-/// Derive each table from the same enum used for model exploration.
-fn disclosure_policy() -> DisclosurePolicy {
-    let modes: List<PanelMode> = decl("type:entaxis-ui-surface/PanelMode").enum;
-    let events: List<PanelEvent> = decl("type:entaxis-ui-surface/PanelEvent").enum;
-    let focus: List<PanelFocus> = decl("type:entaxis-ui-surface/PanelFocus").enum;
-    let keys: List<MenuKey> = decl("type:entaxis-ui-surface/MenuKey").enum;
-    let parts: List<RowPart> = decl("type:entaxis-ui-surface/RowPart").enum;
-    {
-        compact_max_width: 600,
-        compact: filter_layout(true),
-        wide: filter_layout(false),
-        menu: from_entries(map(parts, |p| [p, row_in_menu(p)])),
-        edge: from_entries(map(keys, |k| [k, menu_move(k, true)])),
-        inside: from_entries(map(keys, |k| [k, menu_move(k, false)])),
-        changes: from_entries(
-            map(
-                modes,
-                |m| [
-                    m,
-                    from_entries(
-                        map(
-                            events,
-                            |e| [e, from_entries(map(focus, |f| [f, disclosure_change(m, e, f)]))],
-                        ),
-                    ),
-                ],
-            ),
-        ),
-    }
-}
+/// `disclosure_policy` reads the world: its body is in the world file, its value open (F20).
+fn disclosure_policy() -> DisclosurePolicy;
 
 /// Restrict names that can be resolved by a target.
 fn surface_symbol(name: String) -> Bool {
@@ -1243,7 +1210,7 @@ fn surface_group(view: Component, term: Term) -> FormLayout? {
         let operand = view.terms[term.args[i]];
         let groups = operand.value;
         if operand.op != "literal" || type_of(groups) != "list" || len(groups) != 1
-            || default(groups[0].composition.name, "") == "" {
+            || default(if(type_of(groups) == "list" && 0 >= len(groups), null, groups[0]).composition.name, "") == "" {
             null
         } else {
             let g = groups[0];

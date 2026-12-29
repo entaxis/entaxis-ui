@@ -1,3 +1,5 @@
+systems 2
+
 part entaxis-ui-layout;
 
 /// Check units and bounds before the solver sees a request.
@@ -110,7 +112,7 @@ fn eui_clip_problems(box: Layout, cs: List<Child>, frames: List<Frame>, width: N
     let clip_y = clip || box.kind == "scroll" && box.scroll_axis == "width";
     let hidden = filter(
         frames,
-        |f| default(cs[f.z].required, false)
+        |f| default(if(f.z < len(cs), cs[f.z], null).required, false)
             && (f.width <= 0 || f.height <= 0
                 || clip_x && (f.x < -0.0000001 || f.x + f.width > width + 0.0000001)
                 || clip_y && (f.y < -0.0000001 || f.y + f.height > height + 0.0000001)),
@@ -142,7 +144,7 @@ fn eui_place_layout(box: Layout, cs: List<Child>, inset: Number, x: Axis) -> Res
     let indices = range(len(cs));
     let missing = filter(
         indices,
-        |i| len(default(cs[i].measurements, [])) > 0
+        |i| len(default(if(i < len(cs), cs[i], null).measurements, [])) > 0
             && !any(cs[i].measurements, |m| abs(m.width - x.sizes[i]) < 0.0000001),
     );
     let y = eui_axis(

@@ -1,3 +1,5 @@
+systems 2
+
 /// Browser projection for checked interactive surfaces.
 package entaxis-ui-surface-web;
 use entaxis-ui-surface;
@@ -19,10 +21,8 @@ fn surface_module() -> String {
     simulation_module() + "\nexport {surfaceProjection, bindSimulation};"
 }
 
-/// A local preview has no import loader or service access. Its data comes from escaped markup.
-fn simulation_module() -> String {
-    trim(decl("embedded-code:entaxis-ui-surface-web/projection").text)
-}
+/// `simulation_module` reads the world: its body is in the world file, its value open (F20).
+fn simulation_module() -> String;
 
 /// Reject ambiguous segments, unknown placeholders and unscoped nested records.
 fn record_path(stem: String, parent: String) -> Bool {
@@ -67,7 +67,7 @@ fn record_lookup(rule: entaxis-ui-surface::RecordCheck, writes: List<RecordRoute
         let w = writes[0];
         let r = reads[0];
         let parent = if rule.parent == "" { [] } else { [rule.parent] };
-        let key = default(r.params[len(parent)], "");
+        let key = default(({ let at = len(parent); if(at < len(r.params), r.params[at], null) }), "");
         let stem = record_collection(rule, w.path);
         if record_path(stem, rule.parent) && surface_symbol(key) && key != rule.parent
             && r.params == parent + [key]
@@ -389,79 +389,14 @@ fn integer_module() -> String {
     )
 }
 
-/// Web form controls consume the same required flags as other targets.
-fn requirement_module() -> String {
-    "\nconst inputDisplay = " + trim(decl("embedded-code:entaxis-ui-surface-web/display").text)
-        + "\n"
-        + decl("embedded-code:entaxis-ui-surface-web/requirements").text
-        + "\n"
-}
+/// `requirement_module` reads the world: its body is in the world file, its value open (F20).
+fn requirement_module() -> String;
 
-/// Native disclosure groups and filtering retain link order and accessible names.
-fn navigation_controls() -> String {
-    join_with(
-        [
-            "const navDisplay = " + trim(decl("embedded-code:entaxis-ui-surface-web/display").text),
-            "export function navigationSection({label, name, links}, link) {",
-            "  const group = document.createElement('details')",
-            "  group.dataset.section = name",
-            "  const title = document.createElement('summary')",
-            "  title.textContent = navDisplay.text(label)",
-            "  const list = document.createElement('div')",
-            "  list.dataset.uiNavLinks = ''",
-            "  group.append(title, list)",
-            "  for (const item of links) {",
-            "    navDisplay.text(item.label)",
-            "    const a = link(item)",
-            "    if (!a) continue",
-            "    a.dataset.lookup = [item.label,...(item.synonyms ?? [])].join(' ').toLowerCase()",
-            "    if (a.getAttribute('aria-current') && a.getAttribute('aria-current') !== \
-                'false') group.open = true",
-            "    list.append(a)",
-            "  }",
-            "  if (group.open) group.classList.add('current')",
-            "  group.hidden = !list.childElementCount",
-            "  return group",
-            "}",
-            "",
-            "export function navigation(groups, label, prompt) {",
-            "  const nav = document.createElement('nav')",
-            "  nav.setAttribute('aria-label', navDisplay.text(label))",
-            "  const search = document.createElement('input')",
-            "  search.type = 'search'",
-            "  search.placeholder = navDisplay.text(prompt)",
-            "  search.setAttribute('aria-label', prompt)",
-            "  nav.append(search, groups)",
-            "  search.addEventListener('input', () => {",
-            "    const q = search.value.trim().toLowerCase()",
-            "    for (const group of nav.querySelectorAll('details')) {",
-            "      let matches = 0",
-            "      for (const a of group.querySelectorAll('a[data-lookup]')) {",
-            "        a.hidden = !a.dataset.lookup.includes(q)",
-            "        if (!a.hidden) matches++",
-            "      }",
-            "      group.hidden = !matches",
-            "      group.open = !!q || group.classList.contains('current')",
-            "    }",
-            "  })",
-            "  return nav",
-            "}",
-        ],
-        "\n",
-    )
-}
+/// `navigation_controls` reads the world: its body is in the world file, its value open (F20).
+fn navigation_controls() -> String;
 
-/// The application supplies the permitted links. Every view shares the same compiled policy.
-fn navigation_module() -> String {
-    join_with(
-        [
-            "const policy = " + to_json(panel_transitions()),
-            trim(decl("embedded-code:entaxis-ui-surface-web/drawer").text),
-            navigation_controls(),
-        ],
-        "\n",
-    )
-}
+/// `navigation_module` reads the world: its body is in the world file, its value open (F20).
+fn navigation_module() -> String;
 
 /// Preserve document order while using available width for long sections. A host can customize the
 /// minimum column width and target size through its theme.
@@ -482,18 +417,8 @@ fn navigation_css() -> String {
     )
 }
 
-/// Include once in a surface host. Targets receive a finite table and the native bindings.
-fn controls_module() -> String {
-    join_with(
-        [
-            "const controlRules = " + to_json(disclosure_policy()),
-            "const pagerRules = " + to_json(pager_policy()),
-            "const controlDisplay = " + trim(decl("embedded-code:entaxis-ui-surface-web/display").text),
-            decl("embedded-code:entaxis-ui-surface-web/disclosures").text,
-        ],
-        "\n",
-    )
-}
+/// `controls_module` reads the world: its body is in the world file, its value open (F20).
+fn controls_module() -> String;
 
 /// Evaluate each guarded operand once. A failed text guard takes the same path as a missing field.
 code js projection {

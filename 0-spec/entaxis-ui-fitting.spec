@@ -1,3 +1,5 @@
+systems 2
+
 /// Fit the tutorial overview's card grid using the same frame rules as the page projections.
 package entaxis-ui-fitting;
 use entaxis-ui;
@@ -131,7 +133,6 @@ fn eui_fit_climb(cfg: FitInput) -> FitReport {
 }
 
 /// Compare a complete grid search against a bounded deterministic climb.
-#[domain(layout)]
 system Fit {
     params {
         min_card: Int = 320;
@@ -147,12 +148,6 @@ system Fit {
 
     let cfg = {min_card: params.min_card, gap: params.gap, groups: params.groups};
     let point = eui_fit_point(params.one_until, params.two_until, let.cfg);
-
-    measure rows = let.point.score;
-
-    measure min_width = let.point.min_width;
-
-    measure feasible = if let.point.feasible { 1 } else { 0 };
 
     operation search() {
         update {
@@ -212,13 +207,17 @@ system Fit {
         }
     }
 
-    objective compact {
-        scenario: "trial";
-        minimize: measures.rows;
-        subject_to: measures.feasible == 1;
-        vary: {
-            one_until: {min: 544, max: 864, step: 64},
-            two_until: {min: 896, max: 1280, step: 64},
-        };
-    }
+    let feasible = if let.point.feasible { 1 } else { 0 };
+}
+
+Measure rows {
+    of: Fit.let.point.score;
+}
+
+Measure min_width {
+    of: Fit.let.point.min_width;
+}
+
+Measure feasible {
+    of: Fit.let.feasible;
 }

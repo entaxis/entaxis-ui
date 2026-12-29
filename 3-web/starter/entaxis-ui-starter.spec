@@ -1,6 +1,7 @@
+systems 2
+
 /// The default production starts with app/Index and an optional project theme.
 package entaxis-ui-starter;
-layer world;
 use app, app-theme, entaxis-ui, entaxis-ui-author, entaxis-ui-publication, entaxis-ui-document,
     entaxis-ui-kit-web, entaxis-ui-styles;
 
@@ -8,7 +9,6 @@ use app, app-theme, entaxis-ui, entaxis-ui-author, entaxis-ui-publication, entax
 domain pages;
 
 /// Compile one portable root to HTML and a theme stylesheet.
-#[domain(pages)]
 system Site {
     state {
         files: Map<String, String> = {};

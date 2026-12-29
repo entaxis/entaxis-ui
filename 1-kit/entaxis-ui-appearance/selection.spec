@@ -1,3 +1,5 @@
+systems 2
+
 part entaxis-ui-appearance;
 
 /// Regenerate only the specified candidates. A rejected coordinate or duplicate invalidates the
@@ -70,7 +72,7 @@ fn theme_collection(brief: DesignBrief, choices: List<ThemeChoice>, requiredSize
         } else if any(pool, |pair| theme_score(pair) < minContrast) {
             theme_refusal("contrast-floor")
         } else {
-            {code: "", current: seeds[0], alternatives: pool}
+            {code: "", current: first(seeds), alternatives: pool}
         }
     }
 }
