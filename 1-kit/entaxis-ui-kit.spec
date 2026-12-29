@@ -33,6 +33,19 @@ fn kit_components() -> List<entaxis-ui-author::JsxDeclaration> {
             }],
         },
         {
+            name: "Markdown",
+            qualified: "entaxis-ui-kit/Markdown",
+            args: {id: "String", document: "String", children: "html"},
+            template: [{
+                Text: {
+                    id: "{id}",
+                    role: "markdown",
+                    value: "{document}",
+                    children: ["{children}"],
+                },
+            }],
+        },
+        {
             name: "Heading",
             qualified: "entaxis-ui-kit/Heading",
             args: {id: "String", children: "html"},
