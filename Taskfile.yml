@@ -6,7 +6,7 @@ includes:
   served: ./Served.yml
 
 vars:
-  SPEC_REV: c86e30e8faf2ec313cb268f1b833a9c3e3af34f0
+  SPEC_REV: f29e2b9f40628d29a129004ac2a10e776866b1a2
   SPEC: '{{.SPEC | default (print .ROOT_DIR "/build/spec/" .SPEC_REV "/bin/spec")}}'
 
 tasks:

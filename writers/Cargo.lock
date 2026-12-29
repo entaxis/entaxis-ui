@@ -92,6 +92,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88"
 dependencies = [
  "hybrid-array",
+ "zeroize",
 ]
 
 [[package]]
@@ -143,6 +144,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "cc"
+version = "1.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7739e4728d64ba8d226aaa7b43327ae0f9c96845bd55e846e2611132900b3be4"
+dependencies = [
+ "find-msvc-tools",
+ "shlex",
+]
+
+[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -151,9 +162,32 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 [[package]]
 name = "cir"
 version = "0.1.0"
-source = "git+https://github.com/entaxis/cir.git?rev=9a59644ac06f4b00fbf81efea4b181ea1a5f8e69#9a59644ac06f4b00fbf81efea4b181ea1a5f8e69"
+source = "git+https://github.com/entaxis/spec?rev=f29e2b9f40628d29a129004ac2a10e776866b1a2#f29e2b9f40628d29a129004ac2a10e776866b1a2"
 dependencies = [
  "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "cir-run"
+version = "0.1.0"
+source = "git+https://github.com/entaxis/spec?rev=f29e2b9f40628d29a129004ac2a10e776866b1a2#f29e2b9f40628d29a129004ac2a10e776866b1a2"
+dependencies = [
+ "cir",
+ "cir-traits",
+ "entaxis-host",
+ "entaxis-host-imports",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "cir-traits"
+version = "0.1.0"
+source = "git+https://github.com/entaxis/spec?rev=f29e2b9f40628d29a129004ac2a10e776866b1a2#f29e2b9f40628d29a129004ac2a10e776866b1a2"
+dependencies = [
+ "cir",
+ "entaxis-host",
  "serde_json",
 ]
 
@@ -239,6 +273,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "curve25519-dalek"
+version = "5.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c9d0676e79dd3ef3a892be92b0f85c903a7a26b8ddd51f6af3eee884bfcdb57"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.2",
+ "curve25519-dalek-derive",
+ "digest 0.11.3",
+ "fiat-crypto",
+ "rustc_version",
+ "subtle",
+ "zeroize",
+]
+
+[[package]]
+name = "curve25519-dalek-derive"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f46882e17999c6cc590af592290432be3bce0428cb0d5f8b6715e4dc7b383eb3"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "data-encoding"
 version = "2.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -274,6 +335,7 @@ dependencies = [
  "const-oid",
  "crypto-common 0.2.2",
  "ctutils",
+ "zeroize",
 ]
 
 [[package]]
@@ -287,6 +349,28 @@ dependencies = [
  "elliptic-curve",
  "rfc6979",
  "signature",
+ "zeroize",
+]
+
+[[package]]
+name = "ed25519"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "29fcf32e6c73d1079f83ab4d782de2d81620346a5f38c6237a86a22f8368980a"
+dependencies = [
+ "signature",
+]
+
+[[package]]
+name = "ed25519-dalek"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
+dependencies = [
+ "curve25519-dalek",
+ "ed25519",
+ "sha2 0.11.3",
+ "subtle",
  "zeroize",
 ]
 
@@ -316,6 +400,30 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5ab6bbd053d3cdc62ba3de82aae11530a97bbd5b3a572fbdbcd0f0e545e3ff21"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "entaxis-host"
+version = "0.1.0"
+source = "git+https://github.com/entaxis/entaxis-host.git?rev=a2cb8c00daf99aa4c3aa29cdb746093fe722c4d5#a2cb8c00daf99aa4c3aa29cdb746093fe722c4d5"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "entaxis-host-imports"
+version = "0.1.0"
+source = "git+https://github.com/entaxis/entaxis-host.git?rev=a2cb8c00daf99aa4c3aa29cdb746093fe722c4d5#a2cb8c00daf99aa4c3aa29cdb746093fe722c4d5"
+dependencies = [
+ "entaxis-host",
+ "hmac",
+ "md-5",
+ "ring",
+ "serde_json",
+ "sha1",
+ "sha2 0.11.3",
+ "subtle",
+ "zeroize",
 ]
 
 [[package]]
@@ -354,6 +462,18 @@ dependencies = [
  "rand_core",
  "subtle",
 ]
+
+[[package]]
+name = "fiat-crypto"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
+
+[[package]]
+name = "find-msvc-tools"
+version = "0.1.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
 
 [[package]]
 name = "fluent-uri"
@@ -401,6 +521,17 @@ checksum = "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a"
 dependencies = [
  "typenum",
  "version_check",
+]
+
+[[package]]
+name = "getrandom"
+version = "0.2.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
+dependencies = [
+ "cfg-if",
+ "libc",
+ "wasi",
 ]
 
 [[package]]
@@ -628,6 +759,16 @@ name = "maybe-owned"
 version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4facc753ae494aeb6e3c22f839b158aebd4f9270f55cd3c79906c45476c47ab4"
+
+[[package]]
+name = "md-5"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
+dependencies = [
+ "cfg-if",
+ "digest 0.11.3",
+]
 
 [[package]]
 name = "memchr"
@@ -920,6 +1061,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "ring"
+version = "0.17.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7"
+dependencies = [
+ "cc",
+ "cfg-if",
+ "getrandom 0.2.17",
+ "libc",
+ "untrusted",
+ "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "rustc_version"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cfcb3a22ef46e85b45de6ee7e79d063319ebb6594faafcf1c225ea92ab6e9b92"
+dependencies = [
+ "semver",
+]
+
+[[package]]
 name = "rustix"
 version = "1.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1018,6 +1182,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha1"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aacc4cc499359472b4abe1bf11d0b12e688af9a805fa5e3016f9a386dc2d0214"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.2",
+ "digest 0.11.3",
+]
+
+[[package]]
 name = "sha2"
 version = "0.10.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1040,6 +1215,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "shlex"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
 name = "signature"
 version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1057,8 +1238,8 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[package]]
 name = "spec-check"
-version = "0.2.0"
-source = "git+https://github.com/entaxis/spec?rev=c86e30e8faf2ec313cb268f1b833a9c3e3af34f0#c86e30e8faf2ec313cb268f1b833a9c3e3af34f0"
+version = "0.4.4"
+source = "git+https://github.com/entaxis/spec?rev=f29e2b9f40628d29a129004ac2a10e776866b1a2#f29e2b9f40628d29a129004ac2a10e776866b1a2"
 dependencies = [
  "cap-std",
  "libc",
@@ -1073,18 +1254,21 @@ dependencies = [
 
 [[package]]
 name = "spec-document"
-version = "0.2.0"
-source = "git+https://github.com/entaxis/spec?rev=c86e30e8faf2ec313cb268f1b833a9c3e3af34f0#c86e30e8faf2ec313cb268f1b833a9c3e3af34f0"
+version = "0.4.4"
+source = "git+https://github.com/entaxis/spec?rev=f29e2b9f40628d29a129004ac2a10e776866b1a2#f29e2b9f40628d29a129004ac2a10e776866b1a2"
 dependencies = [
  "spec-model",
 ]
 
 [[package]]
 name = "spec-eval"
-version = "0.2.0"
-source = "git+https://github.com/entaxis/spec?rev=c86e30e8faf2ec313cb268f1b833a9c3e3af34f0#c86e30e8faf2ec313cb268f1b833a9c3e3af34f0"
+version = "0.4.4"
+source = "git+https://github.com/entaxis/spec?rev=f29e2b9f40628d29a129004ac2a10e776866b1a2#f29e2b9f40628d29a129004ac2a10e776866b1a2"
 dependencies = [
  "base64ct",
+ "cir",
+ "cir-run",
+ "ed25519-dalek",
  "libm",
  "p256",
  "rand_core",
@@ -1099,8 +1283,8 @@ dependencies = [
 
 [[package]]
 name = "spec-model"
-version = "0.2.0"
-source = "git+https://github.com/entaxis/spec?rev=c86e30e8faf2ec313cb268f1b833a9c3e3af34f0#c86e30e8faf2ec313cb268f1b833a9c3e3af34f0"
+version = "0.4.4"
+source = "git+https://github.com/entaxis/spec?rev=f29e2b9f40628d29a129004ac2a10e776866b1a2#f29e2b9f40628d29a129004ac2a10e776866b1a2"
 dependencies = [
  "serde",
  "serde_json",
@@ -1110,16 +1294,16 @@ dependencies = [
 
 [[package]]
 name = "spec-pattern"
-version = "0.2.0"
-source = "git+https://github.com/entaxis/spec?rev=c86e30e8faf2ec313cb268f1b833a9c3e3af34f0#c86e30e8faf2ec313cb268f1b833a9c3e3af34f0"
+version = "0.4.4"
+source = "git+https://github.com/entaxis/spec?rev=f29e2b9f40628d29a129004ac2a10e776866b1a2#f29e2b9f40628d29a129004ac2a10e776866b1a2"
 dependencies = [
  "cir",
 ]
 
 [[package]]
 name = "spec-protocol"
-version = "0.2.0"
-source = "git+https://github.com/entaxis/spec?rev=c86e30e8faf2ec313cb268f1b833a9c3e3af34f0#c86e30e8faf2ec313cb268f1b833a9c3e3af34f0"
+version = "0.4.4"
+source = "git+https://github.com/entaxis/spec?rev=f29e2b9f40628d29a129004ac2a10e776866b1a2#f29e2b9f40628d29a129004ac2a10e776866b1a2"
 dependencies = [
  "serde",
  "serde_json",
@@ -1128,8 +1312,8 @@ dependencies = [
 
 [[package]]
 name = "spec-syntax"
-version = "0.2.0"
-source = "git+https://github.com/entaxis/spec?rev=c86e30e8faf2ec313cb268f1b833a9c3e3af34f0#c86e30e8faf2ec313cb268f1b833a9c3e3af34f0"
+version = "0.4.4"
+source = "git+https://github.com/entaxis/spec?rev=f29e2b9f40628d29a129004ac2a10e776866b1a2#f29e2b9f40628d29a129004ac2a10e776866b1a2"
 dependencies = [
  "spec-model",
 ]
@@ -1150,8 +1334,8 @@ dependencies = [
 
 [[package]]
 name = "spec-unicode"
-version = "0.2.0"
-source = "git+https://github.com/entaxis/spec?rev=c86e30e8faf2ec313cb268f1b833a9c3e3af34f0#c86e30e8faf2ec313cb268f1b833a9c3e3af34f0"
+version = "0.4.4"
+source = "git+https://github.com/entaxis/spec?rev=f29e2b9f40628d29a129004ac2a10e776866b1a2#f29e2b9f40628d29a129004ac2a10e776866b1a2"
 
 [[package]]
 name = "strum"
@@ -1297,6 +1481,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "673aac59facbab8a9007c7f6108d11f63b603f7cabff99fabf650fea5c32b861"
 
 [[package]]
+name = "untrusted"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
+
+[[package]]
 name = "uuid-simd"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1317,6 +1507,12 @@ name = "vsimd"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5c3082ca00d5a5ef149bb8b555a72ae84c9c59f7250f013ac822ac2e49b19c64"
+
+[[package]]
+name = "wasi"
+version = "0.11.1+wasi-snapshot-preview1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
 
 [[package]]
 name = "wasip2"
@@ -1428,6 +1624,15 @@ checksum = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
 
 [[package]]
 name = "windows-sys"
+version = "0.52.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d"
+dependencies = [
+ "windows-targets",
+]
+
+[[package]]
+name = "windows-sys"
 version = "0.61.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
@@ -1443,6 +1648,70 @@ checksum = "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c"
 dependencies = [
  "windows-link 0.101.0",
 ]
+
+[[package]]
+name = "windows-targets"
+version = "0.52.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9b724f72796e036ab90c1021d4780d4d3d648aca59e491e6b98e725b84e99973"
+dependencies = [
+ "windows_aarch64_gnullvm",
+ "windows_aarch64_msvc",
+ "windows_i686_gnu",
+ "windows_i686_gnullvm",
+ "windows_i686_msvc",
+ "windows_x86_64_gnu",
+ "windows_x86_64_gnullvm",
+ "windows_x86_64_msvc",
+]
+
+[[package]]
+name = "windows_aarch64_gnullvm"
+version = "0.52.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32a4622180e7a0ec044bb555404c800bc9fd9ec262ec147edd5989ccd0c02cd3"
+
+[[package]]
+name = "windows_aarch64_msvc"
+version = "0.52.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "09ec2a7bb152e2252b53fa7803150007879548bc709c039df7627cabbd05d469"
+
+[[package]]
+name = "windows_i686_gnu"
+version = "0.52.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8e9b5ad5ab802e97eb8e295ac6720e509ee4c243f69d781394014ebfe8bbfa0b"
+
+[[package]]
+name = "windows_i686_gnullvm"
+version = "0.52.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0eee52d38c090b3caa76c563b86c3a4bd71ef1a819287c19d586d7334ae8ed66"
+
+[[package]]
+name = "windows_i686_msvc"
+version = "0.52.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "240948bc05c5e7c6dabba28bf89d89ffce3e303022809e73deaefe4f6ec56c66"
+
+[[package]]
+name = "windows_x86_64_gnu"
+version = "0.52.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "147a5c80aabfbf0c7d901cb5895d1de30ef2907eb21fbbab29ca94c5b08b1a78"
+
+[[package]]
+name = "windows_x86_64_gnullvm"
+version = "0.52.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "24d5b23dc417412679681396f2b49f3de8c1473deb516bd34410872eff51ed0d"
+
+[[package]]
+name = "windows_x86_64_msvc"
+version = "0.52.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 
 [[package]]
 name = "winnow"

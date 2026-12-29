@@ -14,11 +14,11 @@ ui-model = { path = "ui-model" }
 ui-reader = { path = "ui-reader" }
 ui-web = { path = "ui-web" }
 ui-layout = { path = "layout" }
-spec-model = { git = "https://github.com/entaxis/spec", rev = "c86e30e8faf2ec313cb268f1b833a9c3e3af34f0" }
-spec-protocol = { git = "https://github.com/entaxis/spec", rev = "c86e30e8faf2ec313cb268f1b833a9c3e3af34f0" }
-spec-check = { git = "https://github.com/entaxis/spec", rev = "c86e30e8faf2ec313cb268f1b833a9c3e3af34f0" }
-spec-syntax = { git = "https://github.com/entaxis/spec", rev = "c86e30e8faf2ec313cb268f1b833a9c3e3af34f0" }
-spec-document = { git = "https://github.com/entaxis/spec", rev = "c86e30e8faf2ec313cb268f1b833a9c3e3af34f0" }
+spec-model = { git = "https://github.com/entaxis/spec", rev = "f29e2b9f40628d29a129004ac2a10e776866b1a2" }
+spec-protocol = { git = "https://github.com/entaxis/spec", rev = "f29e2b9f40628d29a129004ac2a10e776866b1a2" }
+spec-check = { git = "https://github.com/entaxis/spec", rev = "f29e2b9f40628d29a129004ac2a10e776866b1a2" }
+spec-syntax = { git = "https://github.com/entaxis/spec", rev = "f29e2b9f40628d29a129004ac2a10e776866b1a2" }
+spec-document = { git = "https://github.com/entaxis/spec", rev = "f29e2b9f40628d29a129004ac2a10e776866b1a2" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 jsonschema = { version = "0.63", default-features = false }
