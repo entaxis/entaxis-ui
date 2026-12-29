@@ -15,7 +15,7 @@ use common::{answer, assert_check, assert_expected_units, assert_spans, instance
 const DIR: &str = "writers/fixtures/jsx/labels";
 
 #[test]
-fn the_screen_reads_into_the_expected_units() {
+fn screen_reads_expected_labels() {
     let (request, answer) = answer(DIR);
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.problems(&request), Vec::<String>::new());
@@ -27,7 +27,7 @@ fn the_screen_reads_into_the_expected_units() {
 }
 
 #[test]
-fn the_units_check_with_the_read_kit_and_the_page() {
+fn units_check_read_kit_page() {
     let (_, units) = answer(DIR);
     let (_, kit) = answer("kit");
     assert_eq!(kit.diagnostics, vec![]);
@@ -40,7 +40,7 @@ fn the_units_check_with_the_read_kit_and_the_page() {
 /// The texts a call gives are its arguments; a call that gives none leaves
 /// the kit's defaults, which the kit's parameters hold, to the writer.
 #[test]
-fn the_buttons_texts_are_arguments_and_the_kits_defaults_parameters() {
+fn button_texts_arguments_defaults() {
     let (_, units) = answer(DIR);
     let unit = &instances(&units.units[0].text);
     let literal = |name: &str| unit[name].1["literal"].clone();
@@ -80,7 +80,7 @@ fn the_buttons_texts_are_arguments_and_the_kits_defaults_parameters() {
 }
 
 #[test]
-fn coverage_maps_every_construct_and_keeps_the_summary_as_a_comment() {
+fn labels_coverage_maps_constructs() {
     let (_, answer) = answer(DIR);
     let (mapped, comments, refused) = answer.coverage.counts();
     assert_eq!(comments, 1);

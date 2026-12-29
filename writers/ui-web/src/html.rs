@@ -443,7 +443,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_segment_escapes_every_byte_but_letters_digits_and_dashes() {
+    fn segment_escapes_bytes() {
         assert_eq!(segment("read-error"), "read-error");
         assert_eq!(segment("task::milk"), "task_3A_3Amilk");
         assert_eq!(segment("a.b c_d"), "a_2Eb_20c_5Fd");
@@ -452,7 +452,7 @@ mod tests {
     }
 
     #[test]
-    fn a_production_page_is_html_with_its_paths_and_no_binding() {
+    fn production_page_html_without_bindings() {
         let root = vec![json!({
             "el": "div", "id": "console", "a": { "class": "Column" },
             "c": [
@@ -474,7 +474,7 @@ mod tests {
     }
 
     #[test]
-    fn live_nodes_are_templates_and_live_places_are_marked() {
+    fn live_nodes_emit_marked_templates() {
         let key = json!({ "p": ["v1", "id"] });
         let root = vec![json!({
             "el": "ul", "id": "list",
@@ -509,7 +509,7 @@ mod tests {
     }
 
     #[test]
-    fn one_id_shown_twice_at_a_time_is_found() {
+    fn duplicate_visible_id_detected() {
         let p = |id: &str| json!({ "el": "p", "id": id });
         let when = |test: &str, c: Json| json!({ "if": { "p": [test] }, "c": [c] });
         let each = |id: &str| {
@@ -556,7 +556,7 @@ mod tests {
     }
 
     #[test]
-    fn a_live_external_address_is_marked_for_the_runtime() {
+    fn live_external_address_marked_runtime() {
         let href = json!([{ "x": { "p": ["v1", "url"] } }]);
         let root = vec![json!({
             "el": "a", "a": { "href": href, "rel": "noopener" }, "ext": true, "c": [{ "t": "Site" }],
@@ -567,7 +567,7 @@ mod tests {
     }
 
     #[test]
-    fn a_production_href_is_written_as_it_is() {
+    fn production_href_preserved_verbatim() {
         let root = vec![json!({
             "el": "a", "a": { "href": "guide.html#start" }, "c": [{ "t": "Guide" }],
         })];

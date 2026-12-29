@@ -183,7 +183,7 @@ fn labels_keep_clear_where_diagonals_cross() {
 /// Three edges between one pair of nodes share one arc: their labels take
 /// places along it, the grid widened until three fit.
 #[test]
-fn three_parallel_edges_keep_their_labels_apart() {
+fn parallel_edges_labels_apart() {
     let q = request(2, vec![link(0, 1, 6), link(0, 1, 7), link(0, 1, 5)]);
     let p = placed(&q);
     assert_clear(&q, &p);
@@ -201,7 +201,7 @@ fn three_parallel_edges_keep_their_labels_apart() {
 /// two self-loops, edges between non-neighbours through other nodes, a long
 /// diagonal and a vertical edge over two rows; every label keeps clear.
 #[test]
-fn a_dense_nine_state_machine_keeps_its_labels_clear() {
+fn dense_machine_labels_clear() {
     let q = request(
         9,
         vec![
@@ -235,7 +235,7 @@ fn a_dense_nine_state_machine_keeps_its_labels_clear() {
 /// shared one arc until D169 and were refused so; they nest now, and
 /// tests/loops.rs places them.)
 #[test]
-fn a_label_without_a_place_is_refused_by_name() {
+fn unplaced_label_refused() {
     let mut links = Vec::new();
     let mut k = 0;
     while k < 8 {

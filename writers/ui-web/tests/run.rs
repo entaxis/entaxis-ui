@@ -191,7 +191,7 @@ const PAGES: [&str; 5] = [
 /// host's and the interpreter's glue and wasm, and the programs, each once; each page is its golden
 /// one, which the browser test serves.
 #[test]
-fn the_pages_are_written_with_the_run_host_and_the_program_beside_them() {
+fn pages_include_run_host_program() {
     let m = model();
     let files = render(&m, &carrying(&m));
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
@@ -259,7 +259,7 @@ fn the_pages_are_written_with_the_run_host_and_the_program_beside_them() {
 /// JSON; the digests of the host's files; each use's base; the Program
 /// scope's run and messages; the buttons' commands.
 #[test]
-fn the_live_program_names_the_run_its_digests_and_the_bases() {
+fn live_program_names_run_digests() {
     let m = model();
     let files = render(&m, &carrying(&m));
     let program = live(file(&files, "echo.html").text().expect("a page"));
@@ -325,7 +325,7 @@ fn the_live_program_names_the_run_its_digests_and_the_bases() {
 /// two runs, the second through its scope and its base; the actors' one run
 /// through two calls' bases alone; the narrow page's run on its own grant.
 #[test]
-fn each_page_names_the_runs_it_holds() {
+fn page_names_runs() {
     let m = model();
     let files = render(&m, &carrying(&m));
     let names = |page: &str| -> Vec<String> {
@@ -374,7 +374,7 @@ fn each_page_names_the_runs_it_holds() {
 /// The log is a polite live region named by its label. It scrolls as one box,
 /// so it has a place in the tab order, and a line in it has none (D228).
 #[test]
-fn the_log_is_a_live_region_named_by_its_label() {
+fn log_live_region_labeled() {
     let m = model();
     let files = render(&m, &carrying(&m));
     let page = file(&files, "echo.html").text().expect("a page");
@@ -390,7 +390,7 @@ fn the_log_is_a_live_region_named_by_its_label() {
 /// A page that runs a program needs a cross-origin isolated page: a single
 /// file and a site of a static host are refused by name (§6).
 #[test]
-fn a_page_no_server_isolates_is_refused_by_name() {
+fn unisolated_page_refused() {
     let m = model();
     let single = Options {
         output: Output::SingleFile,
@@ -423,7 +423,7 @@ fn a_page_no_server_isolates_is_refused_by_name() {
 
 /// A writer without the run host refuses the page by name.
 #[test]
-fn a_page_without_its_host_is_refused_by_name() {
+fn hostless_page_refused() {
     let m = model();
     let bare = Options {
         run_host: None,
@@ -442,7 +442,7 @@ fn a_page_without_its_host_is_refused_by_name() {
 /// model leaves open, `runProgram`), a grant of records, a listener that serves a table the
 /// build lacks, a base on a use the page does not call.
 #[test]
-fn a_run_the_page_cannot_start_is_refused_by_name() {
+fn unstartable_run_refused() {
     let transport = "writers/fixtures/jsx/run/transport.spec";
     let cases: [(&[(&str, &str)], &str); 4] = [
         (
@@ -483,7 +483,7 @@ fn a_run_the_page_cannot_start_is_refused_by_name() {
 /// The program's bytes are a WebAssembly module of version 1 for the form
 /// Compiled: other bytes at its path are refused by name.
 #[test]
-fn bytes_that_are_no_module_are_refused_by_name() {
+fn invalid_module_bytes_refused() {
     let m = model();
     let mut options = carrying(&m);
     for f in &mut options.resources {

@@ -17,7 +17,7 @@ const DIR: &str = "writers/fixtures/jsx/stamp";
 const MODEL: &str = "writers/fixtures/jsx/stamp/model.spec";
 
 #[test]
-fn the_screen_reads_into_the_expected_units() {
+fn stamp_screen_reads_expected_units() {
     let (request, answer) = answer(DIR);
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.problems(&request), Vec::<String>::new());
@@ -33,7 +33,7 @@ fn the_screen_reads_into_the_expected_units() {
 /// parameter `model` of type `ui::Model` no argument: the unit, the model
 /// it reads and the page check as one unit with `.model/`.
 #[test]
-fn the_units_check_with_the_read_kit_the_model_and_the_page() {
+fn units_check_kit_model_page() {
     let (_, units) = answer(DIR);
     let (_, kit) = answer("kit");
     assert_eq!(kit.diagnostics, vec![]);
@@ -52,7 +52,7 @@ fn spans_hold_what_their_kind_says() {
 /// The parameter of the model is written with its type as authored, and
 /// the digest is a binding of its path.
 #[test]
-fn the_parameter_of_the_model_and_the_path_to_its_digest_are_written_as_authored() {
+fn model_parameter_digest_authored() {
     let (_, answer) = answer(DIR);
     let unit = &answer.units[0].text;
     let all = instances(unit);

@@ -300,7 +300,7 @@ mod tests {
     /// The one rule of a line, on the cases the runtime's node test holds
     /// (`linePath`).
     #[test]
-    fn a_line_is_drawn_of_its_points() {
+    fn line_draws_from_points() {
         let cases: Vec<Json> = serde_json::from_str(include_str!("../tests/line-cases.json"))
             .expect("the cases are JSON");
         for case in &cases {
@@ -318,7 +318,7 @@ mod tests {
     /// A thousand points in a small tile: at most four of each column, the
     /// same path as the runtime's, by its length and its ends.
     #[test]
-    fn a_thousand_points_are_a_short_path() {
+    fn thousand_points_make_short_path() {
         let many: Vec<Point> = (0..1000)
             .map(|i| Point {
                 at: i.to_string(),

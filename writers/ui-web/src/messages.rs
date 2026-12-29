@@ -311,7 +311,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_message_is_its_texts_and_placeholders_in_order() {
+    fn message_texts_and_placeholders_in_order() {
         assert_eq!(
             parts("{label}: {entry} is negative").unwrap(),
             [
@@ -328,7 +328,7 @@ mod tests {
     }
 
     #[test]
-    fn the_runtime_fills_only_the_placeholders_its_case_gives() {
+    fn runtime_fills_case_placeholders() {
         assert_eq!(
             parts_json("HTTP {status}: {code}", &["status", "code", "error"]).unwrap(),
             json!(["HTTP ", { "ph": "status" }, ": ", { "ph": "code" }])
@@ -338,7 +338,7 @@ mod tests {
     }
 
     #[test]
-    fn a_message_filled_when_the_page_is_built_takes_every_placeholder() {
+    fn built_message_fills_placeholders() {
         let values = BTreeMap::from([("label", "steps".to_string())]);
         assert_eq!(fill("{label} item", &values).unwrap(), "steps item");
         assert_eq!(
@@ -349,7 +349,7 @@ mod tests {
     }
 
     #[test]
-    fn a_message_with_a_live_placeholder_is_its_parts_in_order() {
+    fn live_message_keeps_parts_order() {
         let row = json!({ "x": { "p": ["v1", "name"] } });
         let values = BTreeMap::from([("name", row.clone()), ("verb", json!("Run"))]);
         assert_eq!(

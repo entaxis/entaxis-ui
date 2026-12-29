@@ -17,7 +17,7 @@ use common::{answer, assert_check, assert_expected_units, assert_spans, instance
 const DIR: &str = "writers/fixtures/jsx/run";
 
 #[test]
-fn the_screen_reads_into_the_expected_units() {
+fn run_screen_reads_units() {
     let (request, answer) = answer(DIR);
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.problems(&request), Vec::<String>::new());
@@ -25,7 +25,7 @@ fn the_screen_reads_into_the_expected_units() {
 }
 
 #[test]
-fn the_units_check_with_the_read_kit_the_transport_and_the_page() {
+fn run_units_check_transport_page() {
     let (_, units) = answer(DIR);
     let (_, kit) = answer("kit");
     assert_eq!(kit.diagnostics, vec![]);
@@ -39,7 +39,7 @@ fn the_units_check_with_the_read_kit_the_transport_and_the_page() {
 }
 
 #[test]
-fn coverage_maps_every_construct_and_keeps_the_summary_as_a_comment() {
+fn coverage_maps_constructs_comment() {
     let (_, answer) = answer(DIR);
     let (mapped, comments, refused) = answer.coverage.counts();
     assert_eq!(comments, answer.units.len());
@@ -73,7 +73,7 @@ fn echo(answer: &spec_protocol::ReaderAnswer) -> &spec_protocol::File {
 /// The Program is a Body of its own form, its scope the run it names, and
 /// its messages the five codes of a run's error, in source order.
 #[test]
-fn the_program_names_its_run_its_scope_and_its_messages() {
+fn program_binds_run_scope_messages() {
     let (_, answer) = answer(DIR);
     let all = instances(&echo(&answer).text);
     let (_, scope) = all
@@ -99,7 +99,7 @@ fn the_program_names_its_run_its_scope_and_its_messages() {
 /// The calls of ActionButton bind Press with the run's actions and no
 /// scope (records/run-host-design.md §3.1).
 #[test]
-fn a_call_of_the_button_binds_press() {
+fn button_call_binds_press() {
     let (_, answer) = answer(DIR);
     let all = instances(&echo(&answer).text);
     let mut actions: Vec<String> = all
@@ -140,7 +140,7 @@ fn refusal(template: &str) -> (String, String) {
 /// A Program names a run the model declares; a call binds onPress only on
 /// a component whose body is a button.
 #[test]
-fn an_unknown_run_and_a_press_on_no_button_are_refused_by_name() {
+fn unknown_run_button_press_refused() {
     let (message, bytes) = refusal(
         "<Stack id=\"s\">\n  <Program run=\"noRun\" as=\"run\">\n    <Badge id=\"b\">{run.phase}</Badge>\n  </Program>\n</Stack>\n",
     );

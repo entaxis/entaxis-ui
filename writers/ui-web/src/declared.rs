@@ -327,7 +327,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_number_takes_the_prefix_its_unit_has() {
+    fn number_takes_unit_prefix() {
         for (x, unit, text) in [
             (0.0006, "W", "600 µW"),
             (0.001, "A", "1 mA"),
@@ -350,7 +350,7 @@ mod tests {
     }
 
     #[test]
-    fn a_unit_without_a_prefix_stands_as_it_is_read() {
+    fn unit_stands_as_read() {
         for (x, unit, text) in [
             (0.0017, "m3", "0.0017 m³"),
             (0.0118, "m2", "0.0118 m²"),

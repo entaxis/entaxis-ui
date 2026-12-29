@@ -17,7 +17,7 @@ use spec_protocol::File;
 const DIR: &str = "writers/fixtures/jsx/editor";
 
 #[test]
-fn the_screen_reads_into_the_expected_units() {
+fn screen_reads_expected_units() {
     let (request, answer) = answer(DIR);
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.problems(&request), Vec::<String>::new());
@@ -29,7 +29,7 @@ fn the_screen_reads_into_the_expected_units() {
 }
 
 #[test]
-fn the_units_check_with_the_read_kit_and_the_transport() {
+fn units_check_read_kit_transport() {
     let (_, units) = answer(DIR);
     let (_, kit) = answer("kit");
     assert_eq!(kit.diagnostics, vec![]);
@@ -40,7 +40,7 @@ fn the_units_check_with_the_read_kit_and_the_transport() {
 }
 
 #[test]
-fn coverage_maps_every_construct_and_keeps_the_summary_as_a_comment() {
+fn coverage_maps_every_construct() {
     let (_, answer) = answer(DIR);
     let (mapped, comments, refused) = answer.coverage.counts();
     assert_eq!(comments, 1);
@@ -71,7 +71,7 @@ fn read_root(root: &str) -> spec_protocol::ReaderAnswer {
 }
 
 #[test]
-fn the_code_attributes_are_bindings_on_a_text() {
+fn code_attributes_bind_on_text() {
     let read = read_root(
         "<Text id=\"t\" role=\"field\" control=\"CodeEditor\" label=\"Code\" name=\"code\" \
          markers={on} tabIndents={on} lines={on} file={on} initial={on}>{children}</Text>",
@@ -91,7 +91,7 @@ fn the_code_attributes_are_bindings_on_a_text() {
 }
 
 #[test]
-fn the_code_attributes_are_refused_as_literals_and_off_a_text() {
+fn code_attributes_rejected_off_text() {
     for (root, why) in [
         (
             "<Text id=\"t\" markers=\"x\">{children}</Text>",

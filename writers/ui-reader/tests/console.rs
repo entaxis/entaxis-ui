@@ -13,7 +13,7 @@ use common::{answer, assert_check, assert_expected_units, assert_spans, files, r
 use spec_protocol::File;
 
 #[test]
-fn the_screens_read_into_the_expected_units() {
+fn screens_read_expected_units() {
     let (request, answer) = answer("console/screens");
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.problems(&request), Vec::<String>::new());
@@ -25,7 +25,7 @@ fn the_screens_read_into_the_expected_units() {
 }
 
 #[test]
-fn the_units_check_with_the_read_kit_and_every_declaration_has_its_provenance() {
+fn kit_units_check_with_provenance() {
     let (_, screens) = answer("console/screens");
     let (_, kit) = answer("kit");
     assert_eq!(kit.diagnostics, vec![]);
@@ -48,7 +48,7 @@ fn the_transport_checks_without_the_units() {
 }
 
 #[test]
-fn coverage_maps_every_construct_and_keeps_summaries_as_comments() {
+fn coverage_keeps_summary_comments() {
     let (_, answer) = answer("console/screens");
     let (mapped, comments, refused) = answer.coverage.counts();
     assert_eq!(comments, 10);
@@ -65,7 +65,7 @@ fn spans_hold_what_their_kind_says() {
 }
 
 #[test]
-fn typeview_has_the_provenance_of_the_design() {
+fn typeview_design_provenance() {
     let (_, answer) = answer("console/screens");
     let of = |node: &str| {
         answer
@@ -114,7 +114,7 @@ fn typeview_has_the_provenance_of_the_design() {
 /// (`Repeat.item`), a Query's `source` and `as`; an id bound to an anchor
 /// has none, its local ID is no text of the input.
 #[test]
-fn literal_attributes_in_plain_fields_have_the_provenance_of_their_value() {
+fn literal_fields_value_provenance() {
     for dir in [
         "console/screens",
         "writers/fixtures/jsx/trace",
@@ -167,7 +167,7 @@ fn two_reads_are_equal() {
 }
 
 #[test]
-fn the_kit_is_the_components_of_kit() {
+fn kit_components_match_files() {
     let mut names: Vec<String> = files("kit", ".jsx")
         .iter()
         .map(|p| {
@@ -181,7 +181,7 @@ fn the_kit_is_the_components_of_kit() {
 }
 
 #[test]
-fn a_kit_name_outside_kit_and_another_name_in_kit_are_refused() {
+fn kit_name_mismatches_refused() {
     let inputs = files("kit", ".jsx")
         .into_iter()
         .map(|path| File {
@@ -223,7 +223,7 @@ fn a_kit_name_outside_kit_and_another_name_in_kit_are_refused() {
 }
 
 #[test]
-fn an_option_is_refused_and_another_file_is_a_note() {
+fn option_refused_file_note() {
     let mut request = request("console/screens");
     request.options.insert("theme".into(), "dark".into());
     let answer = ui_reader::read(&request);
@@ -253,7 +253,7 @@ fn an_option_is_refused_and_another_file_is_a_note() {
 /// `{event} {instance}`, a Text parameter with its default authored in the
 /// JSX, whose placeholders bind the event's and the instance's names.
 #[test]
-fn an_event_disclosure_is_named_by_a_message_of_its_event_and_instance() {
+fn event_disclosure_named_by_message() {
     let (_, kit) = answer("kit");
     let disclosure = &kit
         .units
@@ -296,7 +296,7 @@ fn an_event_disclosure_is_named_by_a_message_of_its_event_and_instance() {
 /// more; the workbench gives `true`, `false` and the live
 /// `count(health.data.errors) == 0`.
 #[test]
-fn a_disclosure_takes_its_availability_as_a_binding() {
+fn disclosure_availability_binding() {
     let (_, kit) = answer("kit");
     let disclosure = &kit
         .units

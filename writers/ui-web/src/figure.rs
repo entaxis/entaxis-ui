@@ -426,7 +426,7 @@ mod tests {
 
     /// The one rule of a figure, on the cases the runtime holds.
     #[test]
-    fn a_figure_groups_its_thousands_and_rounds_to_its_digits() {
+    fn figure_groups_rounds_digits() {
         for case in cases()["texts"].as_array().expect("the texts") {
             let digits = case["digits"]
                 .as_u64()
@@ -451,7 +451,7 @@ mod tests {
     }
 
     #[test]
-    fn a_text_that_is_no_figure_is_none() {
+    fn non_figure_text_reads_none() {
         for text in cases()["none"].as_array().expect("the texts of no figure") {
             assert_eq!(units(text.as_str().expect("a text")), None, "{text}");
         }

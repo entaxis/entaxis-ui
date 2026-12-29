@@ -17,7 +17,7 @@ use spec_protocol::{Diagnostic, File};
 const DIR: &str = "writers/fixtures/jsx/scope";
 
 #[test]
-fn the_components_read_into_the_expected_units() {
+fn components_read_expected_units() {
     let (request, answer) = answer(DIR);
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.problems(&request), Vec::<String>::new());
@@ -29,7 +29,7 @@ fn the_components_read_into_the_expected_units() {
 }
 
 #[test]
-fn the_units_check_with_the_read_kit_and_every_declaration_has_its_provenance() {
+fn scope_units_check_provenance() {
     let (_, units) = answer(DIR);
     let (_, kit) = answer("kit");
     assert_check(
@@ -65,7 +65,7 @@ fn units() -> BTreeMap<String, String> {
 /// An Each item compared with a field: the item is a path and a
 /// dependency, as the key and the text that show it are.
 #[test]
-fn an_item_in_scope_is_a_path() {
+fn scoped_item_reads_path() {
     let units = units();
     let unit = &units["StateList.spec"];
     assert_eq!(
@@ -80,7 +80,7 @@ fn an_item_in_scope_is_a_path() {
 
 /// A bare name in no scope is a member, beside a path or a parameter.
 #[test]
-fn a_name_in_no_scope_is_a_member() {
+fn unscoped_name_reads_member() {
     let units = units();
     assert_eq!(
         binding(&units["NaturalHint.spec"], "naturalHint_n1_test"),
@@ -127,7 +127,7 @@ fn refused(args: &str, template: &str) -> Diagnostic {
 /// name is a member again, which the model holds to the type of the other
 /// side, a Text without members (D45, D62).
 #[test]
-fn an_item_leaves_scope_with_its_each() {
+fn each_item_exits_scope() {
     let template = "<Stack id=\"s\">\n  <Each of={type.states} as=\"state\">\n    <Badge id=\"b\" key={state}>{state}</Badge>\n  </Each>\n  <If test={type.name == state}>\n    <Badge id=\"c\">c</Badge>\n  </If>\n</Stack>\n";
     let d = refused("  type: ui::ServiceType\n", template);
     assert_eq!(d.code, "jsx-invalid");
@@ -202,7 +202,7 @@ fn the_slot_is_in_scope() {
 /// whose members the reader does not know among them, and is the one
 /// dependency of the binding, whose text is as authored.
 #[test]
-fn a_test_asks_whether_the_value_of_a_path_is_absent() {
+fn presence_test_reads_absent_path() {
     let template = |test: &str| {
         format!(
             "<Stack id=\"s\">\n  <If test={{{test}}}>\n    <Badge id=\"c\">c</Badge>\n  </If>\n</Stack>\n"

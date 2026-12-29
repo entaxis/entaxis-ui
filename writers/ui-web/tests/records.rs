@@ -180,7 +180,7 @@ fn assert_golden(files: &[WrittenFile], name: &str) {
 }
 
 #[test]
-fn the_board_page_is_its_golden_page() {
+fn board_page_matches_golden() {
     let files = render();
     assert_golden(&files, "board.html");
     common::holds_style(&files, "console-kinds");
@@ -196,7 +196,7 @@ fn the_board_page_is_its_golden_page() {
 /// one and the type's default where it does not. The rows stand in the
 /// model's order. Nothing is live.
 #[test]
-fn the_page_shows_the_stored_values_of_the_models_records() {
+fn page_shows_stored_record_values() {
     let files = render();
     let html = page(&files);
     for fragment in [
@@ -259,7 +259,7 @@ fn between<'t>(page: &'t str, open: &str, close: &str) -> &'t str {
 /// the browser test opens from a file:// URL; `UI_WEB_BLESS=1` writes it
 /// anew.
 #[test]
-fn the_board_page_as_a_single_file_holds_the_same_values() {
+fn single_file_board_values_match() {
     let mut request = WriterRequest::new("ui-web", model(&|_, t| t));
     request
         .options
@@ -292,7 +292,7 @@ fn the_board_page_as_a_single_file_holds_the_same_values() {
 
 /// D175. The declaration serves both a linked page and a file opened offline.
 #[test]
-fn each_output_declares_only_the_language_the_page_names() {
+fn outputs_declare_page_language() {
     let board = model(&page_with("language = \"en\"", "language = \"sr-Latn-RS\""));
     let site = ui_web::render(&board).expect("the site");
     let start = "<!doctype html>\n<html lang=\"sr-Latn-RS\">\n";
@@ -309,7 +309,7 @@ fn each_output_declares_only_the_language_the_page_names() {
 /// D232. A page without a language is written, and the answer warns of it at the declaration of the
 /// page, with its file and the word that sets it.
 #[test]
-fn a_page_without_a_language_is_written_with_a_warning_that_names_it() {
+fn missing_language_page_warns() {
     let unnamed = model(&page_with("    language = \"en\"\n", ""));
     let answer = ui_web::write(&WriterRequest::new("ui-web", unnamed.clone()));
     let [warning] = &answer.diagnostics[..] else {
@@ -335,7 +335,7 @@ fn a_page_without_a_language_is_written_with_a_warning_that_names_it() {
 /// D232. The option names the language of a page that names none and of no other; a value that is no
 /// language is refused.
 #[test]
-fn the_option_names_the_language_of_a_page_that_names_none() {
+fn language_option_sets_default() {
     let written = |edit: &dyn Fn(&str, String) -> String, tag: &str| {
         let mut request = WriterRequest::new("ui-web", model(edit));
         request.options.insert("language".into(), tag.into());
@@ -373,7 +373,7 @@ fn page_with(from: &'static str, to: &'static str) -> impl Fn(&str, String) -> S
 /// refused by the argument, the name and the type
 /// (records/page-values-design.md §4.2).
 #[test]
-fn a_record_argument_names_an_instance_of_its_parameters_type() {
+fn record_argument_names_instance() {
     let no_instance = model_of(
         UNITS,
         "writers/fixtures/jsx/records/refused/no-instance.spec",
@@ -411,7 +411,7 @@ fn a_record_argument_names_an_instance_of_its_parameters_type() {
 /// instance of the package `records`, whose page it is, and none of the
 /// root package.
 #[test]
-fn a_bare_record_name_is_resolved_in_the_pages_package_then_the_root() {
+fn record_name_package_then_root() {
     let m = model(&page_with(
         "record = \"gov::roadmap\"",
         "record = \"roadmap\"",
@@ -430,7 +430,7 @@ fn a_bare_record_name_is_resolved_in_the_pages_package_then_the_root() {
 /// The forms hold to their parameter's type: Instances gives a parameter of
 /// type `List<T>`, Record one of a record type, and a literal neither.
 #[test]
-fn the_forms_of_records_hold_to_the_type_of_their_parameter() {
+fn record_forms_match_parameter_type() {
     let cases: [(&str, &str, &str, &str); 3] = [
         (
             "    form = Record\n    record = \"gov::roadmap\"\n",
@@ -494,7 +494,7 @@ fn filtered(expression: &'static str) -> impl Fn(&str, String) -> String {
 /// the writer only those of its records that the project leads to. The project's
 /// own records of an installed type are all there, so their list is written.
 #[test]
-fn a_list_of_the_records_of_an_installed_package_is_refused_by_name() {
+fn installed_package_list_refused() {
     let hex = "0123456789abcdef".repeat(4);
     let installed = format!("/home/a/.local/share/spec/packages/gov/sha256-{hex}/gov/model.spec");
     let placed = |node: &str| {
@@ -522,7 +522,7 @@ fn a_list_of_the_records_of_an_installed_package_is_refused_by_name() {
 /// for, in the model's order (records/console-design.md D185); the other
 /// arguments keep theirs.
 #[test]
-fn a_filter_chooses_the_records_of_an_argument() {
+fn argument_filter_selects_records() {
     let row = |id: &str| format!("id=\"board.gaps.{id}.gap");
     for (expression, kept) in [
         ("record.status == Open", ["loops", "tables"].as_slice()),
@@ -551,7 +551,7 @@ fn a_filter_chooses_the_records_of_an_argument() {
 /// that is not the record, a result that is no Boolean, and a filter beside
 /// another form.
 #[test]
-fn a_filter_that_decides_nothing_is_refused_by_name() {
+fn empty_filter_refused() {
     for (expression, says) in [
         (
             "record.status == Opne",
@@ -593,7 +593,7 @@ fn a_filter_that_decides_nothing_is_refused_by_name() {
 /// `spec-plugin/3` carries no evaluated state (records/page-values-design.md
 /// §3, second row). The screen refused/Ready.jsx reads `g.ready`.
 #[test]
-fn a_page_that_reads_a_derived_field_is_refused_by_the_missing_evaluated_state() {
+fn derived_field_state_refused() {
     let m = model_of(
         REFUSED_UNITS,
         "writers/fixtures/jsx/records/refused/ready.spec",
@@ -630,7 +630,7 @@ fn unit_reading(from: &'static str, to: &'static str) -> impl Fn(&str, String) -
 /// refuses such a path in JSX (writers/ui-reader/tests/records.rs), so the
 /// unit is edited here: its binding of `board.title` reads `board.leader`.
 #[test]
-fn a_page_that_reads_an_answer_is_refused_by_the_missing_answer() {
+fn missing_answer_read_refused() {
     let (code, message) = refusal(&model(&unit_reading("board.title", "board.leader")));
     assert_eq!(code, "ui-web-unsupported", "{message}");
     assert!(
@@ -648,7 +648,7 @@ fn a_page_that_reads_an_answer_is_refused_by_the_missing_answer() {
 /// an empty text in its place. An absent option, which is a known value,
 /// shows nothing (the golden page).
 #[test]
-fn a_stored_field_without_a_value_is_refused_never_shown_as_empty() {
+fn stored_field_missing_value_refused() {
     let edit = |name: &str, t: String| {
         if name == MODEL {
             assert!(t.contains("note : Option<Text> = absent"));
@@ -672,7 +672,7 @@ fn a_stored_field_without_a_value_is_refused_never_shown_as_empty() {
 /// A path that names no field of an instance's type is refused by name; the
 /// reader refuses it first in JSX, so the unit is edited here.
 #[test]
-fn a_path_that_names_no_field_of_an_instance_is_refused_by_name() {
+fn unknown_instance_field_refused() {
     let (code, message) = refusal(&model(&unit_reading("board.title", "board.titel")));
     assert_eq!(code, "ui-web-invalid", "{message}");
     assert!(
@@ -688,7 +688,7 @@ fn a_path_that_names_no_field_of_an_instance_is_refused_by_name() {
 /// type declares (`check identity(id)`), held when the page is built: two
 /// gaps of one id are refused by the key.
 #[test]
-fn two_records_of_one_identity_are_refused_by_the_key() {
+fn duplicate_record_identity_refused() {
     let edit = |name: &str, t: String| {
         if name == MODEL {
             assert!(t.contains("id = \"tables\""));
@@ -801,7 +801,7 @@ fn through_an_absent_reference(reference: &str, field: &str) -> String {
 /// by the path, the reference and the field, as a field without a value
 /// does. It is not the empty text.
 #[test]
-fn a_field_behind_an_absent_reference_is_refused_never_shown_as_empty() {
+fn absent_reference_field_refused() {
     let (code, message) = refusal(&model(&without_a_first_milestone));
     assert_eq!(code, "ui-web-invalid", "{message}");
     assert!(
@@ -820,7 +820,7 @@ fn a_field_behind_an_absent_reference_is_refused_never_shown_as_empty() {
 /// The unit is edited: the lead reads the board's title in place of the
 /// first milestone's, and a tile counts `board.first.needs`.
 #[test]
-fn a_count_behind_an_absent_reference_is_refused_never_shown_as_empty() {
+fn absent_reference_count_refused() {
     let unit = both(
         unit_reading("board.first.title", "board.title"),
         unit_with(
@@ -845,7 +845,7 @@ fn a_count_behind_an_absent_reference_is_refused_never_shown_as_empty() {
 /// likewise, by the binding of its collection; it does not repeat over no
 /// items.
 #[test]
-fn a_repetition_behind_an_absent_reference_is_refused_never_empty() {
+fn absent_reference_repeat_refused() {
     let unit = both(
         unit_reading("board.first.title", "board.title"),
         unit_with(
@@ -874,7 +874,7 @@ fn a_repetition_behind_an_absent_reference_is_refused_never_empty() {
 /// reference out. Behind a reference the refusal names the path that reads
 /// the record, since no value says which record it is.
 #[test]
-fn a_name_behind_a_reference_is_judged_whether_the_reference_is_set_or_absent() {
+fn optional_reference_name_judged() {
     let stored_alone = "and a page shows only the values a model stores: a request of \
                         spec-plugin/3 carries no evaluated state of the model, so `board.first` \
                         has no value for";
@@ -959,7 +959,7 @@ fn note_showing(expression: &str) -> impl Fn(&str, String) -> String {
 /// and false, and a note equals itself, absent or not. None is unknown, so
 /// no cell is empty.
 #[test]
-fn an_absent_value_equals_itself_and_no_other_value() {
+fn absent_equals_only_itself() {
     let cases: [(&str, [&str; 3]); 3] = [
         (
             "g.note == \"Waits for collections\"",
@@ -987,7 +987,7 @@ fn an_absent_value_equals_itself_and_no_other_value() {
 /// so `count(board.extra)`, with `extra` an optional list the board leaves
 /// absent, refuses the page by the path. It is not the empty text.
 #[test]
-fn the_count_of_an_absent_list_is_refused_never_shown_as_empty() {
+fn absent_list_count_refused() {
     let unit = unit_with(
         COUNT_OF_NEEDS,
         "    expression = \"count(board.extra)\"\n    dependencies = [\"board.extra\"]\n",
@@ -1008,7 +1008,7 @@ fn the_count_of_an_absent_list_is_refused_never_shown_as_empty() {
 /// run shows nothing for it (the golden page's notes), and a repetition
 /// over an absent list repeats over no item.
 #[test]
-fn a_repetition_over_an_absent_list_shows_no_item() {
+fn absent_list_repeat_no_items() {
     let unit = unit_with(
         EACH_OF_NEEDS,
         "    expression = \"board.extra\"\n    resultType = \"List\"\n    dependencies = \
@@ -1119,7 +1119,7 @@ fn an_unknown_result(binding: &str, expression: &str, cause: &str) -> String {
 /// is not the empty text. With an estimate for every gap the ordering is
 /// known and written.
 #[test]
-fn an_ordering_over_an_absent_number_of_a_record_refuses_the_page() {
+fn absent_number_ordering_refused() {
     assert_eq!(
         note_cells(&both(
             with_every_estimate_and_urgency,
@@ -1158,7 +1158,7 @@ fn an_ordering_over_an_absent_number_of_a_record_refuses_the_page() {
 /// expression and the absent operand. With `urgent` set by every gap the
 /// negation is known and written.
 #[test]
-fn not_and_and_or_over_an_absent_boolean_of_a_record_refuse_the_page() {
+fn absent_boolean_logic_refused() {
     assert_eq!(
         note_cells(&both(
             with_every_estimate_and_urgency,
@@ -1196,7 +1196,7 @@ fn not_and_and_or_over_an_absent_boolean_of_a_record_refuse_the_page() {
 /// `false and x` is false and `true or x` true for every gap, whether `x`
 /// is absent, unknown or known.
 #[test]
-fn false_and_x_and_true_or_x_are_known_beside_an_absent_value_and_written() {
+fn short_circuit_boolean_written() {
     let cases: [(&str, &str, &str); 6] = [
         ("false and g.urgent", "g.urgent", "false"),
         ("g.urgent and false", "g.urgent", "false"),
@@ -1225,7 +1225,7 @@ fn false_and_x_and_true_or_x_are_known_beside_an_absent_value_and_written() {
 /// first milestone or leaves the reference absent. Neither is the empty
 /// text.
 #[test]
-fn the_count_of_a_text_of_a_record_is_refused_from_its_type() {
+fn record_text_count_refused() {
     let no_count = |path: &str| {
         format!(
             "`{path}` on the page `records::boardPage`: its type is Text, which has no number \
@@ -1275,7 +1275,7 @@ fn the_count_of_a_text_of_a_record_is_refused_from_its_type() {
 /// unknown and the page is refused by the binding, the expression and the
 /// value counted. It is not the empty text.
 #[test]
-fn the_count_of_a_value_without_a_number_of_items_is_refused_by_the_value() {
+fn count_scalar_value_refused() {
     let expression = "count(count(g.needs))";
     let (code, message) = refusal(&model(&note_cell_showing(expression, "g.needs")));
     assert_eq!(code, "ui-web-invalid", "{message}");
@@ -1332,7 +1332,7 @@ fn note_cell_choosing(condition: &str) -> impl Fn(&str, String) -> String {
 /// `g.urgent == true` is decided (docs/records.md:410), false for an absent
 /// `urgent`, so that choice is written with its else branch for those gaps.
 #[test]
-fn a_choice_whose_condition_is_unknown_is_refused_and_takes_no_branch() {
+fn unknown_choice_condition_refused() {
     assert_eq!(
         note_cells(&both(
             with_an_estimate_and_an_urgency,
@@ -1411,7 +1411,7 @@ fn note_cell_with_a_placeholder(expression: &str) -> impl Fn(&str, String) -> St
 /// "Small: " with nothing after it. With the decided `g.estimate == 5` the
 /// message is filled and written.
 #[test]
-fn a_placeholder_of_a_message_takes_no_unknown_result() {
+fn placeholder_rejects_unknown() {
     assert_eq!(
         note_cells(&both(
             with_an_estimate_and_an_urgency,
@@ -1454,7 +1454,7 @@ fn the_literal_absent(binding: &str, expression: &str) -> String {
 /// the two gaps without a note. Without the guard the read refuses the page.
 /// The page holds no live program, since every value is the model's.
 #[test]
-fn a_choice_guards_a_read_through_an_optional_reference() {
+fn choice_guards_optional_reference() {
     let reviews = |edit: &dyn Fn(&str, String) -> String| model_of(UNITS, REVIEWS_PAGE, edit);
     let files =
         ui_web::render(&reviews(&|_, t| t)).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
@@ -1520,7 +1520,7 @@ fn a_choice_guards_a_read_through_an_optional_reference() {
 /// reads through an absent reference, as `false` and `true` do beside any
 /// unknown operand (spec crates/sim/src/eval.rs:595-614).
 #[test]
-fn a_binding_asks_whether_a_stored_value_is_absent() {
+fn binding_checks_stored_absence() {
     let cases: [(&str, &str, [&str; 3]); 14] = [
         ("present(g.note)", "g.note", ["false", "true", "false"]),
         ("absent(g.note)", "g.note", ["true", "false", "true"]),
@@ -1575,7 +1575,7 @@ fn a_binding_asks_whether_a_stored_value_is_absent() {
 /// as those do alone, and a guard that decides nothing leaves its other
 /// operand refused.
 #[test]
-fn a_question_over_an_unknown_value_refuses_the_page() {
+fn unknown_value_question_refused() {
     for expression in [
         "present(g.reviewer.name)",
         "g.reviewer.name == absent",
@@ -1614,7 +1614,7 @@ fn a_question_over_an_unknown_value_refuses_the_page() {
 /// value whether it is absent refuses the page by the binding, the
 /// expression and the value asked.
 #[test]
-fn a_question_over_a_live_value_refuses_the_page() {
+fn live_value_question_refused() {
     for (expression, asked) in [
         ("absent(list)", "list"),
         ("list != absent", "list"),
@@ -1649,7 +1649,7 @@ fn a_question_over_a_live_value_refuses_the_page() {
 /// a call, beside itself, inside an expression whose result would be known
 /// and alone (D170, D191).
 #[test]
-fn the_literal_absent_that_asks_nothing_refuses_the_page() {
+fn bare_absent_literal_refused() {
     let cases: [(&str, &str); 7] = [
         ("g.estimate < absent", "g.estimate"),
         ("(g.estimate < absent) or true", "g.estimate"),
@@ -1747,7 +1747,7 @@ fn note_cell_calling(
 /// a component over its own parameter, of type `Value` here, which a call
 /// gives a stored note.
 #[test]
-fn a_question_of_absence_stands_in_a_condition_an_argument_and_a_placeholder() {
+fn absence_question_contexts_accepted() {
     assert_eq!(
         note_cells(&both(
             with_an_estimate_and_an_urgency,
@@ -1865,7 +1865,7 @@ fn an_unknown_operand(expression: &str, cause: &str) -> String {
 /// page by the binding, the expression and the operand that makes the
 /// result unknown, on either side of the live value.
 #[test]
-fn an_unknown_result_beside_a_live_value_refuses_the_page() {
+fn unknown_live_result_refused() {
     let cases: [(&str, [&str; 2], &str); 4] = [
         (
             "(g.estimate < 3) or list.phase == Ready",
@@ -1901,7 +1901,7 @@ fn an_unknown_result_beside_a_live_value_refuses_the_page() {
 /// An absent operand makes an ordering unknown for every service answer
 /// (spec docs/records.md §2.4). A present number still reaches the runtime.
 #[test]
-fn an_ordering_of_an_absent_stored_value_and_a_live_value_refuses_the_page() {
+fn absent_live_ordering_refused() {
     for (expression, reads) in [
         ("g.estimate < count(list.data)", ["g.estimate", "list.data"]),
         (
@@ -1973,7 +1973,7 @@ fn live_note_cells(edit: &dyn Fn(&str, String) -> String) -> Vec<(String, serde_
 /// beside a live one, as D170 says under *Not built*: the urgency of a gap
 /// compared with the readiness of the answer.
 #[test]
-fn a_known_result_and_an_absent_value_beside_a_live_value_are_written() {
+fn known_absent_live_values_written() {
     let ready =
         |query: &str| serde_json::json!({ "eq": [{ "p": [query, "phase"] }, { "m": "Ready" }] });
     let known: [(&str, [&str; 2], &str, bool); 2] = [
@@ -2061,7 +2061,7 @@ fn note_cell_ids(html: &str) -> Vec<&str> {
 /// The ids of the two cells are distinct and well formed, by the key of the
 /// row each stands in.
 #[test]
-fn a_call_keyed_by_an_absent_value_takes_the_segment_of_an_empty_text() {
+fn absent_key_call_empty_segment() {
     let files = ui_web::render(&model(&both(
         with_an_estimate_and_an_urgency,
         note_cell_keyed_by("g.estimate", "g.estimate"),
@@ -2093,7 +2093,7 @@ fn instance_mut<'m>(model: &'m mut Model, name: &str) -> &'m mut Instance {
 /// does not declare. Each model is the checked one with a record or a type
 /// taken out after the check, since no checked source holds either.
 #[test]
-fn a_reference_into_a_model_without_its_record_or_its_type_is_refused_by_name() {
+fn untyped_model_reference_refused() {
     let mut no_instance = model(&|_, t| t);
     let instances = no_instance.instances.len();
     no_instance.instances.retain(|i| i.name != "gov::language");
@@ -2126,7 +2126,7 @@ fn a_reference_into_a_model_without_its_record_or_its_type_is_refused_by_name() 
 /// refused by the event and the type. The unit is edited: its lead reads
 /// `board.first.close`.
 #[test]
-fn an_event_is_refused_as_no_value() {
+fn event_rejected_no_value() {
     let unit = unit_reading("board.first.title", "board.first.close");
     let (code, message) = refusal(&model(&both(with_a_machine_and_a_query, unit)));
     assert_eq!(code, "ui-web-invalid", "{message}");
@@ -2163,7 +2163,7 @@ fn with_a_map_and_a_value(name: &str, t: String) -> String {
 /// type: a page reads a map's entries and a value of any kind from a
 /// service's answer alone. The unit is edited: its heading reads the field.
 #[test]
-fn a_stored_map_and_a_stored_value_are_refused_by_the_field_and_its_type() {
+fn map_value_field_type_refused() {
     let cases: [(&'static str, &str, &str); 2] = [
         ("board.limits", "limits", "Map"),
         ("board.mark", "mark", "Value"),
@@ -2189,7 +2189,7 @@ fn a_stored_map_and_a_stored_value_are_refused_by_the_field_and_its_type() {
 /// open, so the writer holds it: each argument is given the other field
 /// after the check.
 #[test]
-fn an_argument_of_a_form_of_records_holds_no_field_of_another_form() {
+fn record_argument_cross_form_refused() {
     let mut record = model(&|_, t| t);
     instance_mut(&mut record, "records::boardPage_board")
         .values
@@ -2231,7 +2231,7 @@ fn an_argument_of_a_form_of_records_holds_no_field_of_another_form() {
 /// No source of a screen writes one, so the argument `id` of the screen's
 /// first call is given the form after the check.
 #[test]
-fn a_call_takes_no_argument_of_a_form_of_records() {
+fn call_rejects_record_argument() {
     for form in ["Record", "Instances", "Declared"] {
         let mut m = model(&|_, t| t);
         let argument = instance_mut(&mut m, "records::board_n0_a_id");
@@ -2268,7 +2268,7 @@ fn a_call_takes_no_argument_of_a_form_of_records() {
 /// the site's page and in the single file, which holds no more script and
 /// style elements for it.
 #[test]
-fn a_stored_text_is_written_as_text_wherever_the_page_shows_it() {
+fn stored_text_written_verbatim() {
     let title = "</td><script>alert(1)</script><img src=x onerror=alert(2)>&\"'";
     let id = "x\"><svg onload=alert(3)>";
     let literal = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");

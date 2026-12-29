@@ -23,7 +23,7 @@ use spec_protocol::File;
 const DIR: &str = "writers/fixtures/jsx/workbench";
 
 #[test]
-fn the_screen_reads_into_the_expected_units() {
+fn screen_reads_expected_units() {
     let (request, answer) = answer(DIR);
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.problems(&request), Vec::<String>::new());
@@ -35,7 +35,7 @@ fn the_screen_reads_into_the_expected_units() {
 }
 
 #[test]
-fn the_units_check_with_the_read_kit_the_transport_and_the_page() {
+fn screen_units_check_with_kit() {
     let (_, units) = answer(DIR);
     let (_, kit) = answer("kit");
     assert_check(
@@ -56,7 +56,7 @@ fn spans_hold_what_their_kind_says() {
 /// A count is spec's `count` of its path, in a text run and as the
 /// dependency of its binding.
 #[test]
-fn a_count_is_spec_s_count_of_its_path() {
+fn count_matches_spec_path_count() {
     let (_, units) = answer(DIR);
     let unit = &units.units[0].text;
     for path in [
@@ -78,7 +78,7 @@ fn a_count_is_spec_s_count_of_its_path() {
 /// A count of a value that is no list, set or map is refused at its path,
 /// and nothing is written.
 #[test]
-fn a_count_of_no_collection_is_refused_at_its_path() {
+fn count_refused_without_collection() {
     let src = "---\nsummary: A count of a text.\nargs:\n  name: Text\n---\n\
                <Paragraph id=\"p\">{count(name)} letters</Paragraph>\n";
     let file = File {
@@ -120,7 +120,7 @@ fn refused(args: &str, template: &str) -> spec_protocol::Diagnostic {
 /// ordering, which the Badge's tone, a Value, takes; its mapping is a
 /// literal of the Booleans' texts.
 #[test]
-fn a_tone_follows_the_comparison_of_a_count() {
+fn tone_follows_count_comparison() {
     let (_, units) = answer(DIR);
     let unit = &units.units[0].text;
     for (comparison, path) in [
@@ -162,7 +162,7 @@ fn a_tone_follows_the_comparison_of_a_count() {
 /// ordering's bare name is a path, never a member, so a name nothing binds
 /// is refused as one.
 #[test]
-fn an_ordering_of_no_two_numbers_is_refused() {
+fn incomparable_ordering_refused() {
     let d = refused(
         "  name: Text\n",
         "<Paragraph id=\"p\">{name > 0}</Paragraph>",
@@ -186,7 +186,7 @@ fn an_ordering_of_no_two_numbers_is_refused() {
 /// canonical texts; a Value compares with either. A decimal or a duration
 /// beside a value of another kind is refused at the comparison by name.
 #[test]
-fn a_decimal_and_a_duration_literal_compare_like_with_like() {
+fn decimal_duration_compare_alike() {
     let (_, units) = answer(DIR);
     let unit = &units.units[0].text;
     for (comparison, path) in [
@@ -252,7 +252,7 @@ fn a_decimal_and_a_duration_literal_compare_like_with_like() {
 /// holds `as` and its EventBinding, and neither is an argument; the
 /// SubmitButton inside takes its variant as an argument.
 #[test]
-fn a_form_call_binds_its_scope_and_its_action() {
+fn form_call_binds_scope_action() {
     let (_, units) = answer(DIR);
     let unit = &units.units[0].text;
     let all = common::instances(unit);
@@ -319,7 +319,7 @@ fn a_form_call_binds_its_scope_and_its_action() {
 /// whose block slot is among its children, its header cell keeps its text,
 /// and the screen's status and run cells hold a call of Badge and of Form.
 #[test]
-fn a_table_cell_holds_kit_elements_and_a_header_cell_its_text() {
+fn table_cell_holds_kit_elements() {
     let (_, kit) = answer("kit");
     let unit = |path: &str| {
         &kit.units
@@ -369,7 +369,7 @@ fn a_table_cell_holds_kit_elements_and_a_header_cell_its_text() {
 /// A call that binds a scope and an action on a component whose body is no
 /// form is refused at its onSubmit.
 #[test]
-fn a_form_call_of_no_form_is_refused() {
+fn unknown_form_call_refused() {
     let d = refused(
         "  x: Text\n",
         "<Badge id=\"b\" as=\"run\" onSubmit={workbenchUndo()}>x</Badge>",
@@ -393,7 +393,7 @@ fn a_form_call_of_no_form_is_refused() {
 /// the event of that name in the scope it names. A call without the scope is
 /// refused.
 #[test]
-fn a_form_call_binds_the_change_of_its_form() {
+fn form_call_binds_form_change() {
     let form = |scope: &str| {
         format!(
             "<Form id=\"f\" {scope}label=\"Seed\" onChange={{workbenchSeed(args: seed.draft)}}>\n  \
@@ -431,7 +431,7 @@ fn a_form_call_binds_the_change_of_its_form() {
 /// is a Text of role Field and control IntegerField with its four messages,
 /// and the console's InputControl picks it for an input of kind Int.
 #[test]
-fn the_seed_is_the_kit_s_integer_field() {
+fn seed_is_kit_integer_field() {
     let (_, kit) = answer("kit");
     let field = &kit
         .units
@@ -483,7 +483,7 @@ fn the_seed_is_the_kit_s_integer_field() {
 /// placeholder `name` binds the row's scenario; the kit's SubmitButton takes
 /// an optional label, bound as its accessible name.
 #[test]
-fn each_row_names_its_run_form_and_button_by_a_message() {
+fn row_names_its_form_button() {
     let (_, kit) = answer("kit");
     let button = &kit
         .units

@@ -34,7 +34,7 @@ fn files(dir: &Path) -> BTreeMap<String, Vec<u8>> {
 }
 
 #[test]
-fn the_program_writes_the_unit_the_plan_and_the_kit_of_its_revision() {
+fn program_writes_unit_plan_kit() {
     let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("source");
     let _ = std::fs::remove_dir_all(&out);
     let written = source(&[&out]);
@@ -84,7 +84,7 @@ fn the_program_writes_the_unit_the_plan_and_the_kit_of_its_revision() {
 /// `ir.spec`, the first file larger than it, after the files before it.
 #[cfg(unix)]
 #[test]
-fn a_run_that_is_cut_off_leaves_no_directory() {
+fn cut_off_run_leaves_no_directory() {
     use std::os::unix::process::ExitStatusExt;
 
     let base = Path::new(env!("CARGO_TARGET_TMPDIR")).join("cut-off");

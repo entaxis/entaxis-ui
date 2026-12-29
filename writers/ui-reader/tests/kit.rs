@@ -10,7 +10,7 @@ mod common;
 use common::{answer, assert_check, assert_expected_units, assert_spans, instances, literal};
 
 #[test]
-fn the_kit_reads_into_the_expected_units() {
+fn kit_units_match_expected() {
     let (request, answer) = answer("kit");
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.problems(&request), Vec::<String>::new());
@@ -18,13 +18,13 @@ fn the_kit_reads_into_the_expected_units() {
 }
 
 #[test]
-fn the_kit_units_check_with_the_model_alone() {
+fn kit_units_check_with_model() {
     let (_, answer) = answer("kit");
     assert_check(&[("kit", &answer)], &[]);
 }
 
 #[test]
-fn coverage_maps_every_construct_and_keeps_summaries_as_comments() {
+fn coverage_keeps_summary_comments() {
     let (_, answer) = answer("kit");
     let (mapped, comments, refused) = answer.coverage.counts();
     assert_eq!(comments, ui_reader::KIT.len());
@@ -59,7 +59,7 @@ const COMPOSED: [&str; 7] = [
 /// and Step compose the kit's components and declare none, as do the tables
 /// and the list of what a model declares (D235).
 #[test]
-fn every_component_declares_its_slot_and_anchors_its_root() {
+fn component_declares_slot_anchor() {
     let (_, answer) = answer("kit");
     for (unit, name) in answer.units.iter().zip(ui_reader::KIT) {
         assert_eq!(unit.path, format!("{name}.spec"));
@@ -142,7 +142,7 @@ fn every_component_declares_its_slot_and_anchors_its_root() {
 }
 
 #[test]
-fn textfield_and_stack_have_the_provenance_of_their_source() {
+fn textfield_stack_show_provenance() {
     let (_, answer) = answer("kit");
     let of = |unit: &str, node: &str| {
         answer

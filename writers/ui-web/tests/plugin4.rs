@@ -38,7 +38,7 @@ fn entries<'f>(f: &'f Json, key: &str) -> &'f Vec<Json> {
 }
 
 #[test]
-fn the_trace_lines_hold_to_the_schema() {
+fn trace_lines_hold_schema() {
     let f = fixture("trace-lines.json");
     let s = schema("trace-line");
     for key in ["valid", "contract"] {
@@ -77,7 +77,7 @@ fn definition(def: &str) -> Json {
 /// every kind it has, spec-model/1's against V1Value, and the refused ones
 /// invalid.
 #[test]
-fn the_values_hold_to_the_model_schema() {
+fn values_hold_model_schema() {
     let f = fixture("values.json");
     let value = definition("Value");
     let mut kinds = std::collections::BTreeSet::new();
@@ -119,7 +119,7 @@ fn the_values_hold_to_the_model_schema() {
 /// sim-initial, the step a valid sim-step, and each value of both states a
 /// Value.
 #[test]
-fn the_simulation_answers_hold_to_the_schemas() {
+fn simulation_answers_hold_schemas() {
     let line = schema("trace-line");
     let value = definition("Value");
     for name in ["sim-v2-todo.json", "sim-v2-kinds.json"] {

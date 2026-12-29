@@ -15,7 +15,7 @@ use spec_protocol::File;
 const DIR: &str = "writers/fixtures/jsx/machine";
 
 #[test]
-fn the_screen_reads_into_the_expected_units() {
+fn screen_reads_machine_units() {
     let (request, answer) = answer(DIR);
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.problems(&request), Vec::<String>::new());
@@ -27,7 +27,7 @@ fn the_screen_reads_into_the_expected_units() {
 }
 
 #[test]
-fn the_units_check_with_the_read_kit_and_the_transport() {
+fn units_check_read_kit_transport() {
     let (_, units) = answer(DIR);
     let (_, kit) = answer("kit");
     assert_eq!(kit.diagnostics, vec![]);
@@ -38,7 +38,7 @@ fn the_units_check_with_the_read_kit_and_the_transport() {
 }
 
 #[test]
-fn coverage_maps_every_construct_and_keeps_the_summary_as_a_comment() {
+fn coverage_maps_machine_summary() {
     let (_, answer) = answer(DIR);
     let (mapped, comments, refused) = answer.coverage.counts();
     assert_eq!(comments, 1);
@@ -56,7 +56,7 @@ fn spans_hold_what_their_kind_says() {
 /// The call of MachineGraph gives its graph from the build-time service
 /// type and its marks from the Query scope.
 #[test]
-fn the_graph_is_bound_to_the_type_and_the_marks_to_the_simulation() {
+fn graph_binds_type_marks_simulation() {
     let (_, answer) = answer(DIR);
     let all = instances(&answer.units[0].text);
     let call = all
@@ -92,7 +92,7 @@ fn read_one(name: &str, text: &str) -> spec_protocol::ReaderAnswer {
 /// A Graph holds no children, binds its graph and marks by expressions and
 /// takes no attribute of another kind.
 #[test]
-fn a_graph_takes_its_own_attributes_alone() {
+fn graph_takes_own_attributes_alone() {
     let head = "---\nargs:\n  g: ui::StateGraph\n---\n";
     let cases = [
         (

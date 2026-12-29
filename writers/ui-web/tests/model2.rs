@@ -155,7 +155,7 @@ fn inputs(html: &str) -> Vec<(String, String)> {
 }
 
 #[test]
-fn a_minimal_writer_request_reads_the_service_of_model2() {
+fn writer_request_reads_model2() {
     let model = json!({
         "version": "spec-model/2",
         "types": [{"name": "Phase", "kind": "enum", "members": [{"name": "Open"}, {"name": "Shut"}]}],
@@ -351,7 +351,7 @@ fn graph(html: &str) -> (String, Vec<String>, Vec<String>) {
 /// operation's, not a state's), so the edges of the graph of moves name
 /// other rows.
 #[test]
-fn the_console_renders_with_the_service_view_of_model2() {
+fn console_renders_model2_service_view() {
     for (service, refusals) in [(TODO, 13), (KINDS, 9)] {
         let mut rel = spec_files("writers/fixtures/model-01");
         rel.extend(spec_files("writers/fixtures/console"));

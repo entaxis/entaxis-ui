@@ -342,7 +342,7 @@ mod tests {
     }
 
     #[test]
-    fn a_type_text_reads_as_its_type_ref() {
+    fn type_text_reads_as_ref() {
         assert_eq!(parse("Text"), Some(named("Text", vec![])));
         assert_eq!(
             parse("ui::FormScope<ui::TraceLine>"),
@@ -383,7 +383,7 @@ mod tests {
     }
 
     #[test]
-    fn a_list_item_is_found_through_an_option() {
+    fn list_item_found_through_option() {
         let list = named("List", vec![named("Text", vec![])]);
         assert_eq!(item(&list), Some(named("Text", vec![])));
         assert_eq!(

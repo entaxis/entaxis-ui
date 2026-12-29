@@ -89,7 +89,7 @@ fn middle(start: &GraphPoint, control: &GraphPoint, end: &GraphPoint) -> GraphPo
 }
 
 #[test]
-fn a_loop_rises_above_its_circle_and_ends_at_the_end_gap() {
+fn loop_rises_above_circle() {
     let g = default_layout();
     let c = graph_center(&g, 1, 0).value;
     let a = graph_loop(&g, &cell(1, 0));
@@ -107,7 +107,7 @@ fn a_loop_rises_above_its_circle_and_ends_at_the_end_gap() {
 }
 
 #[test]
-fn the_labels_of_opposite_edges_lie_on_opposite_sides() {
+fn opposite_edge_labels_split() {
     let g = default_layout();
     let b = label(44, 14);
     let a = graph_center(&g, 0, 0).value;
@@ -142,7 +142,7 @@ fn the_labels_of_opposite_edges_lie_on_opposite_sides() {
 /// static page; the pitch widened for the widest label between two nodes and
 /// the rows apart for the loop and the tallest labels.
 #[test]
-fn the_machine_is_placed_row_by_row_in_its_full_frame() {
+fn machine_placed_full_frame() {
     let p = placed(&machine(0));
     assert_eq!(p.fit.status, "default");
     assert_eq!(p.fit.room, 0);
@@ -238,7 +238,7 @@ fn a_resize_keeps_the_cells() {
 /// is the one `graph_fit` selects; where none is, `graph_fit` selects none
 /// (-1) and scrolls.
 #[test]
-fn the_machine_grid_keeps_the_readable_choice() {
+fn machine_grid_keeps_readable() {
     for width in [278, 333, 348, 428, 496] {
         let p = GraphParams {
             width,

@@ -164,7 +164,7 @@ fn graph_binding(page: &str) -> Json {
 /// carries, once: the glue a text file, the module a binary one, each as it
 /// is (D165).
 #[test]
-fn the_live_page_is_written_with_the_layout_module_beside_it() {
+fn live_page_ships_layout_module() {
     let files = render(&model());
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(
@@ -218,7 +218,7 @@ fn the_live_page_is_written_with_the_layout_module_beside_it() {
 /// as parts and the labels' line height, the live marks beside it; a template
 /// of the parts the runtime clones; and a hidden paragraph for the reason.
 #[test]
-fn the_graph_is_bound_and_its_parts_are_a_template() {
+fn graph_binds_parts_as_template() {
     let files = render(&model());
     let page = file(&files, "live.html");
     let svg = &page[page.find("<svg").expect("the SVG")..];
@@ -297,7 +297,7 @@ fn the_graph_is_bound_and_its_parts_are_a_template() {
 /// live place, and in a closed disclosure (D167). The runtime draws each
 /// when it is rendered.
 #[test]
-fn the_hidden_page_holds_the_graph_in_a_tab_and_in_a_disclosure() {
+fn hidden_page_graph_tab_disclosure() {
     let files = render(&model());
     let page = file(&files, "hidden.html");
     let program = live(page);
@@ -350,7 +350,7 @@ fn the_hidden_page_holds_the_graph_in_a_tab_and_in_a_disclosure() {
 /// nothing beside the pages: a graph known at run time alone is refused by
 /// name, and so it is in a single file, which is the page alone (D165).
 #[test]
-fn without_the_layout_module_a_live_graph_is_refused() {
+fn live_graph_requires_layout_module() {
     let single = Options {
         output: ui_web::Output::SingleFile,
         ..carrying()
@@ -371,7 +371,7 @@ fn without_the_layout_module_a_live_graph_is_refused() {
 /// A graph known at run time alone needs the message that says why it is
 /// not drawn.
 #[test]
-fn a_live_graph_needs_its_layout_message() {
+fn live_graph_needs_layout_message() {
     let model = edited(
         "kit/MachineGraph.spec",
         ", kitMachineGraph_n0_layoutMessage,",
@@ -388,7 +388,7 @@ fn a_live_graph_needs_its_layout_message() {
 /// node alone, and the runtime touches no edge; with `current` left out too
 /// the graph binds no mark.
 #[test]
-fn a_mark_left_out_of_a_live_graph_is_no_mark() {
+fn live_graph_drops_unlisted_mark() {
     let files = render(&model());
     let page = file(&files, "current.html");
     let b = graph_binding(page);
@@ -413,7 +413,7 @@ fn a_mark_left_out_of_a_live_graph_is_no_mark() {
 /// applies once the graph is drawn, beside the live marks (D166); one of
 /// the wrong kind is refused as on a drawn graph.
 #[test]
-fn a_known_mark_of_a_live_graph_is_applied_when_it_is_drawn() {
+fn live_graph_applies_known_mark() {
     let model = edited_all(
         "fixtures/livegraph/Live.spec",
         &[
@@ -456,7 +456,7 @@ fn a_known_mark_of_a_live_graph_is_applied_when_it_is_drawn() {
 /// the pages call takes their paths (front-end-route, spec docs/routes.md
 /// §3.1).
 #[test]
-fn the_layout_module_is_a_file_of_the_front_end() {
+fn layout_module_is_frontend_file() {
     assert_eq!(ui_web::LAYOUT_MODULE, "graph.mjs");
     assert_eq!(ui_web::LAYOUT_WASM, "graph.wasm");
     for path in ["/graph.wasm", "/graph.mjs"] {

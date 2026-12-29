@@ -796,7 +796,7 @@ mod tests {
     }
 
     #[test]
-    fn a_label_box_is_its_widest_line_by_its_lines() {
+    fn label_box_widest_line() {
         assert_eq!(
             text_box(&["Published"]),
             GraphLabel {
@@ -828,7 +828,7 @@ mod tests {
     }
 
     #[test]
-    fn the_request_measures_the_ids_and_the_labels() {
+    fn request_measures_ids_labels() {
         let q = request(&article());
         assert_eq!((q.width, q.nodes), (0, 5));
         assert_eq!(
@@ -861,7 +861,7 @@ mod tests {
     /// P-portable-10 to 14): where a candidate is feasible the best is the
     /// one `graph_fit` selects, else it selects none (-1).
     #[test]
-    fn the_fixture_grid_keeps_the_readable_choice() {
+    fn fixture_grid_readable_choice() {
         let q = request(&article());
         let p = graph_place(&q).value;
         let g = p.fit.layout.expect("the fixture's grid fits");
@@ -936,7 +936,7 @@ mod tests {
     /// module give for the same graph and metric to them (D125).
     /// `UI_WEB_BLESS=1` writes the file anew.
     #[test]
-    fn the_article_positions_are_the_golden_ones() {
+    fn article_positions_match_golden() {
         let j = positions_json(&graph_place(&request(&article())).value);
         let text = format!("{}\n", serde_json::to_string_pretty(&j).expect("JSON"));
         let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1090,7 +1090,7 @@ mod tests {
     /// The legend lists one entry per mark the graph binds, hidden while no
     /// node or edge carries it, and is hidden while every entry is (D168).
     #[test]
-    fn the_legend_lists_the_marks_in_use() {
+    fn legend_lists_used_marks() {
         assert_eq!(legend(&[]), None);
         let l = legend(&[
             ("current", "current state".into(), true),
@@ -1116,7 +1116,7 @@ mod tests {
     /// runtime holds (D168), an empty one too, which disables every edge; a
     /// mark left out or known absent is none.
     #[test]
-    fn a_known_mark_is_a_literal_of_the_live_program() {
+    fn known_mark_live_program_literal() {
         let marks = Marks {
             current: Some(Some("Review".into())),
             enabled: Some([3, 1, 9_223_372_036_854_775_807].into_iter().collect()),
@@ -1147,7 +1147,7 @@ mod tests {
     }
 
     #[test]
-    fn a_graph_value_is_refused_by_name() {
+    fn graph_value_refused() {
         let n =
             |id: &str| PVal::record(vec![("id", PVal::text(id)), ("initial", PVal::Bool(false))]);
         let e = |from: &str, to: &str| {

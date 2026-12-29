@@ -300,7 +300,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_loader_stands_in_a_script_and_its_hash_in_the_policy() {
+    fn loader_script_and_policy_hash() {
         assert!(crate::page::inline_safe(LOADER, "script"));
         assert!(!LOADER.contains('\r'));
         let policy = policy();
@@ -309,7 +309,7 @@ mod tests {
     }
 
     #[test]
-    fn a_text_of_the_script_or_the_value_ends_no_element_of_the_frame() {
+    fn script_text_ends_no_frame_element() {
         let ground = Ground {
             scripts: &BTreeMap::new(),
             schemes: vec!["dark".into()],
@@ -331,7 +331,7 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_goes_to_the_first_element_of_its_item() {
+    fn entry_goes_to_item_first_element() {
         let ids: Vec<String> = [
             "shelf",
             "shelf.a",

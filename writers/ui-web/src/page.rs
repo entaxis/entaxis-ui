@@ -959,7 +959,7 @@ mod tests {
     use super::inline_safe;
 
     #[test]
-    fn a_text_inline_holds_no_end_tag_of_its_element_and_a_script_no_comment_or_script() {
+    fn inline_content_escapes_markup() {
         assert!(inline_safe(crate::RUNTIME, "script"));
         assert!(inline_safe(crate::STYLE, "style"));
         assert!(inline_safe("a < b && c > d; x = \"<div>\"", "script"));

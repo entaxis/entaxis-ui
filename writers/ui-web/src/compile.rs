@@ -7864,7 +7864,7 @@ mod tests {
     /// The one rule of the names in a text (D237), on the cases the runtime
     /// holds (`namesOf`).
     #[test]
-    fn a_name_in_a_text_stands_between_two_backquotes() {
+    fn name_text_between_backquotes() {
         let cases: Vec<Json> = serde_json::from_str(include_str!("../tests/names-cases.json"))
             .expect("the cases are JSON");
         for case in &cases {
@@ -7880,7 +7880,7 @@ mod tests {
     }
 
     #[test]
-    fn a_local_link_is_a_document_of_the_site_or_an_anchor_of_the_page() {
+    fn local_link_document_or_anchor() {
         for (href, local) in [
             ("index.html", true),
             ("guide.html#start", true),
@@ -7906,7 +7906,7 @@ mod tests {
     }
 
     #[test]
-    fn a_local_link_is_written_from_the_page_s_directory() {
+    fn local_link_relative_to_page() {
         assert_eq!(from_root("", "guide.html"), "guide.html");
         assert_eq!(from_root("../", "index.html"), "../index.html");
         assert_eq!(
@@ -7918,7 +7918,7 @@ mod tests {
     }
 
     #[test]
-    fn a_code_language_is_a_name_safe_in_a_class() {
+    fn code_language_class_safe_name() {
         for (language, safe) in [
             ("rust", true),
             ("c++", true),
@@ -7942,7 +7942,7 @@ mod tests {
     }
 
     #[test]
-    fn an_external_address_is_an_absolute_http_or_https_url() {
+    fn external_address_absolute_url() {
         for (href, external) in [
             ("https://example.org", true),
             ("http://example.org/", true),
@@ -7976,7 +7976,7 @@ mod tests {
     /// addresses by name, IPv4 and IPv6, each with a port and a path; any
     /// other scheme, a user name and any other IPv6 address stay refused.
     #[test]
-    fn a_local_server_s_url_is_an_external_address() {
+    fn local_server_url_external() {
         for href in [
             "http://127.0.0.1:7431/",
             "http://127.0.0.1:7431/report?run=3#jobs",
@@ -8015,7 +8015,7 @@ mod tests {
     /// last a file name with an extension, and no page, anchor, query or
     /// way up.
     #[test]
-    fn a_local_file_is_a_path_of_page_safe_segments_to_a_file_name() {
+    fn local_file_page_safe_path() {
         for href in ["report.csv", "logs/run.txt", "a-b/c_d/run.2026-12-18.log"] {
             assert!(local_file(href), "{href}");
         }
@@ -8043,7 +8043,7 @@ mod tests {
     /// The one rule of a bar's length (records/console-design.md D107), on
     /// the cases the runtime's node test holds (`barWidths`).
     #[test]
-    fn a_bar_is_as_long_as_its_value_s_share_of_the_largest_value() {
+    fn bar_length_follows_value_share() {
         let widths = |values: &[&str]| -> Vec<String> {
             let units: Vec<u128> = values
                 .iter()

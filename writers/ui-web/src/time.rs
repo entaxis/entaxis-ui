@@ -28,7 +28,7 @@ mod tests {
 
     /// The one rule of a span, on the cases the runtime holds (`spanText`).
     #[test]
-    fn a_span_is_its_two_largest_units() {
+    fn span_two_largest_units() {
         let cases: Vec<Json> = serde_json::from_str(include_str!("../tests/span-cases.json"))
             .expect("the cases are JSON");
         for case in &cases {

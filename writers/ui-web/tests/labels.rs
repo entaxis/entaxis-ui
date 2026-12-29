@@ -99,7 +99,7 @@ fn buttons<'h>(html: &'h str, name: &str) -> (&'h str, &'h str) {
 }
 
 #[test]
-fn the_buttons_show_the_texts_of_the_ir_or_the_kits_defaults() {
+fn button_texts_from_ir_defaults() {
     let files =
         ui_web::render(&model(&|_, t| t)).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let html = page(&files);
@@ -118,7 +118,7 @@ fn the_buttons_show_the_texts_of_the_ir_or_the_kits_defaults() {
 /// The writer has no text of its own: with other defaults in the kit's
 /// parameters, a call that names no text shows those.
 #[test]
-fn the_kits_defaults_are_the_only_source_of_the_texts_a_call_leaves() {
+fn kit_defaults_source_call_texts() {
     let m = model(&|name, t| {
         if name.ends_with("kit/ListField.spec") {
             assert!(t.contains("default = \"Add\"") && t.contains("default = \"Remove\""));
@@ -144,7 +144,7 @@ fn the_kits_defaults_are_the_only_source_of_the_texts_a_call_leaves() {
 /// A list whose semantics names no text of its Add button is refused by
 /// name, never shown with a text of the writer's.
 #[test]
-fn a_list_without_the_text_of_a_button_is_refused_by_name() {
+fn list_missing_button_text_refused() {
     for (field, what) in [("addLabel", "adds"), ("removeLabel", "removes")] {
         let m = model(&|name, t| {
             if name.ends_with("kit/ListField.spec") {

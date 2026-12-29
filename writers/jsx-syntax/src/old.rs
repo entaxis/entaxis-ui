@@ -778,7 +778,7 @@ mod tests {
     }
 
     #[test]
-    fn operators_bind_as_the_old_language_binds_them() {
+    fn operators_bind_as_old_language() {
         let same = |a: &str, b: &str| assert_eq!(expression(a), expression(b), "{a}");
         same(
             "a || b && c == d + e * -f.g",
@@ -794,14 +794,14 @@ mod tests {
     }
 
     #[test]
-    fn a_number_has_a_fraction_and_an_exponent() {
+    fn number_fraction_exponent() {
         for number in ["7", "1.5", "1e-6", "2.5e3"] {
             assert_eq!(expression(number), Ok(Expr::Number(number.into())));
         }
     }
 
     #[test]
-    fn a_call_takes_functions_of_one_and_of_two_arguments() {
+    fn call_function_arities() {
         assert_eq!(
             expression("fold(xs, 0, a => x => a)"),
             Ok(Expr::Call(
@@ -817,7 +817,7 @@ mod tests {
     }
 
     #[test]
-    fn a_text_keeps_an_escape_the_old_language_does_not_know() {
+    fn text_keeps_unknown_escape() {
         assert_eq!(expression(r"'a\'\n\q\x41\u{e9}'"), Ok(text("a'\n\\qAé")));
         assert_eq!(literal(r"'a\'\n\q\u0041'"), Some("a'\nqA".into()));
         assert_eq!(literal("'a' + 'b'"), None);
@@ -825,7 +825,7 @@ mod tests {
     }
 
     #[test]
-    fn a_mapping_and_a_list_hold_values() {
+    fn mapping_list_hold_values() {
         assert_eq!(
             expression("[{a: 1.5, 'b-c': []}, true, null]"),
             Ok(Expr::List(vec![
@@ -840,7 +840,7 @@ mod tests {
     }
 
     #[test]
-    fn a_text_over_lines_is_one_line() {
+    fn multiline_text_joins_lines() {
         assert_eq!(lines("\n  one\n\n  two  \n"), "one two");
         assert_eq!(lines(" a "), " a ");
         assert_eq!(lines("a \n b "), "a b ");
@@ -848,7 +848,7 @@ mod tests {
     }
 
     #[test]
-    fn a_template_literal_is_its_texts_and_values() {
+    fn template_literal_texts_values() {
         let items = template_of("<p id={`b-${b.id}\\n`} hidden />");
         let [Item::Element(e)] = items.as_slice() else {
             panic!("{items:?}");
@@ -865,7 +865,7 @@ mod tests {
     }
 
     #[test]
-    fn a_choice_and_a_repetition_hold_several_items() {
+    fn choice_repetition_items() {
         let items = template_of(
             "<Each of={b.xs} as=\"x\">\n  <i />\n  {x}\n</Each>\n<If test=\"b.ok\">\n  yes\n  \
              <Else>\n    no{' '}\n  </Else>\n</If>",
@@ -888,7 +888,7 @@ mod tests {
     }
 
     #[test]
-    fn the_field_block_gives_the_arguments_and_the_local_values() {
+    fn field_block_arguments_lets() {
         let file = read(
             "---\npackage: shelf\nsummary: 'A: b'\nargs:\n  b: any\n  children: html\nlet:\n  \
              n: 'len(b.xs) + ''a'''\nexamples:\n- args:\n  - {}\n  returns: <p />\n---\n{let.n}\n",
@@ -917,7 +917,7 @@ mod tests {
     }
 
     #[test]
-    fn what_has_no_form_is_refused_by_name() {
+    fn unsupported_forms_refused() {
         let (reason, class) = refused("---\npackage: a\nslots:\n  x: y\n---\n<p />");
         assert_eq!(class, Class::Unsupported);
         assert!(reason.starts_with("`slots` of a component"), "{reason}");

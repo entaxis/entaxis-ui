@@ -13,7 +13,7 @@ use common::{answer, assert_check, assert_expected_units, assert_spans, instance
 const DIR: &str = "writers/fixtures/jsx/document";
 
 #[test]
-fn the_screen_reads_into_the_expected_units() {
+fn document_screen_reads_units() {
     let (request, answer) = answer(DIR);
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.problems(&request), Vec::<String>::new());
@@ -25,7 +25,7 @@ fn the_screen_reads_into_the_expected_units() {
 }
 
 #[test]
-fn the_units_check_with_the_read_kit_and_the_page() {
+fn document_units_check_kit_page() {
     let (_, units) = answer(DIR);
     let (_, kit) = answer("kit");
     assert_eq!(kit.diagnostics, vec![]);
@@ -38,7 +38,7 @@ fn the_units_check_with_the_read_kit_and_the_page() {
 /// `level={2}` on a call is an argument bound to the constant 2, and
 /// `level={level}` on the kit's Text is the Binding of `Semantics.level`.
 #[test]
-fn a_level_is_a_natural_constant_or_a_binding_of_semantics() {
+fn level_constant_binding_semantics() {
     let (_, answer) = answer(DIR);
     let unit = instances(&answer.units[0].text);
     let (_, catalog) = &unit["guide_n3_a_level_v"];
@@ -60,7 +60,7 @@ fn a_level_is_a_natural_constant_or_a_binding_of_semantics() {
 }
 
 #[test]
-fn coverage_maps_every_construct_and_keeps_the_summary_as_a_comment() {
+fn coverage_maps_one_comment() {
     let (_, answer) = answer(DIR);
     let (mapped, comments, refused) = answer.coverage.counts();
     assert_eq!(comments, 1);

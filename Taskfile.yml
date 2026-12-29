@@ -47,6 +47,16 @@ tasks:
       - cargo clippy --locked --manifest-path writers/Cargo.toml --target-dir build/writers --all-targets -- -D warnings
       - cargo clippy --locked --manifest-path tools/ui-build/Cargo.toml --target-dir build/ui-build --all-targets -- -D warnings
 
+  writers:lint:names:
+    desc: Enforce zero Opus-riddle Rust test names in writers/ via entaxis-work slop-names
+    cmds:
+      - >-
+        if command -v entaxis-work >/dev/null 2>&1; then
+          entaxis-work slop-names --path writers --kind test --max 0
+        else
+          echo "entaxis-work not installed; skipping writers slop-names check"
+        fi
+
   writers:browser:tools:
     desc: Install the Playwright that package-lock.json pins and its headless Chromium
     internal: true

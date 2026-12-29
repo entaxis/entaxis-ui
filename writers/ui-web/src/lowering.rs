@@ -786,7 +786,7 @@ mod tests {
     }
 
     #[test]
-    fn a_document_path_is_safe_segments_joined_by_slashes() {
+    fn document_path_joins_safe_segments() {
         for ok in ["index", "guides/getting-started", "a_b/c-d/E9"] {
             assert!(document_path(ok), "{ok}");
         }

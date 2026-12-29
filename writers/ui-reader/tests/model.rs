@@ -57,7 +57,7 @@ const TYPE: &str = "  type: ui::ServiceType\n";
 const INPUT: &str = "  input: ui::ServiceInput\n";
 
 #[test]
-fn a_misspelled_field_is_refused_at_its_path() {
+fn misspelled_field_refused_path() {
     assert_eq!(
         refusal(
             TYPE,
@@ -71,7 +71,7 @@ fn a_misspelled_field_is_refused_at_its_path() {
 }
 
 #[test]
-fn a_type_no_model_has_is_refused_at_the_parameter() {
+fn unknown_parameter_type_refused() {
     assert_eq!(
         refusal(
             "  type: ui::ServiceTyp\n",
@@ -86,7 +86,7 @@ fn a_type_no_model_has_is_refused_at_the_parameter() {
 }
 
 #[test]
-fn a_member_no_closed_set_of_the_other_side_has_is_refused() {
+fn unknown_member_refused() {
     assert_eq!(
         refusal(
             INPUT,
@@ -102,7 +102,7 @@ fn a_member_no_closed_set_of_the_other_side_has_is_refused() {
 }
 
 #[test]
-fn a_member_of_a_scopes_phase_is_held_to_its_inline_enum() {
+fn phase_member_checks_inline_enum() {
     assert_eq!(
         refusal(
             TYPE,
@@ -118,7 +118,7 @@ fn a_member_of_a_scopes_phase_is_held_to_its_inline_enum() {
 }
 
 #[test]
-fn values_of_different_kinds_are_refused_as_a_comparison() {
+fn comparison_rejects_mixed_kinds() {
     assert_eq!(
         refusal(
             TYPE,
@@ -134,7 +134,7 @@ fn values_of_different_kinds_are_refused_as_a_comparison() {
 }
 
 #[test]
-fn a_test_is_a_bool_and_an_each_repeats_a_list() {
+fn test_requires_bool_each_list() {
     assert_eq!(
         refusal(
             TYPE,
@@ -158,7 +158,7 @@ fn a_test_is_a_bool_and_an_each_repeats_a_list() {
 }
 
 #[test]
-fn a_use_the_model_lacks_and_a_field_the_use_lacks_are_refused() {
+fn unknown_use_field_refused() {
     assert_eq!(
         refusal(
             TYPE,
@@ -192,7 +192,7 @@ fn a_use_the_model_lacks_and_a_field_the_use_lacks_are_refused() {
 }
 
 #[test]
-fn an_action_the_model_lacks_and_its_arguments_are_refused_by_name() {
+fn unknown_action_arguments_refused() {
     let form = |call: &str| {
         format!(
             "<Column id=\"f\" role=\"group\" control=\"Form\" label=\"Send\" as=\"form\" onSubmit={{{call}}}>\n  <SubmitButton id=\"go\">Go</SubmitButton>\n</Column>\n"
@@ -232,7 +232,7 @@ fn an_action_the_model_lacks_and_its_arguments_are_refused_by_name() {
 }
 
 #[test]
-fn a_call_holds_to_the_parameters_of_the_component_it_calls() {
+fn call_checks_component_parameters() {
     assert_eq!(
         refusal(
             TYPE,
@@ -256,7 +256,7 @@ fn a_call_holds_to_the_parameters_of_the_component_it_calls() {
 /// own diagnostic at that construct; a component that needs none, without
 /// parameters, calls, controls or events, reads as before.
 #[test]
-fn a_request_without_a_model_is_refused_where_a_construct_needs_one() {
+fn request_without_model_refused() {
     let inputs: Vec<File> = common::files("console/screens", ".jsx")
         .into_iter()
         .map(|path| File {
@@ -301,7 +301,7 @@ const INSTANCE: &str = "  instance: ui::ServiceInstance\n";
 /// and in an action's argument too, and one into a `Value` reads its `kind`
 /// or its `items` only (records/console-design.md D117).
 #[test]
-fn every_path_resolves_and_one_into_a_value_reads_its_kind_or_items() {
+fn value_path_reads_kind_items() {
     let entries = |run: &str| {
         format!(
             "<Stack id=\"s\">\n  <Each of={{instance.values}} as=\"entry\">\n    <Paragraph id=\"v\" key={{entry.field}}>{run}</Paragraph>\n  </Each>\n</Stack>\n"
@@ -326,7 +326,7 @@ fn every_path_resolves_and_one_into_a_value_reads_its_kind_or_items() {
 /// A value given for a parameter is of its kind: an action's argument and
 /// a call's attribute.
 #[test]
-fn a_value_of_another_kind_than_its_parameter_is_refused() {
+fn mismatched_argument_kind_refused() {
     assert_eq!(
         refusal(
             TYPE,

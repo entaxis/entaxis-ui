@@ -361,7 +361,7 @@ fn each_link_holds_its_address() {
 /// file beside the unit. Without the declaration the page is refused by the
 /// file's name, at the link's destination.
 #[test]
-fn a_link_to_a_file_is_held_to_the_files_the_build_ships() {
+fn link_file_must_be_shipped() {
     let m = model(&same);
     let shipped = common::resources(&m);
     let paths: Vec<&str> = shipped.iter().map(|f| f.path.as_str()).collect();
@@ -395,7 +395,7 @@ fn a_link_to_a_file_is_held_to_the_files_the_build_ships() {
 /// another scheme, one without a scheme and one whose scheme is written in
 /// capitals are refused by name.
 #[test]
-fn an_address_of_another_scheme_is_refused_by_name() {
+fn foreign_scheme_refused() {
     for address in [
         "ftp://example.org/issues",
         "mailto:issues@example.org",
@@ -426,7 +426,7 @@ fn an_address_of_another_scheme_is_refused_by_name() {
 /// literal of a screen does not, since the slice refuses `&` in a literal
 /// attribute's text.
 #[test]
-fn the_text_of_the_address_is_an_argument_of_the_page() {
+fn address_text_from_page_argument() {
     let files = render(&model(&with_tracker(
         "http://localhost:7431/issues?view=full&from=links#top",
     )));
@@ -446,7 +446,7 @@ fn the_text_of_the_address_is_an_argument_of_the_page() {
 /// literal `"all"` (`address={tracker(id: "all")}`). Where the page's text
 /// is of another scheme the page is refused by name.
 #[test]
-fn an_address_composed_without_a_value_of_a_record_is_written() {
+fn composed_literal_address_written() {
     let of_the_screen = |name: &str, t: String| {
         let t = composed(name, t);
         if name != SCREEN {
@@ -492,7 +492,7 @@ fn an_address_composed_without_a_value_of_a_record_is_written() {
 /// scheme `mailto`, whose address is written as a person's name; a case
 /// above covers the scheme.
 #[test]
-fn the_example_uris_of_rfc_3986_of_another_scheme_are_refused_by_name() {
+fn rfc3986_other_schemes_refused() {
     let written = "http://www.ietf.org/rfc/rfc2396.txt";
     let files = render(&model(&with_tracker(written)));
     let links = page(&files, "links.html");
@@ -534,7 +534,7 @@ fn the_example_uris_of_rfc_3986_of_another_scheme_are_refused_by_name() {
 /// repetition's item, a message and the parameter of the kit's
 /// ExternalLink.
 #[test]
-fn a_value_of_a_record_in_an_external_address_is_refused_as_not_built() {
+fn record_value_external_not_built() {
     let not_built = ("ui-web-unsupported", NOT_BUILT.to_string());
     assert_eq!(
         refusal(&model(&|name, t| {
@@ -573,7 +573,7 @@ fn a_value_of_a_record_in_an_external_address_is_refused_as_not_built() {
 /// page by name. The kit's ExternalLink is given an `href` here in place of
 /// its `external`, so that the screen has one.
 #[test]
-fn an_href_that_holds_a_stored_value_is_a_page_of_the_site() {
+fn href_stored_value_site_page() {
     let template = with_tracker("{id}.html");
     let as_href = |name: &str, t: String| {
         let t = template(name, composed(name, t));

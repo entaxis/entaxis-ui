@@ -177,7 +177,7 @@ fn assert_clear_of_loops(q: &GraphPlaceRequest, p: &GraphPositions) {
 /// one back: the loops nest, each rising above the one before, no two of
 /// their label boxes overlap, and none overlaps a loop's path.
 #[test]
-fn seven_self_loops_of_one_node_keep_their_labels_clear() {
+fn seven_loops_one_node_clear() {
     let q = request(
         3,
         vec![
@@ -220,7 +220,7 @@ fn seven_self_loops_of_one_node_keep_their_labels_clear() {
 /// widen, shared one arc and were refused until D169: they nest, and every
 /// label has its place right of them.
 #[test]
-fn three_self_loops_of_a_lone_node_nest() {
+fn three_loops_nest_lone_node() {
     let q = request(1, vec![link(0, 0, 6), link(0, 0, 6), link(0, 0, 6)]);
     let p = placed(&q);
     assert_eq!((p.layout.columns, p.layout.rows), (1, 1));
@@ -248,7 +248,7 @@ fn three_self_loops_of_a_lone_node_nest() {
 /// labels, which keep clear of each other, of the loops and of the node
 /// above.
 #[test]
-fn seven_self_loops_below_another_row_keep_their_labels_clear() {
+fn seven_loops_below_row_clear() {
     let mut links = vec![link(0, 1, 5), link(1, 2, 5), link(2, 3, 5), link(3, 4, 5)];
     let mut k = 0;
     while k < 7 {
@@ -267,7 +267,7 @@ fn seven_self_loops_below_another_row_keep_their_labels_clear() {
 /// to and from its neighbours: the label stays above the loop's top or the
 /// grid widens; it never lies on the loop.
 #[test]
-fn a_loop_of_seven_labels_keeps_them_off_its_path() {
+fn seven_labels_avoid_loop_path() {
     let q = request(
         3,
         vec![

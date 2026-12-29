@@ -1357,7 +1357,7 @@ mod tests {
     }
 
     #[test]
-    fn a_type_text_parses_into_its_names_and_arguments() {
+    fn type_text_parses_names_args() {
         assert_eq!(parse_type("Text"), Some(TypeRef::named("Text")));
         assert_eq!(
             parse_type("List<ui::ServiceInstance>"),

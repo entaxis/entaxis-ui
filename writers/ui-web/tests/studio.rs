@@ -120,7 +120,7 @@ fn live(page: &str) -> serde_json::Value {
 }
 
 #[test]
-fn the_studio_page_renders_with_its_routes_under_the_studio() {
+fn studio_page_renders_under_studio() {
     let files = ui_web::render(&model()).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, ["studio.html", "app.css", "app.js"]);
@@ -149,7 +149,7 @@ fn the_studio_page_renders_with_its_routes_under_the_studio() {
 /// The uses call the routes' paths as the plans name them, the
 /// placeholder `{type}` a field the nested Query gives from each type.
 #[test]
-fn the_uses_call_the_paths_their_routes_name() {
+fn uses_call_route_paths() {
     let files = ui_web::render(&model()).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let p = live(file(&files, "studio.html"));
     assert_eq!(p["uses"]["types"]["method"], "GET");
@@ -167,7 +167,7 @@ fn the_uses_call_the_paths_their_routes_name() {
 /// (`dev-route`) and the front end's files and directories
 /// (`front-end-route`), the page's own included.
 #[test]
-fn a_path_on_a_held_path_is_refused_by_its_class() {
+fn held_path_refused_by_class() {
     let cases = [
         (
             "types",
@@ -288,7 +288,7 @@ fn a_path_on_a_held_path_is_refused_by_its_class() {
 /// `invalid-route`, also in a model no checker gave. A rooted path, which
 /// the IR takes for other targets, is the writer's alone.
 #[test]
-fn a_path_that_is_no_template_is_an_invalid_route() {
+fn non_template_path_invalid_route() {
     let cases = [
         ("https://elsewhere/types", true, "an absolute URL"),
         ("//elsewhere/types", true, "another host"),

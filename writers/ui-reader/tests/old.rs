@@ -123,7 +123,7 @@ fn refused(args: &str, markup: &str) -> Vec<String> {
 }
 
 #[test]
-fn the_pages_of_the_old_line_become_units_that_check() {
+fn old_pages_become_checked_units() {
     let answer = read(files(OLD, ".jsx"), LEAVE);
     let problems: Vec<_> = answer.diagnostics.iter().map(|d| &d.message).collect();
     assert!(problems.is_empty(), "{problems:#?}");
@@ -173,7 +173,7 @@ fn the_pages_of_the_old_line_become_units_that_check() {
 }
 
 #[test]
-fn what_a_page_shows_is_a_field_of_its_values() {
+fn page_shows_field_values() {
     let view = view(
         "book",
         "<article id={`b-${sh_slug(book.title)}`}>\n  <h2>{book.title}</h2>\n  <If test={book.lent}>\n    \
@@ -191,7 +191,7 @@ fn what_a_page_shows_is_a_field_of_its_values() {
 }
 
 #[test]
-fn an_item_of_a_repetition_has_values_of_its_own() {
+fn repetition_item_own_values() {
     let view = view(
         "books",
         "<ul>\n  <Each of={books} as=\"b\">\n    <li>{b.title}</li>\n  </Each>\n</ul>",
@@ -206,7 +206,7 @@ fn an_item_of_a_repetition_has_values_of_its_own() {
 }
 
 #[test]
-fn what_holds_nothing_goes_and_a_cell_stays() {
+fn empty_node_dropped_cell_kept() {
     let picture = File {
         path: "Picture.jsx".to_string(),
         text: "---\npackage: shelf\nsummary: A picture.\n---\n<div><svg /></div>\n".to_string(),
@@ -230,7 +230,7 @@ fn what_holds_nothing_goes_and_a_cell_stays() {
 }
 
 #[test]
-fn a_component_in_a_sentence_stands_at_its_call() {
+fn inline_component_renders_at_call() {
     let count = File {
         path: "Count.jsx".to_string(),
         text: format!(
@@ -254,7 +254,7 @@ fn a_component_in_a_sentence_stands_at_its_call() {
 }
 
 #[test]
-fn what_the_model_has_no_form_for_is_refused_by_name() {
+fn unmodeled_form_refused_by_name() {
     let cases = [
         (
             "",
@@ -308,7 +308,7 @@ fn what_the_model_has_no_form_for_is_refused_by_name() {
 }
 
 #[test]
-fn the_option_that_leaves_out_names_what_the_files_have() {
+fn omit_option_lists_file_names() {
     let answer = read(vec![card("", "<p>A text</p>")], "svg");
     let messages: Vec<_> = answer.diagnostics.iter().map(|d| &d.message).collect();
     assert_eq!(

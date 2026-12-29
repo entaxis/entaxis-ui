@@ -182,7 +182,7 @@ const FILLED: &str = "<h1 id=\"console.header.title\" class=\"kit-brand\"><img a
                       class=\"ui-brand-name\">Example Co</span></h1>";
 
 #[test]
-fn the_console_with_the_example_overlay_is_its_golden_page() {
+fn console_example_overlay_golden() {
     let m = console(&[]);
     let files = render(&m, OVERLAY);
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
@@ -232,7 +232,7 @@ fn the_console_with_the_example_overlay_is_its_golden_page() {
 /// style sheet the console's with the overlay's tokens in place of the
 /// theme's, in both modes of a page that follows the reader's color scheme.
 #[test]
-fn the_overlay_fills_the_brand_and_lays_its_tokens_and_changes_no_screen() {
+fn overlay_fills_brand_tokens_only() {
     let m = console_of_both_modes(&[]);
     let plain = ui_web::render_with(&m, &on_kinds()).unwrap_or_else(|r| panic!("{}", r.message));
     let branded = render(&m, OVERLAY);
@@ -331,7 +331,7 @@ fn theme_color(name: &str) -> [u64; 3] {
 /// and the tokens both share: each takes a value next to the theme's, and
 /// each custom property of app.css holds the overlay's value.
 #[test]
-fn an_overlay_replaces_every_token_of_the_theme() {
+fn overlay_replaces_every_token() {
     let tokens = theme_tokens();
     let mut unit = String::from("spec 0.1\n\npackage every\n\nuse ui::{Color, Overlay, Token}\n\n");
     let (mut shared, mut light, mut dark) = (Vec::new(), Vec::new(), Vec::new());
@@ -494,7 +494,7 @@ const GLOW: &str = "glow : Token {\n    name = \"accent-glow\"\n    kind = Color
 /// form, a geometry over one mode, a token over both modes and over one too,
 /// and an overlay the model has not, are refused by name.
 #[test]
-fn unknown_tokens_and_wrong_kinds_are_refused_by_name() {
+fn unknown_token_kinds_refused() {
     let cases: [(&str, String, &str); 6] = [
         (
             "    tokens = [glow]",
@@ -557,7 +557,7 @@ fn unknown_tokens_and_wrong_kinds_are_refused_by_name() {
 /// site, of placement Host, no image, or an SVG that would run is refused by
 /// name.
 #[test]
-fn a_raster_logo_is_written_and_an_unsafe_logo_is_refused_by_name() {
+fn raster_logo_written_unsafe_refused() {
     let raster = "probeLogo : Resource {\n    path = \"mark.png\"\n    media = \"image/png\"\n}\n";
     let m = console(&[(
         "writers/fixtures/brand/probe.spec",
@@ -668,7 +668,7 @@ fn a_raster_logo_is_written_and_an_unsafe_logo_is_refused_by_name() {
 /// The overlay's mode is the pages' mode: Dark keeps the dark mode alone.
 /// A brand without a logo shows its name alone.
 #[test]
-fn the_overlay_sets_the_mode_and_a_brand_may_have_no_logo() {
+fn overlay_sets_mode_brand_logo() {
     let m = console(&[(
         "writers/fixtures/brand/probe.spec",
         probe("    brand = \"Example Co\"\n    mode = Dark", ""),
@@ -694,7 +694,7 @@ fn the_overlay_sets_the_mode_and_a_brand_may_have_no_logo() {
 /// refused by name under a brand, as it would show two banners; without a
 /// brand the overlay leaves it as it is.
 #[test]
-fn a_page_shows_one_banner_and_a_header_without_a_brand_is_refused() {
+fn one_banner_requires_brand() {
     let files = render(&figures(&[]), OVERLAY);
     let page = file(&files, "figures.html");
     assert_eq!(page.matches("<header").count(), 1, "{page}");
@@ -744,7 +744,7 @@ fn a_page_shows_one_banner_and_a_header_without_a_brand_is_refused() {
 /// The writer request's option `overlay` names the overlay; another option is
 /// refused by name.
 #[test]
-fn the_writer_reads_the_option_overlay_and_refuses_another() {
+fn writer_reads_overlay_option() {
     let m = console(&[(
         "writers/fixtures/brand/probe.spec",
         probe("    brand = \"Example Co\"", ""),
@@ -785,7 +785,7 @@ fn the_writer_reads_the_option_overlay_and_refuses_another() {
 /// banner over the page of key figures as over a site, and its logo is the
 /// data URL of the resource's bytes (D161).
 #[test]
-fn a_single_file_takes_the_brand_and_its_logo_as_a_data_url() {
+fn single_file_embeds_brand_logo() {
     let single = |m: &Model, overlay: &str| Options {
         output: Output::SingleFile,
         ..options(m, overlay)
@@ -876,7 +876,7 @@ fn hold(files: &[(&str, &[u8])], dir: &str) {
 /// icon, the style sheet declares the family from the file, and nothing else
 /// of the page changes but the face.
 #[test]
-fn an_overlay_ships_the_icon_and_the_font_of_a_face_beside_the_page() {
+fn overlay_ships_face_assets() {
     let m = figures(&[]);
     let files = shipped(&m, SHIPPED, Output::Site);
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
@@ -923,7 +923,7 @@ fn an_overlay_ships_the_icon_and_the_font_of_a_face_beside_the_page() {
 /// A single file holds the icon and the font file as data URLs of their
 /// bytes (records/console-design.md D194) and links nothing beside itself.
 #[test]
-fn a_single_file_holds_the_icon_and_the_font_as_data_urls() {
+fn single_file_embeds_icon_font() {
     let m = figures(&[]);
     let files = shipped(&m, SHIPPED, Output::SingleFile);
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
@@ -969,7 +969,7 @@ fn blocks(name: &str, extra: &str, source: &str) -> String {
 /// A variable font has the weights from `weight` to `heaviest`, and an
 /// italic is a file of its own.
 #[test]
-fn a_font_file_has_its_weights_and_its_style() {
+fn font_file_weights_style() {
     let ttf = "    path = \"example-blocks.ttf\"\n";
     let unit = probe(
         &format!("    fonts = [upright, slanted]\n{BLOCKS}"),
@@ -995,7 +995,7 @@ fn a_font_file_has_its_weights_and_its_style() {
 /// second one of a weight and a style, and an icon that is no image, are
 /// refused by name.
 #[test]
-fn an_unfit_font_file_or_icon_is_refused_by_name() {
+fn unfit_font_icon_refused() {
     let ttf = "    path = \"example-blocks.ttf\"\n    media = \"font/ttf\"\n";
     let one = format!("    fonts = [plain]\n{BLOCKS}");
     let with = |extra: &str, source: &str| format!("{FACE}{}", blocks("plain", extra, source));

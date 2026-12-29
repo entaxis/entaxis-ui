@@ -150,7 +150,7 @@ fn link(name: &str, id: &str, href: &str, fields: &str) -> String {
 /// it, so a child may repeat the local ID of its parent, which 0.6.x
 /// refused; two elements beside each other may not.
 #[test]
-fn an_id_is_unique_in_its_page() {
+fn id_unique_per_page() {
     let nested = [
         ROOT.to_string(),
         element("root", "start", "Column", "    children = [b_body]\n"),
@@ -190,7 +190,7 @@ fn an_id_is_unique_in_its_page() {
 /// element holds (records/console-design.md D218): a list and a row hand it to
 /// their first, and an element whose own ID it is needs none.
 #[test]
-fn a_fragment_is_an_id_as_it_was_written() {
+fn fragment_uses_written_id() {
     let list = |id: &str, fragments: [&str; 2]| {
         [
             ROOT.to_string(),
@@ -251,7 +251,7 @@ fn a_fragment_is_an_id_as_it_was_written() {
 /// `valid_page` 1, a link with a text and children, and 2, a link in a
 /// link; a link of children alone shows them.
 #[test]
-fn a_link_holds_a_text_or_children_and_no_link() {
+fn link_holds_text_or_children() {
     let with = |fields: &str, child: String| {
         [
             ROOT.to_string(),
@@ -291,7 +291,7 @@ fn a_link_holds_a_text_or_children_and_no_link() {
 /// `valid_page` 6 and `eui_route_problem` 1, 4 and 5: a link goes to a
 /// document of the site, never up a directory or to a script.
 #[test]
-fn a_link_goes_to_a_document_of_the_site() {
+fn link_targets_site_document() {
     let to = |href: &str| {
         [
             ROOT.to_string(),
@@ -338,7 +338,7 @@ fn a_destination_by_route_is_refused() {
 /// declare. The IR takes an element's layout by its name; the writer
 /// computes none yet and refuses it by name (D39), so nothing is dropped.
 #[test]
-fn a_layout_is_one_the_model_declares() {
+fn layout_is_model_declared() {
     let unit = |declared: &str| {
         [
             ROOT.to_string(),
@@ -356,7 +356,7 @@ fn a_layout_is_one_the_model_declares() {
 
 /// `valid_page` 7, a slot the page does not have, and 9, an unknown kind.
 #[test]
-fn a_slot_and_a_kind_are_declared_ones() {
+fn slot_kind_must_be_declared() {
     let slot = "body : Body {\n    form = SlotRef\n    slot = one\n}\n\none : SlotRef {\n    name = \"unknown\"\n}\n";
     let (code, message) = refused(slot);
     assert_eq!(code, "ui-web-invalid", "{message}");
@@ -369,7 +369,7 @@ fn a_slot_and_a_kind_are_declared_ones() {
 /// `eui_borrow` 1: a button whose availability is not known to be given is
 /// disabled, and the message beside it shows.
 #[test]
-fn a_button_is_disabled_unless_it_is_available() {
+fn button_disabled_unless_available() {
     let unit = [
         ROOT.to_string(),
         element(

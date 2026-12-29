@@ -259,7 +259,7 @@ fn same_units(old: &ReaderAnswer, draft: &ReaderAnswer, package: &str) {
 /// inline enum becomes the lifted enum `Shelf.state` (G6) and `Text`
 /// becomes `String`; the names resolve alike.
 #[test]
-fn an_embedded_model_answers_as_its_model1() {
+fn embedded_model_matches_model1() {
     let source = "spec 0.1\n\ntype Shelf {\n    label : Text = \"\"\n    state : Open | Closed = Open\n    count : Natural = 0\n    total : Natural = 0\n}\n";
     let checked = check_sources(&[SourceFile {
         name: "shelf.spec".into(),
@@ -307,7 +307,7 @@ fn an_embedded_model_answers_as_its_model1() {
 /// the IR, or another. A type that declares none is refused by the use and
 /// the list.
 #[test]
-fn a_list_left_out_has_the_default_of_its_type() {
+fn omitted_list_uses_type_default() {
     let dir = "writers/fixtures/jsx/rings";
     let screen = common::text(&format!("{dir}/Rings.jsx"));
     let query = "<Query source=\"visitList\"";
@@ -371,7 +371,7 @@ fn a_list_left_out_has_the_default_of_its_type() {
 /// list it leaves out (D198): the checker of `spec 0.3` gives the reader a
 /// literal, as `embed` does.
 #[test]
-fn a_list_left_out_of_a_spec_0_3_use_has_the_default_of_its_type() {
+fn omitted_list_spec03_default() {
     let screen = "---\n\
 summary: The visits of a day.\n\
 ---\n\
@@ -415,7 +415,7 @@ inputMessage=\"bad input: {detail}\">\n    \
 /// an answer the schema `reader-answer` holds valid: every name the reader
 /// resolves is found in the embedded model.
 #[test]
-fn every_reader_directory_reads_its_expected_units_over_an_embedded_model() {
+fn reader_dirs_match_embedded_units() {
     let dirs = [
         ("kit", "writers/fixtures/kit"),
         ("console/screens", "writers/fixtures/console"),
@@ -516,7 +516,7 @@ fn checked_draft_and(with: &[&str], unit: Option<SourceFile>) -> v2::Model {
 /// answers, and the screens over the levels and the systems a model declares
 /// (D235).
 #[test]
-fn the_console_package_holds_the_units_of_its_components() {
+fn console_holds_component_units() {
     const KIT: &str = "writers/fixtures/kit-03";
     const SCREENS: &str = "writers/fixtures/console-03";
     const COMPUTED: &str = "writers/fixtures/jsx/computed";
@@ -634,7 +634,7 @@ fn lost(old: &Json, new: &Json, at: &str) -> Option<String> {
 /// it, and projects to a `spec-model/1` with every one of the original, which
 /// is what a writer of `spec-plugin/3` reads.
 #[test]
-fn the_active_package_keeps_every_frozen_declaration() {
+fn active_keeps_frozen_declarations() {
     let frozen = common::model_of(&[
         "writers/fixtures/model-01",
         "writers/fixtures/console-01/console.spec",
@@ -666,7 +666,7 @@ fn the_active_package_keeps_every_frozen_declaration() {
 /// identity. Only the draft source has to spell that distinction (D73).
 /// Check the same JSX against both arrangements of the declarations.
 #[test]
-fn the_draft_names_only_resolved_root_instances_explicitly() {
+fn draft_names_resolved_instances() {
     let dir = "console/screens";
     let mut previous = common::request(dir);
     for root in [false, true] {

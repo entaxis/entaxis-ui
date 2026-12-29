@@ -12,7 +12,7 @@ use common::{answer, instances, package_in, request};
 use spec_protocol::Severity;
 
 #[test]
-fn every_unit_declares_the_package_of_the_option() {
+fn unit_declares_option_package() {
     for dir in [
         "kit",
         "console/screens",
@@ -45,7 +45,7 @@ fn every_unit_declares_the_package_of_the_option() {
 /// `ui::console`, and the kit's components by their qualified names in
 /// `ui::kit`, which the model of the `--with` sources gives.
 #[test]
-fn a_call_names_its_own_package_bare_and_another_qualified() {
+fn call_package_bare_or_qualified() {
     let (_, answer) = answer("console/screens");
     let mut own = 0;
     let mut kit = 0;
@@ -77,7 +77,7 @@ fn a_call_names_its_own_package_bare_and_another_qualified() {
 /// their package, then in the root package. The console's transport lies in
 /// `ui::console`, so screens read into another package do not see it.
 #[test]
-fn a_source_and_an_action_resolve_in_the_units_package_then_the_root() {
+fn source_action_package_then_root() {
     let mut request = request("console/screens");
     request
         .options
@@ -100,7 +100,7 @@ fn a_source_and_an_action_resolve_in_the_units_package_then_the_root() {
 }
 
 #[test]
-fn a_request_without_the_option_is_refused() {
+fn request_requires_package_option() {
     let mut request = request("console/screens");
     request.options.clear();
     let answer = ui_reader::read(&request);
@@ -120,7 +120,7 @@ fn a_request_without_the_option_is_refused() {
 }
 
 #[test]
-fn a_name_that_is_no_package_of_the_units_is_refused() {
+fn unknown_package_name_refused() {
     for (name, why) in [
         ("", "is no package name"),
         ("a b", "is no package name"),

@@ -81,7 +81,7 @@ fn render() -> Vec<WrittenFile> {
 }
 
 #[test]
-fn the_figures_page_is_its_golden_page() {
+fn figures_page_matches_golden() {
     let files = render();
     let out = root().join("build/writers/ui-web/figures-page");
     std::fs::create_dir_all(&out).expect("the review directory");
@@ -118,7 +118,7 @@ fn between<'t>(page: &'t str, open: &str, close: &str) -> &'t str {
 /// test opens from a file:// URL; `UI_WEB_BLESS=1` writes it anew. A page
 /// with live bindings is refused (tests/console.rs).
 #[test]
-fn the_figures_page_as_a_single_file_holds_the_style_sheet_and_the_runtime() {
+fn single_file_holds_style_runtime() {
     let mut request = WriterRequest::new("ui-web", model(&|_, t| t));
     request
         .options
@@ -173,7 +173,7 @@ fn the_figures_page_as_a_single_file_holds_the_style_sheet_and_the_runtime() {
 /// Each figure is a row of the kit's variants in its order, its trend with
 /// its tone; each badge carries its tone, the one without a tone neutral.
 #[test]
-fn figures_and_badges_carry_their_variants_and_tones() {
+fn figures_badges_hold_variants_tones() {
     let files = render();
     let html = page(&files);
     for fragment in [
@@ -199,7 +199,7 @@ fn figures_and_badges_carry_their_variants_and_tones() {
 /// tone and any other value the default: the read unit's argument `ok` set
 /// to `loud` shows the neutral tone.
 #[test]
-fn a_tone_that_is_none_of_the_four_takes_the_kits_default() {
+fn unknown_tone_takes_kit_default() {
     let edit = |n: &str, t: String| {
         if n.ends_with("Figures.spec") {
             t.replacen("literal = \"ok\"", "literal = \"loud\"", 1)

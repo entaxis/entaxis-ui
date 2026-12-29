@@ -147,7 +147,7 @@ fn answer_of(request: &WriterRequest, what: &str) -> WriterAnswer {
 }
 
 #[test]
-fn serves_the_writer_ui_web_and_the_reader_jsx() {
+fn serves_writer_web_reader_jsx() {
     assert_eq!(spec_ui::WRITERS, ["ui-web"]);
     assert_eq!(spec_ui::READERS, ["jsx"]);
 }
@@ -199,7 +199,7 @@ fn console_model(service: &str) -> Model {
 }
 
 #[test]
-fn ui_web_without_a_page_writes_nothing() {
+fn ui_web_writes_nothing() {
     for (fixture, text, _) in FIXTURES {
         let request = writer_request("ui-web", model(text));
         let answer = answer_of(&request, fixture);
@@ -223,7 +223,7 @@ fn ui_web_without_a_page_writes_nothing() {
 /// routes.json; todo-demo declares no `Api` and serves nothing, its request
 /// carries no table, and the writer refuses it.
 #[test]
-fn ui_web_writes_the_console_on_the_route_table_of_its_request() {
+fn ui_web_writes_route_table() {
     let mut request = writer_request("ui-web", console_model(FIXTURES[0].1));
     request.routes = Some(common::table(
         &[
@@ -282,7 +282,7 @@ type Shelf {
 /// calls no writer of `protocol = 1` on such a model (`unsupported-protocol`,
 /// `Version::model_problems`, `docs/plugins.md` §6.1).
 #[test]
-fn a_query_and_a_quantifier_reach_the_writer() {
+fn query_quantifier_reach_writer() {
     let model = model(BATCH_2B);
     let problems = Version::V1.model_problems(&model);
     assert!(
@@ -315,7 +315,7 @@ type Shelf {
 /// §6.2), while a request of `spec-plugin/3` carries it to the writer, which
 /// answers it.
 #[test]
-fn the_index_of_a_list_reaches_the_writer_over_spec_plugin_3_only() {
+fn index_reaches_writer_plugin3() {
     let model = model(LIST_INDEX);
     for old in [Version::V1, Version::V2] {
         let problems = old.model_problems(&model);
@@ -340,7 +340,7 @@ fn the_index_of_a_list_reaches_the_writer_over_spec_plugin_3_only() {
 /// PNG as a binary file, base64 on the wire, valid against the
 /// writer-answer schema of `/3`, and the SVG in the page.
 #[test]
-fn a_picture_reaches_the_writer_as_a_resource_and_comes_back_as_a_binary_file() {
+fn picture_resource_returns_binary() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut names: Vec<String> = std::fs::read_dir(root.join("writers/fixtures/model-01"))
         .expect("writers/fixtures/model-01")
@@ -393,7 +393,7 @@ fn a_picture_reaches_the_writer_as_a_resource_and_comes_back_as_a_binary_file() 
 /// `digest` of its request, and the page whose entry takes the model it is
 /// built from shows that digest, `sha256:` and 64 hexadecimal digits.
 #[test]
-fn the_digest_of_a_request_reaches_the_page_that_shows_it() {
+fn request_digest_reaches_page() {
     let model = with_model(&[
         "writers/fixtures/model-01",
         "writers/fixtures/kit",
@@ -438,7 +438,7 @@ fn the_digest_of_a_request_reaches_the_page_that_shows_it() {
 /// time alone and gets neither
 /// (`ui_web_writes_the_console_on_the_route_table_of_its_request`).
 #[test]
-fn a_live_graph_comes_back_with_the_layout_module_the_program_carries() {
+fn live_graph_returns_layout_module() {
     let mut with = vec![
         "writers/fixtures/model-01",
         "writers/fixtures/kit",
@@ -500,7 +500,7 @@ fn schema_4(stem: &str) -> Value {
 /// its instances from `spec-service/4` on the default table's paths. The
 /// program still answers `/3` beside it.
 #[test]
-fn ui_web_answers_a_writer_request_of_spec_plugin_4() {
+fn ui_web_answers_writer_plugin4() {
     assert_eq!(spec_ui::PROTOCOL_4, Version::V4);
     let model = spec_model::v2::embed(&console_model(FIXTURES[0].1)).expect("it embeds");
     let mut request = spec_protocol::v4::WriterRequest::new("ui-web", model);
@@ -594,7 +594,7 @@ fn another_protocol_is_refused() {
 /// `spec-plugin/1` or `spec-plugin/2`, which spec writes to a declaration of
 /// `protocol = 1` or `2`, is refused before anything else of it is read.
 #[test]
-fn a_request_of_an_earlier_version_is_refused() {
+fn earlier_version_request_refused() {
     assert_eq!(PROTOCOL, Version::V3);
     for old in [Version::V1, Version::V2] {
         let writer = WriterRequest::of_version(old, "ui-web", model(FIXTURES[1].1));
@@ -700,7 +700,7 @@ fn reader_answer(request: &ReaderRequest, what: &str) -> ReaderAnswer {
 }
 
 #[test]
-fn the_reader_jsx_reads_the_console_screens() {
+fn reader_jsx_reads_console_screens() {
     let inputs = SCREENS
         .iter()
         .map(|(name, text)| File {
@@ -745,7 +745,7 @@ fn the_reader_jsx_reads_the_console_screens() {
 /// that do not check alone) reaches the reader as `model: null`, and the
 /// reader refuses the screens with its own diagnostic (S-4).
 #[test]
-fn the_reader_jsx_refuses_the_screens_without_a_model() {
+fn reader_jsx_requires_model() {
     let inputs = SCREENS
         .iter()
         .map(|(name, text)| File {

@@ -102,7 +102,7 @@ fn rows(page: &str, key: &str) -> Vec<[String; 3]> {
 }
 
 #[test]
-fn a_page_shows_the_values_a_system_and_its_variants_declare() {
+fn page_shows_declared_values() {
     let answer = answer(&|_, text| text);
     let page = page(&answer);
     let golden = root().join(GOLDEN);
@@ -147,7 +147,7 @@ fn a_page_shows_the_values_a_system_and_its_variants_declare() {
 
 /// A value of the page follows the one of the model.
 #[test]
-fn a_value_changed_in_the_model_is_changed_on_the_page() {
+fn model_change_updates_page() {
     let answer = answer(&|name, text| match name {
         MODEL => text.replace("power: Number = 2200;", "power: Number = 1800;"),
         _ => text,
@@ -156,7 +156,7 @@ fn a_value_changed_in_the_model_is_changed_on_the_page() {
 }
 
 #[test]
-fn a_name_the_model_has_not_is_refused_with_the_names_it_has() {
+fn unknown_name_lists_choices() {
     for (from, to, why) in [
         (
             "key: \"kettle\";\n    system: \"kettle::Kettle\";",
@@ -186,7 +186,7 @@ fn a_name_the_model_has_not_is_refused_with_the_names_it_has() {
 }
 
 #[test]
-fn a_value_that_is_an_expression_is_refused_by_its_param() {
+fn expression_value_param_refused() {
     let answer = answer(&|name, text| match name {
         MODEL => text.replace("volume: 0.0005", "volume: 0.001 / 2"),
         _ => text,
@@ -202,7 +202,7 @@ fn a_value_that_is_an_expression_is_refused_by_its_param() {
 /// A level is the record that spec makes of a system that refines another,
 /// and a request carries none yet.
 #[test]
-fn a_level_is_refused_until_a_request_carries_its_record() {
+fn level_waits_for_record() {
     let refused = refusal(SCREEN, "\"List<ui::System>\"", "\"List<ui::Level>\"");
     assert!(refused.starts_with("ui-web-unsupported: "), "{refused}");
     let why = "the parameter `kettles` of type List<ui::Level>: the request carries no record of \

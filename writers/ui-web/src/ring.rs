@@ -182,7 +182,7 @@ mod tests {
     /// The one rule of an arc, on the cases the runtime's node test holds
     /// (`ringArcs`, `ringTotal`).
     #[test]
-    fn the_arcs_of_a_ring_fill_it() {
+    fn ring_arcs_fill_ring() {
         let of = |values: &[&str]| -> Vec<String> {
             arcs(&units(values))
                 .into_iter()
@@ -208,7 +208,7 @@ mod tests {
     }
 
     #[test]
-    fn the_sum_is_written_as_a_number_is() {
+    fn ring_sum_written_number() {
         assert_eq!(total(&units(&["2", "1", "1"])), "4");
         assert_eq!(total(&units(&["1.5", "0.25"])), "1.75");
         assert_eq!(total(&units(&["0.5", "0.5"])), "1");

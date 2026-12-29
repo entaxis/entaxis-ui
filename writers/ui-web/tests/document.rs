@@ -123,7 +123,7 @@ fn live(page: &str) -> serde_json::Value {
 const GUIDE: &str = "docs/guide.html";
 
 #[test]
-fn the_guide_page_renders_its_document_kinds() {
+fn guide_page_renders_kinds() {
     let files = render_guide();
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, [GUIDE, "app.css", "app.js"]);
@@ -164,7 +164,7 @@ fn the_guide_page_is_static() {
 
 /// Its headings are h1 to h6 in order, one per level.
 #[test]
-fn the_guide_page_has_a_heading_of_every_level_in_order() {
+fn guide_page_heading_levels() {
     let files = render_guide();
     let page = body(file(&files, GUIDE));
     let mut at = 0;
@@ -267,7 +267,7 @@ fn leveled(kind: &str, level: &str) -> String {
 }
 
 #[test]
-fn a_heading_takes_its_tag_from_its_level() {
+fn heading_tag_from_level() {
     for n in 1..=6 {
         let level = n.to_string();
         assert_eq!(
@@ -296,7 +296,7 @@ fn a_heading_takes_its_tag_from_its_level() {
 }
 
 #[test]
-fn a_level_outside_1_to_6_or_off_a_heading_is_refused_by_name() {
+fn heading_level_range_refused() {
     for (level, given) in [
         ("0", "the natural 0"),
         ("7", "the natural 7"),
@@ -426,7 +426,7 @@ fn lists_are_ol_and_ul_of_li() {
 /// own, a paragraph, a heading; or their runs, which a slot gives them as a
 /// body, and the page is the same.
 #[test]
-fn a_list_item_and_the_details_of_a_term_hold_elements_or_runs() {
+fn list_item_holds_content() {
     let sorts = || {
         El(
             "UnorderedList",
@@ -550,7 +550,7 @@ fn a_list_item_and_the_details_of_a_term_hold_elements_or_runs() {
 }
 
 #[test]
-fn a_quote_is_a_blockquote_of_its_runs() {
+fn quote_renders_blockquote() {
     assert_eq!(
         rendered(
             "a quote",
@@ -580,7 +580,7 @@ fn a_quote_is_a_blockquote_of_its_runs() {
 }
 
 #[test]
-fn a_list_holds_list_items_and_an_item_stands_in_a_list() {
+fn list_holds_list_items() {
     let cases = [
         (
             "a paragraph in a list",
@@ -646,7 +646,7 @@ fn row<'a>(id: &'a str, cells: &[(&'a str, &'a str, &'a str)]) -> Node<'a> {
 }
 
 #[test]
-fn a_table_has_its_caption_a_head_of_header_rows_and_a_body() {
+fn table_caption_head_body() {
     let table = El(
         "Table",
         "t",
@@ -691,7 +691,7 @@ fn a_table_has_its_caption_a_head_of_header_rows_and_a_body() {
 }
 
 #[test]
-fn a_table_holds_its_caption_first_and_rows_of_cells() {
+fn table_caption_precedes_rows() {
     let cases = [
         (
             "a caption after a row",
@@ -810,7 +810,7 @@ fn runs_page(kind: &str, runs: &[InlineRun]) -> String {
 }
 
 #[test]
-fn inline_runs_are_em_strong_code_and_a_around_their_text() {
+fn inline_runs_render_forms() {
     let runs = [
         run("Plain", "Read "),
         run("Emphasis", "this"),
@@ -836,7 +836,7 @@ fn inline_runs_are_em_strong_code_and_a_around_their_text() {
 /// A literal is text: nothing in it is read as markup, until the lowering
 /// of a document, which refuses such text, writes structured runs.
 #[test]
-fn a_literal_with_markup_characters_stays_literal() {
+fn literal_markup_stays_escaped() {
     let text = "*a* _b_ `c` [d](e.html) <f> \\g";
     assert_eq!(
         rendered(
@@ -855,7 +855,7 @@ fn a_literal_with_markup_characters_stays_literal() {
 }
 
 #[test]
-fn inline_forms_where_they_cannot_stand_are_refused_by_name() {
+fn misplaced_inline_forms_refused() {
     let link = InlineRun {
         form: "Link",
         text: "guide",
@@ -929,7 +929,7 @@ fn link_to(field: &str, value: &str) -> String {
 }
 
 #[test]
-fn an_external_address_opens_with_noopener_and_no_target() {
+fn external_link_noopener() {
     for address in [
         "https://example.org",
         "https://docs.example.org:8443/guide/start.html?lang=en#top",
@@ -955,7 +955,7 @@ fn an_external_address_opens_with_noopener_and_no_target() {
 }
 
 #[test]
-fn an_external_address_that_is_no_absolute_http_url_is_refused_by_name() {
+fn external_address_requires_http_url() {
     for address in [
         "javascript:alert(1)",
         "//example.org",
@@ -1003,7 +1003,7 @@ fn code_block(role: &str, language: &str, code: &str) -> String {
 }
 
 #[test]
-fn a_code_block_names_its_language_in_the_class_of_its_code() {
+fn code_block_language_class() {
     for language in ["rust", "c++", "objective-c"] {
         assert_eq!(
             rendered(language, &code_block("Code", language, "fn main() {\n}")),
@@ -1015,7 +1015,7 @@ fn a_code_block_names_its_language_in_the_class_of_its_code() {
 }
 
 #[test]
-fn a_language_that_is_unsafe_or_off_a_code_block_is_refused_by_name() {
+fn unsafe_code_language_refused() {
     for language in ["rust lang", "\"><script>", "-x", "ruby/rails"] {
         let r = refused(language, &code_block("Code", language, "x"));
         assert_eq!(r.code, "ui-web-invalid", "{language}: {}", r.message);
@@ -1098,7 +1098,7 @@ probe_sem : Semantics {{
 }
 
 #[test]
-fn a_page_below_the_site_root_goes_up_to_the_style_sheet_runtime_and_documents() {
+fn nested_page_reaches_shared_assets() {
     let unit = links_page(
         "docs/guide/start.html",
         &["index.html", "docs/next.html#top", "#top"],
@@ -1130,7 +1130,7 @@ fn a_page_below_the_site_root_goes_up_to_the_style_sheet_runtime_and_documents()
 }
 
 #[test]
-fn a_page_file_that_is_no_document_of_the_site_is_refused_by_name() {
+fn page_file_outside_site_refused() {
     for file_name in [
         "a.b/c.html",
         "a/.html",

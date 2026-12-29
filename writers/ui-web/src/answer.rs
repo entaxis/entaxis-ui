@@ -382,7 +382,7 @@ mod tests {
     }
 
     #[test]
-    fn a_default_takes_the_form_an_answer_gives_its_value() {
+    fn default_takes_answer_form() {
         let text = named("Text", vec![]);
         let list = named("List", vec![text.clone()]);
         let map = named("Map", vec![text.clone(), text.clone()]);

@@ -85,7 +85,7 @@ fn live(html: &str) -> serde_json::Value {
 }
 
 #[test]
-fn the_tones_page_is_its_golden_page() {
+fn tones_page_matches_golden() {
     let files = render(&|_, t| t).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let out = root().join("build/writers/ui-web/tones-page");
     std::fs::create_dir_all(&out).expect("the review directory");
@@ -109,7 +109,7 @@ fn the_tones_page_is_its_golden_page() {
 /// its case in the page's HTML; the live badge's binding holds the value's
 /// parts and the mapping, its cases and its default.
 #[test]
-fn a_known_value_takes_its_tone_when_built_and_a_live_one_carries_the_mapping() {
+fn tone_badge_build_live_mapping() {
     let files = render(&|_, t| t).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let html = page(&files);
     assert!(
@@ -135,7 +135,7 @@ fn a_known_value_takes_its_tone_when_built_and_a_live_one_carries_the_mapping() 
 /// A value no case names takes the default, built or live alike: the kit's
 /// own mapping makes a tone name its tone and any other value neutral.
 #[test]
-fn a_value_no_case_names_takes_the_default() {
+fn unknown_value_takes_default() {
     let edit = |n: &str, t: String| {
         if n.ends_with("Tones.spec") {
             t.replacen("literal = \"Closed\"", "literal = \"Paused\"", 1)
@@ -154,7 +154,7 @@ fn a_value_no_case_names_takes_the_default() {
 /// A mapping that names a tone that is none of the four, a value twice, no
 /// default, or an entry without its `=` is refused by name.
 #[test]
-fn a_mapping_that_is_no_mapping_of_tones_is_refused_by_name() {
+fn invalid_tone_mapping_refused() {
     for (mapping, why) in [
         (
             "Absent=warn, Open=loud, *=neutral",

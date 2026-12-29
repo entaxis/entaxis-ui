@@ -171,7 +171,7 @@ fn the_machine_page_renders_its_graph() {
 /// among them), each named by the kit's messages; the marks are the
 /// simulation's, bound for the runtime.
 #[test]
-fn the_graph_is_drawn_and_its_marks_are_live() {
+fn graph_drawn_with_live_marks() {
     let files = render(&checked(&|_, t| t).unwrap_or_else(|e| panic!("{e:#?}")));
     let page = file(&files, "machines.html");
     let template = page.find("<template").expect("the Query's template");
@@ -227,7 +227,7 @@ fn the_graph_is_drawn_and_its_marks_are_live() {
 /// A state mark known when the page is built is the indices of transitions
 /// (D168): the list of the graph's edges, records, is refused by name.
 #[test]
-fn a_state_mark_of_records_is_refused() {
+fn record_state_mark_refused() {
     let model = checked(&|name, t| {
         if name.ends_with("fixtures/machine/Machines.spec") {
             t.replace(
@@ -272,7 +272,7 @@ fn a_known_mark_is_written() {
 /// runtime (D125): a writer that does not carry it refuses such a graph by
 /// name (D165).
 #[test]
-fn a_live_graph_is_refused_by_name() {
+fn live_graph_refused_by_name() {
     let model = checked(&|name, t| {
         if name.ends_with("jsx/machine/transport.spec") {
             t.replace(
@@ -303,7 +303,7 @@ fn a_live_graph_is_refused_by_name() {
 /// page that draws a graph known at run time alone: the machine page draws
 /// its graphs when it is built, so nothing joins its files (D165).
 #[test]
-fn a_graph_known_when_built_ships_no_layout_module() {
+fn built_graph_ships_no_layout() {
     let options = ui_web::Options {
         layout: Some(ui_web::LayoutModule {
             glue: "export async function init(source) {}\n",
@@ -321,7 +321,7 @@ fn a_graph_known_when_built_ships_no_layout_module() {
 /// The layout library refuses a grid whose node labels need a pitch above
 /// 112 units (0.6.x `graph_limits`, reason `pitch-limit`), by name.
 #[test]
-fn an_unsupported_graph_is_refused_by_its_reason() {
+fn unsupported_graph_refused_reason() {
     let model = checked(&|name, t| {
         if name.ends_with("jsx/machine/service.spec") {
             t.replace("Published", "PublishedEverywhere")
@@ -338,7 +338,7 @@ fn an_unsupported_graph_is_refused_by_its_reason() {
 /// The IR decides that a Graph names its nodes, its initial node and its
 /// edges: a Diagram without one of the three messages does not check.
 #[test]
-fn a_diagram_names_its_nodes_and_edges() {
+fn diagram_names_nodes_edges() {
     let errors = checked(&|name, t| {
         if name.ends_with("kit/MachineGraph.spec") {
             t.replace(", kitMachineGraph_n0_edgeMessage, ", ", ")

@@ -353,7 +353,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_cir_document_is_an_object_whose_first_key_is_format() {
+    fn cir_document_starts_format() {
         assert!(cir_document(br#"{"format": "cir/1", "name": "m"}"#));
         assert!(cir_document(b"\n  {\n  \"format\" :\"cir/1\"}"));
         assert!(!cir_document(br#"{"name": "m", "format": "cir/1"}"#));
@@ -364,7 +364,7 @@ mod tests {
     }
 
     #[test]
-    fn a_digest_is_the_sha256_of_the_bytes() {
+    fn digest_is_sha256_bytes() {
         assert_eq!(
             digest(b""),
             "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"

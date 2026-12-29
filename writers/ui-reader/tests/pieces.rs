@@ -53,7 +53,7 @@ fn read_inputs(piece: &str, inputs: Vec<File>) -> (ReaderRequest, ReaderAnswer) 
 }
 
 #[test]
-fn the_screens_read_into_the_expected_units() {
+fn screens_read_expected_units() {
     for piece in PIECES {
         let (request, answer) = read(piece);
         assert_eq!(answer.diagnostics, vec![], "{piece}");
@@ -70,7 +70,7 @@ fn the_screens_read_into_the_expected_units() {
 }
 
 #[test]
-fn the_units_check_with_the_read_kit_the_model_and_the_pages() {
+fn units_check_model_pages() {
     let (_, kit) = common::answer("kit");
     assert_eq!(kit.diagnostics, vec![]);
     for piece in PIECES {
@@ -103,7 +103,7 @@ fn problem(piece: &str, args: &str, body: &str) -> String {
 /// A list, a set and a map fit a parameter by what they hold (D242): the types
 /// stand whole in the refusal, and one that is not known is taken.
 #[test]
-fn a_list_of_another_type_is_refused_by_name() {
+fn list_type_mismatch_refused() {
     let refused = |given: &str, declared: &str| {
         let screen = |name: &str, args: &str, body: &str| File {
             path: format!("{name}.jsx"),
@@ -155,7 +155,7 @@ fn a_list_of_another_type_is_refused_by_name() {
 
 /// An Image names a resource of the model (D177).
 #[test]
-fn an_image_of_no_resource_is_refused_by_name() {
+fn image_resource_refused() {
     let (_, answer) = read("pictures");
     let unit = instances(&answer.units[0].text);
     let sources: Vec<&str> = unit
@@ -178,7 +178,7 @@ fn an_image_of_no_resource_is_refused_by_name() {
 /// A Stage names the script of its drawing, a resource of the model, says in
 /// words what the page has to say without it, and holds nothing else (D236).
 #[test]
-fn a_stage_without_its_script_or_its_words_is_refused_by_name() {
+fn stage_script_words_refused() {
     let given = [
         ("label", "label=\"L\""),
         ("about", "about=\"A\""),
@@ -221,7 +221,7 @@ fn a_stage_without_its_script_or_its_words_is_refused_by_name() {
 /// A count of a value (D178) counts the items of a list, or the values a
 /// field has in them, and the value is one of their kind.
 #[test]
-fn a_count_of_a_value_is_typed_by_the_items_it_counts() {
+fn count_typed_by_items() {
     let args = "args:\n  parts: List<atlas::Part>\n";
     let of = |e: &str| {
         problem(

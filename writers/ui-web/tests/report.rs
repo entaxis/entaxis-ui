@@ -159,7 +159,7 @@ fn production(html: &str) -> String {
 }
 
 #[test]
-fn the_report_page_renders_its_landmarks_meters_and_bars() {
+fn report_shows_landmarks_meters_bars() {
     let files = render();
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, ["report.html", "app.css", "app.js"]);
@@ -188,7 +188,7 @@ fn the_report_page_renders_its_landmarks_meters_and_bars() {
 /// main content and its content information lie side by side, in that
 /// order, the set of links in the banner, and there is one `main`.
 #[test]
-fn the_landmarks_are_their_elements_and_the_page_has_one_main() {
+fn landmark_elements_single_main() {
     let files = render();
     let page = file(&files, "report.html");
     let html = body(page);
@@ -211,7 +211,7 @@ fn the_landmarks_are_their_elements_and_the_page_has_one_main() {
 /// The kit's headings reach every level: Heading is h1 and SectionHeading
 /// writes the level its call gives, 2 to 6.
 #[test]
-fn the_kit_writes_headings_of_every_level() {
+fn kit_writes_heading_levels() {
     let files = render();
     let html = production(body(file(&files, "report.html")));
     let mut levels = Vec::new();
@@ -229,7 +229,7 @@ fn the_kit_writes_headings_of_every_level() {
 /// the page is built; the call that leaves out `low`, `high` and `optimum`
 /// writes none of them.
 #[test]
-fn a_meter_is_named_and_leaves_out_the_numbers_its_call_leaves_out() {
+fn meter_name_omits_numbers() {
     let files = render();
     let html = body(file(&files, "report.html"));
     let meter = |id: &str| -> &str {
@@ -265,7 +265,7 @@ fn a_meter_is_named_and_leaves_out_the_numbers_its_call_leaves_out() {
 /// of the largest value. A list of live bars is marked for the runtime and
 /// its fills carry no length.
 #[test]
-fn a_bar_list_is_an_ordered_list_whose_bars_are_measured() {
+fn bar_list_ordered_measured() {
     let files = render();
     let page = file(&files, "report.html");
     let html = body(page);
@@ -381,7 +381,7 @@ fn refused(result: Result<Vec<WrittenFile>, ui_web::Refusal>, code: &str, says: 
 /// another, a Header or a Footer only in a page with a Main, and none of
 /// them is known only at run time (D106). A Navigation may lie in a Header.
 #[test]
-fn the_landmarks_of_a_page_are_held_to_their_rules() {
+fn page_landmarks_checked() {
     let ok = probe(
         &["top", "body"],
         &(landmark("top", "Header", &["links"])
@@ -444,7 +444,7 @@ fn the_landmarks_of_a_page_are_held_to_their_rules() {
 /// place that an address names before the page is filled, so neither a text
 /// from the data nor a place that the data shows has one.
 #[test]
-fn a_fragment_known_only_at_run_time_is_refused() {
+fn runtime_fragment_refused() {
     let place = el("place", "Column", "    fragment = place_f\n");
     probe(&["place"], &(place.clone() + &runs("place_f", "jobs")))
         .unwrap_or_else(|r| panic!("{}", r.message));
@@ -523,7 +523,7 @@ fn a_label_is_written_or_refused() {
 /// optional point and at most nine digits after it, its min no more than
 /// its max; and a meter's numbers belong to a meter alone (D105).
 #[test]
-fn a_meter_is_held_to_its_numbers_and_its_name() {
+fn meter_numbers_name_checked() {
     let meter = |fields: &str, label: bool| {
         let mut units = el(
             "m",
@@ -603,7 +603,7 @@ fn a_meter_is_held_to_its_numbers_and_its_name() {
 /// A bar list holds bars and is named by its label; a bar lies in a bar
 /// list and has its label and its value, a number (D107).
 #[test]
-fn a_bar_list_and_its_bars_are_held_to_their_structure() {
+fn bar_list_structure_checked() {
     let bar = |name: &str, value: Option<&str>, label: bool| {
         let mut fields = String::new();
         if label {
@@ -682,7 +682,7 @@ fn a_bar_list_and_its_bars_are_held_to_their_structure() {
 /// when the model declares it a `std::core::Resource` of placement
 /// Product, refused by name when it does not.
 #[test]
-fn a_link_to_a_file_is_held_to_the_files_the_build_ships() {
+fn link_targets_shipped_files() {
     let link = |href: &str| {
         let mut units = el(
             "a",
@@ -719,7 +719,7 @@ fn a_link_to_a_file_is_held_to_the_files_the_build_ships() {
 /// a record, here an element's `txet`, or of a page's arguments, `titel`,
 /// is refused by the check by its name, at its place.
 #[test]
-fn a_misspelled_key_of_build_time_data_is_refused_by_name_at_its_place() {
+fn misspelled_data_key_refused() {
     let mut units = el("p", "Text", "    txet = p_t\n");
     units.push_str(&runs("p_t", "text"));
     let unit =

@@ -132,7 +132,7 @@ fn editors(program: &Json) -> Vec<&Json> {
 }
 
 #[test]
-fn the_editor_page_renders_as_its_golden_file() {
+fn editor_page_golden_file() {
     let files = render(&checked(&|_, t| t).unwrap_or_else(|e| panic!("{e:#?}")));
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, ["editor.html", "app.css", "app.js"]);
@@ -156,7 +156,7 @@ fn the_editor_page_renders_as_its_golden_file() {
 }
 
 #[test]
-fn a_code_editor_is_a_textarea_under_its_overlay_beside_its_gutter_above_its_list() {
+fn code_editor_dom_layout() {
     let page = text("writers/ui-web/tests/golden/editor-page/editor.html");
     let program = live(&page);
     let found = editors(&program);
@@ -229,7 +229,7 @@ fn a_code_editor_is_a_textarea_under_its_overlay_beside_its_gutter_above_its_lis
 }
 
 #[test]
-fn a_code_view_shows_its_lines_in_a_named_frame_described_by_its_markers() {
+fn code_view_named_frame_markers() {
     let page = text("writers/ui-web/tests/golden/editor-page/editor.html");
     let markup = page.as_str();
     assert!(markup.contains(
@@ -255,7 +255,7 @@ fn a_code_view_shows_its_lines_in_a_named_frame_described_by_its_markers() {
 }
 
 #[test]
-fn the_editors_bind_their_markers_lines_and_file_live_and_their_tab_key_when_the_page_is_built() {
+fn editors_bind_live_attributes() {
     let page = text("writers/ui-web/tests/golden/editor-page/editor.html");
     let program = live(&page);
     let found = editors(&program);
@@ -328,7 +328,7 @@ fn drafts(program: &Json) -> Vec<&Json> {
 }
 
 #[test]
-fn a_text_field_and_a_code_editor_take_their_first_text_from_the_data() {
+fn editors_initial_text_from_data() {
     let page = text("writers/ui-web/tests/golden/editor-page/editor.html");
     let program = live(&page);
     let found = drafts(&program);
@@ -365,7 +365,7 @@ fn a_text_field_and_a_code_editor_take_their_first_text_from_the_data() {
 /// A Choice takes its first option from the data as a field its first text
 /// (D244): the binding and the note stand on its fieldset.
 #[test]
-fn a_choice_takes_its_first_option_from_the_data() {
+fn choice_initial_option_data() {
     let page = text("writers/ui-web/tests/golden/editor-page/editor.html");
     let program = live(&page);
     let verdict = drafts(&program)[2].clone();
@@ -402,7 +402,7 @@ fn a_choice_takes_its_first_option_from_the_data() {
 /// binding says so beside the action, which reads its draft; the form that
 /// binds Submit says nothing of it.
 #[test]
-fn a_form_that_binds_change_sends_itself() {
+fn form_binds_change_self_submit() {
     let page = text("writers/ui-web/tests/golden/editor-page/editor.html");
     let program = live(&page);
     let forms: Vec<&Json> = program["bindings"]
@@ -458,7 +458,7 @@ fn a_form_that_binds_change_sends_itself() {
 /// form key, the closed set, the first option from the data and, before the
 /// entries, the hidden one that stands for no answer.
 #[test]
-fn a_choice_of_one_line_is_a_list_that_opens() {
+fn single_line_choice_opens_list() {
     let page = text("writers/ui-web/tests/golden/editor-page/editor.html");
     let program = live(&page);
     let part = drafts(&program)[3].clone();
@@ -518,7 +518,7 @@ fn a_choice_of_one_line_is_a_list_that_opens() {
 /// A button says whether what it chose holds (D245), `false` too, and no
 /// other button says anything of it.
 #[test]
-fn a_button_says_whether_what_it_chose_holds() {
+fn button_chosen_value_holds() {
     let page = text("writers/ui-web/tests/golden/editor-page/editor.html");
     let program = live(&page);
     let held: Vec<&Json> = program["bindings"]
@@ -593,7 +593,7 @@ fn the_editors_texts_are_the_irs() {
 }
 
 #[test]
-fn markers_and_lines_of_another_shape_are_refused_by_the_place_that_does_not_fit() {
+fn markers_lines_shape_refused() {
     let transport = "jsx/editor/transport.spec";
     for (from, to, why) in [
         (
@@ -637,7 +637,7 @@ fn markers_and_lines_of_another_shape_are_refused_by_the_place_that_does_not_fit
 }
 
 #[test]
-fn the_tab_key_is_the_authors_choice_when_the_page_is_built() {
+fn tab_key_author_choice() {
     let (code, message) = refusal(&edited(
         "fixtures/editor/Editor.spec",
         "editor_n8_a_tabIndents_v : Binding {\n    expression = \"true\"\n}",
@@ -652,7 +652,7 @@ fn the_tab_key_is_the_authors_choice_when_the_page_is_built() {
 }
 
 #[test]
-fn a_code_editor_names_each_text_it_shows_and_its_attributes_belong_to_it() {
+fn code_editor_text_attributes() {
     let kit = "kit/CodeEditor.spec";
     // The checker decides that a CodeEditor names each of its texts.
     let errors = checked(&|name, t| {
@@ -719,7 +719,7 @@ fn a_code_editor_names_each_text_it_shows_and_its_attributes_belong_to_it() {
 }
 
 #[test]
-fn a_code_view_needs_its_lines_and_takes_no_tab_key_and_no_first_text() {
+fn code_view_lines_tab_refusal() {
     let kit = "kit/CodeView.spec";
     let (code, message) = refusal(&edited(kit, "    lines = kitCodeView_n0_lines\n", ""));
     assert_eq!(code, "ui-web-invalid", "{message}");
@@ -752,7 +752,7 @@ fn a_code_view_needs_its_lines_and_takes_no_tab_key_and_no_first_text() {
 }
 
 #[test]
-fn the_lines_of_a_text_field_are_a_natural_of_at_least_one() {
+fn text_field_lines_natural_minimum() {
     let screen = "editor/Editor.spec";
     let (code, message) = refusal(&edited(
         screen,
@@ -774,7 +774,7 @@ fn the_lines_of_a_text_field_are_a_natural_of_at_least_one() {
 }
 
 #[test]
-fn a_text_field_that_takes_its_first_text_from_the_data_names_its_note() {
+fn text_field_first_text_note() {
     let (code, message) = refusal(&edited(
         "kit/TextField.spec",
         "    messages = [kitTextField_n0_changedMessage]\n",

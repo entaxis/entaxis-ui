@@ -19,7 +19,7 @@ use spec_protocol::File;
 const DIR: &str = "writers/fixtures/jsx/messages";
 
 #[test]
-fn the_screen_reads_into_the_expected_units() {
+fn screen_units_match_expected() {
     let (request, answer) = answer(DIR);
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.problems(&request), Vec::<String>::new());
@@ -31,7 +31,7 @@ fn the_screen_reads_into_the_expected_units() {
 }
 
 #[test]
-fn the_units_check_with_the_read_kit_the_page_and_the_transport() {
+fn message_units_check_components() {
     let (_, units) = answer(DIR);
     let (_, kit) = answer("kit");
     assert_eq!(kit.diagnostics, vec![]);
@@ -49,7 +49,7 @@ fn the_units_check_with_the_read_kit_the_page_and_the_transport() {
 /// argument of its call; the item's label is a Message whose key is the
 /// screen's parameter and whose argument fills its placeholder.
 #[test]
-fn messages_read_into_message_texts_arguments_and_a_message() {
+fn messages_read_text_arguments() {
     let (_, answer) = answer(DIR);
     let unit = instances(&answer.units[0].text);
     let codes = |owner: &str| -> Vec<String> {
@@ -120,7 +120,7 @@ fn messages_read_into_message_texts_arguments_and_a_message() {
 /// the `}` that closes a placeholder and ` #` into the Parameter's default
 /// as written, with the range of its text, and the unit checks.
 #[test]
-fn a_default_holds_any_text_a_literal_attribute_holds() {
+fn default_holds_literal_text() {
     let defaults = [
         (
             "colon",

@@ -4,7 +4,7 @@ use jsx_syntax::{
 };
 
 #[test]
-fn the_document_keeps_all_siblings_and_the_original_field_range() {
+fn siblings_keep_original_field_range() {
     let fields = "package: sample\r\nsummary: A page\r\nlet:\r\n  size: 2\r\n";
     let input =
         format!("---\r\n{fields}---\r\n<first/>{{x}}<second key={{let.size}}>λ</second>\r\n");
@@ -42,7 +42,7 @@ fn the_document_keeps_all_siblings_and_the_original_field_range() {
 }
 
 #[test]
-fn a_template_without_fields_uses_the_same_syntax_and_depth_limit() {
+fn fieldless_template_keeps_limits() {
     let src = " {a}<!--note--><b><c/></b>";
     assert_eq!(document::template(src).unwrap().len(), 4);
     assert!(document::component(src).is_err());

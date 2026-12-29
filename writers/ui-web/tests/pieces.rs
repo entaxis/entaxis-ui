@@ -175,7 +175,7 @@ fn the_pages_are_their_golden_pages() {
 /// SVG stands in the page, its strokes in the ink of their place, named by
 /// its label or hidden from an assistive technology, and takes its variant.
 #[test]
-fn an_image_of_a_screen_shows_the_resource_it_names() {
+fn screen_image_shows_resource() {
     let page = page_of("pictures", &same);
     let mark = element(&page, "pictures.mark", "</span>");
     assert!(
@@ -199,7 +199,7 @@ fn an_image_of_a_screen_shows_the_resource_it_names() {
 /// the tab order, named there by its label, a table without one by its
 /// caption (D228).
 #[test]
-fn a_box_that_scrolls_has_a_name_and_a_place_in_the_tab_order() {
+fn scroll_box_name_tab_order() {
     let files = rendered(&model("harbour", &same)).unwrap_or_else(|r| panic!("{}", r.message));
     for (page, id, attributes) in [
         (
@@ -230,7 +230,7 @@ fn a_box_that_scrolls_has_a_name_and_a_place_in_the_tab_order() {
 /// The link to the page itself is the current page (D180): the one to an
 /// anchor of the page is not.
 #[test]
-fn the_link_to_the_page_itself_is_the_current_page() {
+fn self_link_marks_current_page() {
     let page = page_of("tally", &same);
     assert!(element(&page, "tally.pages.here", "</a>").contains(" aria-current=\"page\""));
     assert!(!element(&page, "tally.pages.stock", "</a>").contains("aria-current"));
@@ -241,7 +241,7 @@ fn the_link_to_the_page_itself_is_the_current_page() {
 /// is built: over a field of the items of a list, a member, a text and a
 /// record; the live one stands in the program with its value.
 #[test]
-fn a_count_of_a_value_is_folded_or_live() {
+fn count_value_folded_or_live() {
     let page = page_of("tally", &same);
     assert!(element(&page, "tally.built", "</p>").ends_with(">2 of 4 built</p>"));
     assert!(
@@ -258,7 +258,7 @@ fn a_count_of_a_value_is_folded_or_live() {
 /// true for: the parts that need a part, none for the one nothing needs, and
 /// no empty item for one it skips; live, the runtime chooses in each item.
 #[test]
-fn an_each_skips_the_items_its_test_is_not_true_for() {
+fn repeat_skips_failing_items() {
     let page = page_of("tally", &same);
     let users = |part: &str| {
         element(&page, &format!("tally.{part}.part.users"), "</ul>")
@@ -282,7 +282,7 @@ fn an_each_skips_the_items_its_test_is_not_true_for() {
 /// parts, each with its value; one the page fills holds its track alone and
 /// is marked for the runtime.
 #[test]
-fn a_ring_is_drawn_when_known_and_marked_when_live() {
+fn ring_drawn_known_marked_live() {
     let page = page_of("rings", &same);
     let known = element(&page, "rings.status", "</ul>");
     assert!(
@@ -339,7 +339,7 @@ fn a_ring_is_drawn_when_known_and_marked_when_live() {
 /// in the same order, the same sum and the same list, on a line instead of a
 /// circle. One the page fills holds its track alone, as a ring does.
 #[test]
-fn a_strip_is_a_ring_along_one_bar() {
+fn strip_ring_along_bar() {
     let page = page_of("rings", &same);
     let of = |id: &str| element(&page, id, "</ul>").to_string();
     let (ring, strip) = (of("rings.status"), of("rings.statusBar"));
@@ -381,7 +381,7 @@ fn a_strip_is_a_ring_along_one_bar() {
 /// when the page is built holds them, and the runtime writes the others: the
 /// binding is the whole text.
 #[test]
-fn the_names_in_a_text_are_code() {
+fn text_names_are_code() {
     let files = rendered(&model("past", &same)).expect("the pages");
     let page = file(&files, "names.html");
     assert_eq!(
@@ -404,7 +404,7 @@ fn the_names_in_a_text_are_code() {
 /// says itself what is code.
 #[test]
 #[should_panic(expected = "inline == Names implies form == Binding")]
-fn a_literal_run_has_no_names_in_it() {
+fn literal_run_names_absent() {
     model("past", &|name, text| match name {
         "names.spec" => replaced(
             text,
@@ -420,7 +420,7 @@ fn a_literal_run_has_no_names_in_it() {
 /// points a level line, and a figure without a value of its past stands
 /// alone. One the page reads is marked for the runtime.
 #[test]
-fn the_past_of_a_figure_is_a_line_behind_it() {
+fn figure_past_line_behind() {
     let page = page_of("past", &same);
     let line = |figure: &str| element(&page, &format!("past.known.{figure}.line"), "</div>");
     let load = line("load");
@@ -460,7 +460,7 @@ fn the_past_of_a_figure_is_a_line_behind_it() {
 /// it gives the writer of a page on an installed package. The page is the same without them, and a type of
 /// one of these names with other fields is refused.
 #[test]
-fn the_types_the_writer_names_itself_need_no_declaration() {
+fn writer_named_types_undeclared() {
     let whole = page_of("past", &same);
     let own = [
         "ui::Loaded",
@@ -503,7 +503,7 @@ fn the_types_the_writer_names_itself_need_no_declaration() {
 /// the path, the type and the name it lacks: the page would show an empty text
 /// in its place, draw no line or hold no row (records/console-design.md D226).
 #[test]
-fn a_path_that_the_answer_does_not_have_is_refused_by_name() {
+fn missing_answer_path_refused() {
     for (from, to, why) in [
         (
             "visits.data.now",
@@ -560,7 +560,7 @@ fn a_path_that_the_answer_does_not_have_is_refused_by_name() {
 
 /// Points of a type no line can be drawn of are refused by the field.
 #[test]
-fn points_without_a_time_or_a_number_are_refused_by_name() {
+fn timeless_numberless_points_refused() {
     let refused = |from: &'static str, to: &'static str| {
         refusal("past", &move |name, text| {
             if name == "model.spec" && text.contains(from) {
@@ -597,7 +597,7 @@ fn points_without_a_time_or_a_number_are_refused_by_name() {
 
 /// A line has its points and its message, and only a line has points.
 #[test]
-fn a_line_without_its_parts_and_points_of_another_kind_are_refused_by_name() {
+fn line_parts_foreign_points_refused() {
     for (from, to, why) in [
         (
             "    points = kitKpiLine_n0_points\n",
@@ -629,7 +629,7 @@ fn a_line_without_its_parts_and_points_of_another_kind_are_refused_by_name() {
 /// The texts of a figure stand on the line of its past at 4.5:1 in each mode
 /// (D219): a theme below that is refused by its two tokens.
 #[test]
-fn a_line_too_strong_for_the_texts_on_it_is_refused() {
+fn line_too_strong_refused() {
     for (from, to, mode) in [
         (
             "red = 48\n    green = 65\n    blue = 92",
@@ -655,7 +655,7 @@ fn a_line_too_strong_for_the_texts_on_it_is_refused() {
 
 /// A part stands in a ring, and a ring is named.
 #[test]
-fn a_part_of_no_ring_and_a_ring_without_a_name_are_refused_by_name() {
+fn orphan_part_nameless_ring_refused() {
     let with = |unit: &'static str, from: &'static str, to: &'static str| {
         refusal("rings", &move |name, text| {
             if name == unit {
@@ -686,7 +686,7 @@ fn a_part_of_no_ring_and_a_ring_without_a_name_are_refused_by_name() {
 /// needs and the ones after it those that need it, and a side without nodes
 /// holds an empty list, which the style sheet hides.
 #[test]
-fn each_view_is_the_target_of_the_links_that_name_it() {
+fn view_name_links_resolve() {
     let page = page_of("hub", &same);
     let nodes = |part: &str, side: &str| {
         element(
@@ -715,7 +715,7 @@ fn each_view_is_the_target_of_the_links_that_name_it() {
 /// runtime closes it by stands on a component of any variant, a disclosure
 /// that is no menu has none, and a menu without a label is refused by name.
 #[test]
-fn a_menu_is_marked_by_its_control() {
+fn menu_marked_by_control() {
     let with = |from: &'static str, to: &'static str| {
         move |name: &str, text: String| {
             if name == "Menu.spec" {
@@ -744,7 +744,7 @@ fn a_menu_is_marked_by_its_control() {
 /// heading's sibling, the links, the page's own marked, and a pill with its
 /// icon.
 #[test]
-fn the_banner_of_a_site_marks_the_page_it_stands_on() {
+fn site_banner_marks_page() {
     let page = page_of("site", &same);
     let top = element(&page, "front.top", "</header>");
     assert!(
@@ -788,7 +788,7 @@ fn a_row_opens_by_its_head() {
 /// A Disclosure is open at first where the page says so (D241), and closed
 /// else; from then on it is the person's.
 #[test]
-fn a_fold_is_open_at_first_where_the_page_says_so() {
+fn fold_initially_open() {
     let page = page_of("rows", &same);
     let folds: Vec<&str> = page
         .split("<details ")
@@ -824,7 +824,7 @@ fn a_fold_is_open_at_first_where_the_page_says_so() {
 /// A Disclosure has one summary, its label or the first part it holds, and
 /// nothing in a summary answers a press of its own.
 #[test]
-fn a_summary_out_of_place_is_refused_by_name() {
+fn misplaced_summary_refused() {
     let with = |unit: &str, from: &str, to: &str| {
         refusal("rows", &|name, text| {
             if name == unit {
@@ -859,7 +859,7 @@ fn a_summary_out_of_place_is_refused_by_name() {
 /// one chosen, a row's texts carry their facet, and the live program holds the
 /// message of the count, which the runtime fills.
 #[test]
-fn a_filter_chooses_rows_by_the_texts_they_show() {
+fn filter_selects_rows_by_text() {
     let page = page_of("filter", &same);
     let floor = element(&page, "site.body.books.list.floor", "</fieldset>");
     assert!(floor.contains(" data-filter=\"floor\""), "{floor}");
@@ -882,7 +882,7 @@ fn a_filter_chooses_rows_by_the_texts_they_show() {
 /// A button copies a text and says so beside it (D239): the text and the two
 /// messages stand in the live program, the place of what it says is empty.
 #[test]
-fn a_button_copies_its_text_and_says_so() {
+fn button_copy_reports_status() {
     let page = page_of("filter", &same);
     let copy = element(
         &page,
@@ -963,7 +963,7 @@ fn held_as_a_single_file(piece: &str, name: &str, given: &[(&str, &str)]) -> Str
 /// Filters read the rows the page shows and call nothing, so a page whose
 /// only live parts they are is written as a single file.
 #[test]
-fn a_page_with_filters_is_written_as_a_single_file() {
+fn filtered_page_single_file() {
     let single = held_as_a_single_file("filter", "filter.html", &[]);
     assert_eq!(live(&single), live(&page_of("filter", &same)));
 }
@@ -972,7 +972,7 @@ fn a_page_with_filters_is_written_as_a_single_file() {
 /// answers recorded for it (D211): its program is the site's and the answers,
 /// each by the method and the path of its request.
 #[test]
-fn a_page_with_recorded_answers_is_written_as_a_single_file() {
+fn recorded_page_single_file() {
     let recording = [("recorded", "recorded::parcelAnswers")];
     let single = held_as_a_single_file("recorded", "recorded.html", &recording);
     let mut program = live(&single);
@@ -1006,7 +1006,7 @@ fn page_with(piece: &str, given: &[(&str, &str)]) -> String {
 /// changes. A page of one file does the same, which the browser test
 /// recorded.spec.mjs serves. A page that sends no request holds no address.
 #[test]
-fn a_page_names_the_address_its_data_is_read_from() {
+fn page_data_address_named() {
     let without = page_with("recorded", &[]);
     assert!(live(&without).get("data").is_none());
     for address in ["/", "/svc/", "/a-b/v1.2/~me_/"] {
@@ -1035,7 +1035,7 @@ fn a_page_names_the_address_its_data_is_read_from() {
 /// from its root on: another server's, a relative one and one that goes up
 /// are refused by name.
 #[test]
-fn an_address_of_the_data_that_is_none_of_the_pages_server_is_refused_by_name() {
+fn foreign_data_address_refused() {
     for address in [
         "",
         "api/",
@@ -1066,7 +1066,7 @@ fn an_address_of_the_data_that_is_none_of_the_pages_server_is_refused_by_name() 
 /// The page answers the query of its own times (D212) by itself, so nothing
 /// of a request stands beside it.
 #[test]
-fn the_times_of_a_page_take_nothing_of_a_request() {
+fn page_times_ignore_request() {
     for beside in ["after = [parcelCloseUse]", "refresh = 2s", "timeout = 2s"] {
         let refused = refusal("recorded", &|name, text| {
             if name == "transport.spec" {
@@ -1085,7 +1085,7 @@ fn the_times_of_a_page_take_nothing_of_a_request() {
 
 /// A filter names its facet and stands beside its rows.
 #[test]
-fn a_filter_without_its_facet_or_its_rows_is_refused_by_name() {
+fn filter_missing_facet_rows_refused() {
     let with = |unit: &str, from: &str, to: &str| {
         refusal("filter", &|name, text| {
             if name == unit {
@@ -1116,7 +1116,7 @@ fn a_filter_without_its_facet_or_its_rows_is_refused_by_name() {
 /// the two written one by one, by a repetition of the model's records or by
 /// one the page fills when it runs.
 #[test]
-fn a_second_filter_of_a_facet_is_refused_by_name() {
+fn second_facet_filter_refused() {
     type Edit = fn(String) -> String;
     let cases: [(&str, &str, &str, Edit); 3] = [
         ("filter", "Bookshelf.spec", "floor", |text| {
@@ -1163,7 +1163,7 @@ fn a_second_filter_of_a_facet_is_refused_by_name() {
 /// that leaves it out, by the field, and shows no empty text in its place
 /// (D198).
 #[test]
-fn a_text_without_its_runs_is_refused_by_name() {
+fn text_missing_runs_refused() {
     let refused = refusal("filter", &|name, text| {
         if name != "Bookshelf.spec" {
             return text;
@@ -1211,7 +1211,7 @@ fn ordered(keys: Keys) -> impl Fn(&str, String) -> String {
 /// first key decides, the next one among the records equal by it, and the
 /// model's order among the rest, also where a key descends.
 #[test]
-fn the_keys_of_an_argument_put_its_records_in_order() {
+fn argument_keys_order_records() {
     let cases: [(Keys, [&str; 4]); 5] = [
         (
             &[("record.title", true)],
@@ -1247,7 +1247,7 @@ fn the_keys_of_an_argument_put_its_records_in_order() {
 /// A key that puts no record in order is refused by name (D189): a member
 /// of a closed set, a list, and a member the field's type does not declare.
 #[test]
-fn a_key_that_orders_nothing_is_refused_by_name() {
+fn invalid_order_key_refused() {
     let nothing = "is no Boolean, text, number, decimal or duration, so it puts no record of the \
                    argument `books` in order";
     let cases: [(Keys, &str); 3] = [
@@ -1273,7 +1273,7 @@ fn a_key_that_orders_nothing_is_refused_by_name() {
 /// does. No checked source holds one there, so the argument is given its
 /// order, and the page's its form, after the check.
 #[test]
-fn an_order_on_an_argument_without_records_is_refused_by_name() {
+fn recordless_argument_order_refused() {
     for (argument, form) in [
         ("filter::bookshelf_n9_a_label", "Literal"),
         ("filter::bookshelfPage_books", "Record"),
@@ -1318,7 +1318,7 @@ fn an_order_on_an_argument_without_records_is_refused_by_name() {
 /// its action and its arguments, named by the label of its row; the page
 /// holds no form.
 #[test]
-fn a_button_outside_a_form_carries_its_action() {
+fn formless_button_carries_action() {
     let page = page_of("runs", &same);
     assert!(!page.contains("<form"), "{page}");
     let program = serde_json::to_string(&live(&page)).expect("JSON");
@@ -1331,7 +1331,7 @@ fn a_button_outside_a_form_carries_its_action() {
 /// The last value of a row takes the grey of a value through a rule that
 /// yields to any color of its own, so a badge keeps the ink of its tone.
 #[test]
-fn a_badge_at_the_end_of_a_row_keeps_its_tone() {
+fn row_end_badge_keeps_tone() {
     let page = page_of("runs", &same);
     for tone in ["ok", "info", "warn", "error"] {
         let badge = element(&page, &format!("runs.tones.{tone}.value"), "</p>");

@@ -683,7 +683,7 @@ fn page_language(tag: &str) -> bool {
 }
 
 #[test]
-fn the_language_of_a_page_is_a_tag_in_the_page_profile() {
+fn page_language_is_profile_tag() {
     for tag in [
         "en",
         "de-CH",

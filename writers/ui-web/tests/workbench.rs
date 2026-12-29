@@ -135,7 +135,7 @@ fn operations<'v>(v: &'v serde_json::Value, op: &str, out: &mut Vec<&'v serde_js
 }
 
 #[test]
-fn the_workbench_page_is_its_golden_page() {
+fn workbench_page_golden() {
     let files = rendered();
     let out = root().join("build/writers/ui-web/workbench-page");
     std::fs::create_dir_all(&out).expect("the review directory");
@@ -163,7 +163,7 @@ fn the_workbench_page_is_its_golden_page() {
 /// the service view. The service serves the two types its route table
 /// names (records/console-design.md D160).
 #[test]
-fn a_count_known_when_built_is_folded() {
+fn count_built_folded() {
     let files = rendered();
     let html = page(&files);
     assert!(
@@ -184,7 +184,7 @@ fn a_count_known_when_built_is_folded() {
 /// A count of live data is the expression `count` of its path in the live
 /// program: the diagnostics' lists and map, and the scenarios.
 #[test]
-fn a_count_of_live_data_is_the_runtime_s() {
+fn count_live_data_runtime() {
     let files = rendered();
     let program = live(page(&files));
     let mut counts = Vec::new();
@@ -215,7 +215,7 @@ fn a_count_of_live_data_is_the_runtime_s() {
 /// types' badge is `info` where the comparison holds and `warn` where it
 /// does not.
 #[test]
-fn a_comparison_known_when_built_is_folded_into_its_tone() {
+fn comparison_built_folded_tone() {
     for (comparison, tone) in [
         ("count(service.types) > 0", "info"),
         ("count(service.types) > 2", "warn"),
@@ -254,7 +254,7 @@ fn a_comparison_known_when_built_is_folded_into_its_tone() {
 /// obligations decided (D148), a scenario's status chip (D143) and its
 /// time (D148).
 #[test]
-fn a_live_comparison_carries_its_ordering_and_the_mapping_of_its_boolean() {
+fn live_comparison_ordering_boolean() {
     let files = rendered();
     let program = live(page(&files));
     let tones: Vec<&serde_json::Value> = program["bindings"]
@@ -288,7 +288,7 @@ fn a_live_comparison_carries_its_ordering_and_the_mapping_of_its_boolean() {
 /// decimal `0.75`, and a scenario's time a Value beside `1.5s`, written
 /// `1500ms`.
 #[test]
-fn a_live_comparison_with_a_decimal_or_a_duration_names_its_kind() {
+fn live_comparison_decimal_duration() {
     let files = rendered();
     let program = live(page(&files));
     let bindings = program["bindings"].as_array().expect("the bindings");
@@ -340,7 +340,7 @@ fn a_live_comparison_with_a_decimal_or_a_duration_names_its_kind() {
 /// another kind is refused by name, as an ordering of two kinds that are
 /// not one kind of number is, and a literal spec 0.1 does not write.
 #[test]
-fn a_decimal_or_a_duration_compares_like_with_like_or_is_refused() {
+fn decimal_duration_like_comparison() {
     let at = |comparison: &'static str| {
         move |n: &str, t: String| {
             if n.ends_with("Workbench.spec") {
@@ -409,7 +409,7 @@ fn a_decimal_or_a_duration_compares_like_with_like_or_is_refused() {
 /// and its action: each a `form` named by its label, its submit button a
 /// secondary one, and in the live program its scope and the use it submits.
 #[test]
-fn a_form_call_binds_its_scope_and_its_action_and_its_button_is_secondary() {
+fn form_call_scope_action_secondary() {
     let files = rendered();
     let html = page(&files);
     for (id, label) in [("undo", "Undo"), ("redo", "Redo")] {
@@ -450,7 +450,7 @@ fn a_form_call_binds_its_scope_and_its_action_and_its_button_is_secondary() {
 /// A primary button has the look of its variant alone, as the console's
 /// buttons have; an emphasis that is none of the three is refused by name.
 #[test]
-fn a_primary_button_writes_no_emphasis_and_another_is_refused_by_name() {
+fn primary_button_no_emphasis() {
     let variant = |to: &'static str| {
         move |n: &str, t: String| {
             if n.ends_with("Workbench.spec") {
@@ -485,7 +485,7 @@ fn a_primary_button_writes_no_emphasis_and_another_is_refused_by_name() {
 /// A call binds a form scope and Submit only on a component whose body is a
 /// form: a Disclosure's is no form.
 #[test]
-fn a_form_call_of_no_form_is_refused_by_name() {
+fn form_call_no_form_refused() {
     let edit = |n: &str, t: String| {
         if n.ends_with("Workbench.spec") {
             t.replacen(
@@ -517,7 +517,7 @@ fn a_form_call_of_no_form_is_refused_by_name() {
 /// chip and one of the kit's Form with a quiet SubmitButton, whose scope and
 /// submission the row's clone binds.
 #[test]
-fn a_data_cell_holds_a_chip_and_a_form_and_a_header_cell_its_text() {
+fn data_cell_chip_form_header() {
     let files = rendered();
     let html = page(&files);
     for (id, text) in [
@@ -590,7 +590,7 @@ fn a_data_cell_holds_a_chip_and_a_form_and_a_header_cell_its_text() {
 /// runtime fills for each clone of the row, while the button shows Run; a
 /// SubmitButton given no label, such as Undo, is named by its text.
 #[test]
-fn each_row_names_its_run_form_and_button_by_its_scenario() {
+fn row_run_form_button_scenario() {
     let files = rendered();
     let html = page(&files);
     let program = live(html);
@@ -624,7 +624,7 @@ fn each_row_names_its_run_form_and_button_by_its_scenario() {
 /// binding that reads it as a value, here the anchor of the kit's Form, is
 /// refused by name.
 #[test]
-fn a_message_filled_per_row_read_as_a_value_is_refused() {
+fn message_per_row_value_refused() {
     let edit = |n: &str, t: String| {
         if n.ends_with("kit/Form.spec") {
             t.replace(
@@ -657,7 +657,7 @@ fn a_message_filled_per_row_read_as_a_value_is_refused() {
 /// entry, so the runtime's member carries it; the plan's use names its
 /// model, and a Choice given none writes none.
 #[test]
-fn a_choice_names_its_closed_set_on_its_fieldset() {
+fn choice_closed_set_fieldset() {
     let files = rendered();
     let html = page(&files);
     let set = "data-closed-set=\"WorkbenchPriority\"";
@@ -696,7 +696,7 @@ fn a_choice_names_its_closed_set_on_its_fieldset() {
 /// writes as each parameter arrives and reads when it drafts. The fire's
 /// use names spec-model/2.
 #[test]
-fn a_closed_set_from_the_data_is_a_live_attribute_of_the_choice() {
+fn choice_live_closed_set() {
     let files = rendered();
     let html = page(&files);
     assert!(
@@ -739,7 +739,7 @@ fn a_closed_set_from_the_data_is_a_live_attribute_of_the_choice() {
 /// A closed set belongs to a Choice: one on another control is refused by
 /// name.
 #[test]
-fn a_closed_set_elsewhere_is_refused_by_name() {
+fn closed_set_elsewhere_refused() {
     let elsewhere = |n: &str, t: String| {
         if n.ends_with("kit/Form.spec") {
             t.replace(
@@ -767,7 +767,7 @@ fn a_closed_set_elsewhere_is_refused_by_name() {
 /// A data cell holds its runs or its children, not both: the kit's
 /// TableCell with a text beside its slot is refused by name.
 #[test]
-fn a_cell_of_runs_and_children_is_refused() {
+fn cell_runs_children_refused() {
     let edit = |n: &str, t: String| {
         if n.ends_with("kit/TableCell.spec") {
             t.replace(
@@ -796,7 +796,7 @@ fn a_cell_of_runs_and_children_is_refused() {
 /// checks, as a decimal's, with the IR's four messages and no pattern of
 /// the browser's; the use names its model and the page its unknown text.
 #[test]
-fn an_integer_field_is_the_runtime_s_int_in_a_form_of_spec_model_2() {
+fn integer_field_runtime_int() {
     let files = rendered();
     let html = page(&files);
     let input = "<input aria-describedby=\"workbench.model.seed.value-hint \
@@ -846,7 +846,7 @@ fn an_integer_field_is_the_runtime_s_int_in_a_form_of_spec_model_2() {
 /// use exchanges values of spec-model/1 is refused by name, and so is one
 /// that takes `required`, which it always is (D145).
 #[test]
-fn an_integer_field_on_a_use_of_spec_model_1_is_refused_by_name() {
+fn integer_field_model_1_refused() {
     let model1 = |n: &str, t: String| {
         if n.ends_with("workbench/transport.spec") {
             t.replacen("    values = SpecModel2\n", "", 1)
@@ -897,7 +897,7 @@ fn an_integer_field_on_a_use_of_spec_model_1_is_refused_by_name() {
 /// beside the live Publish, is available when the page is built too. The
 /// live program binds none of them.
 #[test]
-fn an_availability_known_when_built_is_the_state_of_the_details() {
+fn availability_built_state() {
     let files = rendered();
     let html = page(&files);
     for (id, available) in [
@@ -938,7 +938,7 @@ fn an_availability_known_when_built_is_the_state_of_the_details() {
 /// binding, which the runtime sets while it holds and removes otherwise; the
 /// page writes none.
 #[test]
-fn a_live_availability_is_a_boolean_attribute_of_the_live_program() {
+fn live_availability_boolean() {
     let files = rendered();
     let html = page(&files);
     assert!(
@@ -977,7 +977,7 @@ fn a_live_availability_is_a_boolean_attribute_of_the_live_program() {
 /// the writer refuses by name; and an availability that is no Bool is
 /// refused by its value.
 #[test]
-fn an_availability_elsewhere_or_of_another_type_is_refused_by_name() {
+fn availability_type_refused() {
     let elsewhere = |n: &str, t: String| {
         if n.ends_with("kit/Form.spec") {
             t.replace(

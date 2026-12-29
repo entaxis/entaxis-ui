@@ -26,7 +26,7 @@ const MODEL: &str = "writers/fixtures/jsx/links/model.spec";
 const PAGE: &str = "writers/fixtures/jsx/links/page.spec";
 
 #[test]
-fn the_screens_read_into_the_expected_units() {
+fn link_screens_match_expected() {
     let (request, answer) = answer(DIR);
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.problems(&request), Vec::<String>::new());
@@ -44,7 +44,7 @@ fn the_screens_read_into_the_expected_units() {
 /// declares the file the build ships, check as one unit with `.model/` and
 /// the kit as the reader writes it.
 #[test]
-fn the_units_check_with_the_read_kit_the_model_and_the_pages() {
+fn link_units_check_components() {
     let (_, units) = answer(DIR);
     let (_, kit) = answer("kit");
     assert_eq!(kit.diagnostics, vec![]);
@@ -62,7 +62,7 @@ fn spans_hold_what_their_kind_says() {
 /// component's parameter, `href` for TextLink and `external` for
 /// ExternalLink.
 #[test]
-fn the_kit_writes_a_link_with_its_role_and_its_destination() {
+fn kit_writes_link_role_target() {
     let (_, kit) = answer("kit");
     for (name, field, parameter) in [
         ("TextLink", "href", "href"),
@@ -104,7 +104,7 @@ fn the_kit_writes_a_link_with_its_role_and_its_destination() {
 /// the entry's parameter `tracker`, whose default is the address whole. No
 /// address of the screen is composed.
 #[test]
-fn the_calls_give_each_link_its_address_as_authored() {
+fn link_calls_keep_address() {
     let (_, answer) = answer(DIR);
     let unit = answer
         .units

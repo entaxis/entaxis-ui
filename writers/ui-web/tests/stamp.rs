@@ -137,7 +137,7 @@ fn is_sha256(digest: &str) -> bool {
 /// `Model::digest` of the request's model. The value of the record beside
 /// it is the model's.
 #[test]
-fn the_page_shows_the_digest_of_its_request() {
+fn page_shows_request_digest() {
     let request = request(model(&|_, t| t));
     let html = page(&request);
     let digest = shown(&html);
@@ -180,7 +180,7 @@ fn changing_a_records_value_changes_the_digest() {
 /// comments is the same model, so the page shows the same digest, and the
 /// page is the same byte for byte.
 #[test]
-fn reformatting_the_source_does_not_change_the_digest() {
+fn source_format_keeps_digest() {
     let first = request(model(&|_, t| t));
     let reformatted = request(model(&|name, t| {
         if name == MODEL {
@@ -199,7 +199,7 @@ fn reformatting_the_source_does_not_change_the_digest() {
 /// The writer shows the digest its request carries: spec computes it, and
 /// the writer computes none beside it.
 #[test]
-fn the_page_shows_the_digest_the_request_carries() {
+fn page_shows_carried_digest() {
     let mut request = request(model(&|_, t| t));
     let carried = format!("sha256:{}", "0123456789abcdef".repeat(4));
     assert_ne!(carried, request.digest);
@@ -210,7 +210,7 @@ fn the_page_shows_the_digest_the_request_carries() {
 /// Without a request, as a test or another program calls the writer on a
 /// model, the digest is the model's own.
 #[test]
-fn a_model_rendered_without_a_request_shows_its_own_digest() {
+fn model_render_shows_own_digest() {
     let model = model(&|_, t| t);
     let files = ui_web::render(&model).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let html = files
@@ -225,7 +225,7 @@ fn a_model_rendered_without_a_request_shows_its_own_digest() {
 /// A digest that is no `sha256:` and 64 hexadecimal digits is refused by
 /// the page that shows it and by the digest, and nothing is written.
 #[test]
-fn a_request_whose_digest_is_no_sha256_digest_is_refused_where_a_page_shows_it() {
+fn invalid_request_digest_refused() {
     for bad in [
         "sha256:00",
         "",
@@ -252,7 +252,7 @@ fn a_request_whose_digest_is_no_sha256_digest_is_refused_where_a_page_shows_it()
 /// the rule of `ui::Page`, which the checker decides, refuses a page that
 /// gives it one before the writer reads it.
 #[test]
-fn an_argument_for_the_parameter_of_the_model_is_refused() {
+fn model_parameter_argument_refused() {
     let errors = checked(&|name, t| {
         if name == PAGE {
             let edited = t.replace(
@@ -282,7 +282,7 @@ fn an_argument_for_the_parameter_of_the_model_is_refused() {
 /// after the check, and the writer refuses it by the argument, the page
 /// and the parameter.
 #[test]
-fn the_writer_refuses_an_argument_for_the_parameter_of_the_model_itself() {
+fn writer_refuses_model_argument() {
     let mut model = model(&|_, t| t);
     let argument = model
         .instances
@@ -314,7 +314,7 @@ fn the_writer_refuses_an_argument_for_the_parameter_of_the_model_itself() {
 /// a page: the page is refused by the page, the path and the field. The
 /// note's type is given a machine whose one transition sets its title.
 #[test]
-fn a_field_a_transition_sets_is_refused_by_name() {
+fn transition_set_field_refused() {
     let model = model(&|name, t| {
         if name == MODEL {
             let edited = t.replacen(
@@ -349,7 +349,7 @@ fn a_field_a_transition_sets_is_refused_by_name() {
 /// The model has its digest alone: a path to another field of it is
 /// refused by name.
 #[test]
-fn a_path_to_another_field_of_the_model_is_refused_by_name() {
+fn model_field_path_refused() {
     let model = model(&|name, t| {
         if name.starts_with(UNITS) {
             let edited = t.replace("model.digest", "model.source");

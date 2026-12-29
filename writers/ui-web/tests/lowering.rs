@@ -276,7 +276,7 @@ const CATALOG_PAGE: &str = "shop/catalog.html";
 const REPORT_PAGE: &str = "report/data.html";
 
 #[test]
-fn the_contract_s_scenario_lowers_to_its_golden_page() {
+fn scenario_lowers_to_golden() {
     let m = scenario();
     // ui-web takes a model of documents that holds no ui::Page.
     assert!(m.instances.iter().all(|i| i.ty != "ui::Page"));
@@ -290,7 +290,7 @@ fn the_contract_s_scenario_lowers_to_its_golden_page() {
 /// the section `catalog`: with it active, the page gains the table and the
 /// list that spec-document expands, and nothing else changes.
 #[test]
-fn the_contract_s_scenario_with_its_tests_expands_to_its_golden_page() {
+fn tested_scenario_expands_golden() {
     let m = scenario_with_tests();
     assert_eq!(m.impls.len(), 2);
     let files = render(&m);
@@ -302,7 +302,7 @@ fn the_contract_s_scenario_with_its_tests_expands_to_its_golden_page() {
 /// The catalog's four implementations in two sections, of fields of every
 /// kind the expansion gives a text.
 #[test]
-fn the_catalog_expands_to_its_golden_page() {
+fn catalog_expands_golden() {
     let files = render(&catalog());
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, [CATALOG_PAGE, "app.css", "app.js"]);
@@ -312,7 +312,7 @@ fn the_catalog_expands_to_its_golden_page() {
 /// The report's authored table, its Tabled table and its Listed list hold
 /// data with every character a markup format reads.
 #[test]
-fn the_report_renders_its_data_to_its_golden_page() {
+fn report_data_renders_golden() {
     let files = render(&report());
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, [REPORT_PAGE, "app.css", "app.js"]);
@@ -320,7 +320,7 @@ fn the_report_renders_its_data_to_its_golden_page() {
 }
 
 #[test]
-fn the_handbook_lowers_to_its_golden_pages() {
+fn handbook_lowers_golden_pages() {
     let files = render(&handbook());
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, [INDEX, RETURNS, "app.css", "app.js"]);
@@ -348,7 +348,7 @@ fn a_lowered_page_is_static() {
 /// that holds it, in the document's order, each heading its section's name
 /// as its ID.
 #[test]
-fn headings_take_their_level_from_the_depth_of_their_section() {
+fn headings_follow_section_depth() {
     let files = render(&scenario());
     let page = body(file(&files, GUIDE));
     assert!(page.starts_with("<div id=\"guide\" class=\"Column\"><h1 id=\"guide.title\">"));
@@ -387,7 +387,7 @@ fn headings_take_their_level_from_the_depth_of_their_section() {
 /// Each block kind is the element its decision names, each run of the
 /// contract an inline form of the IR.
 #[test]
-fn blocks_and_runs_are_the_elements_and_inline_forms_of_the_ir() {
+fn ir_block_run_forms() {
     let files = render(&scenario());
     let page = body(file(&files, GUIDE));
     for html in [
@@ -424,7 +424,7 @@ fn blocks_and_runs_are_the_elements_and_inline_forms_of_the_ir() {
 /// directory and written from the page's directory; an anchor of the page
 /// stays as it is; a block shown twice takes an ID of its own each time.
 #[test]
-fn links_are_written_from_the_page_s_directory() {
+fn page_relative_links_written() {
     let files = render(&handbook());
     let index = body(file(&files, INDEX));
     for html in [
@@ -509,7 +509,7 @@ fn with_block(more: &str) -> String {
 }
 
 #[test]
-fn a_section_below_level_6_is_refused() {
+fn section_level_six_refused() {
     let mut more = String::new();
     for n in 1..=6 {
         let sub = if n < 6 {
@@ -544,7 +544,7 @@ fn a_section_below_level_6_is_refused() {
 }
 
 #[test]
-fn a_literal_holding_markup_characters_is_refused() {
+fn literal_markup_chars_refused() {
     for c in ["*", "_", "`", "[", "<", "\\"] {
         let quoted = format!("{c}x{c}").replace('\\', "\\\\");
         let run = format!(
@@ -630,7 +630,7 @@ fn a_literal_holding_markup_characters_is_refused() {
 /// A table's caption (spec 0359178, `Block.caption`) is a Caption, the
 /// Table's first child; a table without one has none.
 #[test]
-fn a_table_s_caption_is_its_first_child() {
+fn table_caption_first_child() {
     let table = "block : Block {\n    kind = Table\n    columns = [\"A\"]\n    rows = [caption]\n    caption = \"Totals\"\n}\n\ncaption : Row {\n    cells = [[a]]\n}\n\na : Run {\n    text = \"a\"\n}\n";
     let files = render(&documents(&[("doc.spec", &with_block(table))]));
     let page = body(file(&files, "guide.html"));
@@ -653,7 +653,7 @@ fn a_table_s_caption_is_its_first_child() {
 /// cell's, which is data (D97). The same text as a Plain run in a
 /// paragraph, a list item or a quote is still refused.
 #[test]
-fn a_code_block_s_text_is_verbatim_code_escaped_as_any_text() {
+fn code_block_verbatim_escaped() {
     let code = "<div class=\"a_b\">*x* [`y`] \\ z</div>\n";
     let run = format!("run : Run {{\n    text = {code:?}\n}}\n");
     let block = format!(
@@ -705,7 +705,7 @@ fn a_code_block_s_text_is_verbatim_code_escaped_as_any_text() {
 /// as a Plain run is refused, and so is a markup character in the Plain run
 /// beside it.
 #[test]
-fn a_code_run_s_text_in_prose_is_verbatim_code_escaped_as_any_text() {
+fn prose_code_run_verbatim_escaped() {
     let code =
         "CIR_SCHEDULE=\"*/5 * * * *\" run <in.txt >out.txt [--dry] `date` C:\\tmp && echo 'ok'";
     let escaped = "<code>CIR_SCHEDULE=&quot;*/5 * * * *&quot; run &lt;in.txt &gt;out.txt [--dry] \
@@ -774,7 +774,7 @@ fn a_code_run_s_text_in_prose_is_verbatim_code_escaped_as_any_text() {
 }
 
 #[test]
-fn a_code_language_that_is_not_safe_in_a_class_is_refused() {
+fn unsafe_code_language_refused() {
     for language in ["c c", "-x", "x\"y", "a/b", "<script>"] {
         let block = format!(
             "block : Block {{\n    kind = Code\n    text = [run]\n    language = {language:?}\n}}\n\nrun : Run {{\n    text = \"x\"\n}}\n"
@@ -795,7 +795,7 @@ fn a_code_language_that_is_not_safe_in_a_class_is_refused() {
 }
 
 #[test]
-fn an_href_that_is_no_document_of_the_site_and_no_external_address_is_refused() {
+fn href_document_or_external_refused() {
     for href in [
         "javascript:alert(1)",
         "//example.org/x",
@@ -867,7 +867,7 @@ const SHIPPED: &str = "report : Resource {\n    path = \"report.csv\"\n    media
 /// written from the page's directory as a document of the site is, and a
 /// local server's URL is an external address (D108).
 #[test]
-fn a_link_to_a_shipped_file_or_a_local_server_is_written() {
+fn shipped_or_local_link_written() {
     let m = linking(
         &[
             "report.csv",
@@ -894,7 +894,7 @@ fn a_link_to_a_shipped_file_or_a_local_server_is_written() {
 /// A link to a file the build does not ship is refused by name: no
 /// Resource of that path, or one that stays on the host (D108).
 #[test]
-fn a_link_to_a_file_the_build_does_not_ship_is_refused() {
+fn unshipped_file_link_refused() {
     let host = "notes : Resource {\n    path = \"notes.txt\"\n    placement = Host\n    \
                 digest = \"sha256:0000000000000000000000000000000000000000000000000000000000000000\"\n}\n\n";
     for (href, more) in [
@@ -920,7 +920,7 @@ fn a_link_to_a_file_the_build_does_not_ship_is_refused() {
 }
 
 #[test]
-fn a_path_outside_the_contract_s_segments_is_refused() {
+fn path_outside_contract_refused() {
     for path in ["guides/start.md", "", "a//b", "a b"] {
         // The contract's check decides it.
         let bad = unit("", "").replace("\"guide\"", &format!("{path:?}"));
@@ -953,7 +953,7 @@ fn a_path_outside_the_contract_s_segments_is_refused() {
 }
 
 #[test]
-fn a_row_whose_cells_do_not_match_the_columns_is_refused() {
+fn row_cells_mismatch_refused() {
     let table = "block : Block {\n    kind = Table\n    columns = [\"A\", \"B\"]\n    rows = [row]\n}\n\nrow : Row {\n    cells = [[a], [b]]\n}\n\na : Run {\n    text = \"a\"\n}\n\nb : Run {\n    text = \"b\"\n}\n";
     // The contract's check decides it.
     let bad = table.replace("[[a], [b]]", "[[a]]");
@@ -1010,7 +1010,7 @@ const LISTED: &str = "    impl Listed for Product {\n        section = s\n    }\
 /// expanded instances' names, each `.` written `_2E` as in any segment of an
 /// ID, the header cells the fields, a cell the value's text.
 #[test]
-fn a_table_or_a_list_of_instances_is_the_block_spec_document_expands() {
+fn instance_table_list_expands() {
     let fields = "    name : Text\n    stock : Natural\n";
     let m = documents(&[(
         "doc.spec",
@@ -1052,7 +1052,7 @@ fn a_table_or_a_list_of_instances_is_the_block_spec_document_expands() {
 /// An error of the expansion refuses the model with the crate's code at
 /// the span the crate names, and nothing is written.
 #[test]
-fn an_expansion_error_is_refused_with_the_crate_s_code_at_its_span() {
+fn expansion_error_crate_span_refused() {
     let m = documents(&[("doc.spec", &with_impls("    name : Text\n", "", LISTED))]);
     assert_refused(
         "a list of no instance",
@@ -1113,7 +1113,7 @@ const FINDINGS: [(&str, &str, &str, &str); 9] = [
 /// markup format reads. The same text in a paragraph or an authored list
 /// item is prose, still refused.
 #[test]
-fn data_is_written_as_it_is_and_the_same_text_in_prose_is_refused() {
+fn data_verbatim_prose_refused() {
     let files = render(&report());
     let page = body(file(&files, REPORT_PAGE));
     for html in [
@@ -1203,7 +1203,7 @@ fn an_empty_title_is_refused() {
 /// kind than Plain in a code block, an href on a run that is no Link, a
 /// Link without one.
 #[test]
-fn what_the_contract_refuses_the_lowering_refuses_too() {
+fn contract_refusals_match_lowering() {
     /// A change the contract's checks refuse: in the source, `from` written
     /// as `to`; in a model no checker gave, the field `field` of `name` set
     /// to `value`, which the lowering refuses at `node`, naming `part`.
@@ -1305,7 +1305,7 @@ fn what_the_contract_refuses_the_lowering_refuses_too() {
 
 /// A model with nothing to write says so, naming both.
 #[test]
-fn a_model_without_pages_or_documents_has_nothing_to_write() {
+fn model_without_pages_writes_nothing() {
     let m = checked(&ir(), &[]).unwrap_or_else(|e| panic!("{e:#?}"));
     let r = refused("nothing", &m);
     assert_eq!(r.code, "ui-web-invalid");

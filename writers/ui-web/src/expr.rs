@@ -887,7 +887,7 @@ mod tests {
     }
 
     #[test]
-    fn a_listed_name_is_a_path_and_an_unlisted_one_a_member() {
+    fn listed_name_path_unlisted_member() {
         assert_eq!(
             parse("a == b", &["a", "b"]),
             Ok(Ast::Eq(Box::new(path("a")), Box::new(path("b"))))
@@ -946,7 +946,7 @@ mod tests {
     }
 
     #[test]
-    fn a_count_counts_a_list_and_nothing_else() {
+    fn count_counts_lists_only() {
         assert_eq!(
             parse("count(report.warnings)", &["report.warnings"]),
             Ok(Ast::Count(Box::new(path("report.warnings"))))
@@ -961,7 +961,7 @@ mod tests {
     /// `count(path, x)` (D178): a one-name value that is no dependency is a
     /// member; the count is three-valued as the equality is.
     #[test]
-    fn a_count_of_a_value_counts_the_items_equal_to_it() {
+    fn count_value_counts_equal_items() {
         let of = |p: &str| p.split('.').map(String::from).collect::<Vec<_>>();
         assert_eq!(
             parse("count(gaps.status, Open)", &["gaps.status"]),
@@ -1001,7 +1001,7 @@ mod tests {
     }
 
     #[test]
-    fn the_absent_value_a_record_stores_is_decided() {
+    fn stored_absent_value_decided() {
         // It equals itself and no other value (spec docs/records.md §2.4,
         // row `a == b`).
         assert_eq!(PVal::StoredAbsent.same(&PVal::StoredAbsent), Some(true));
@@ -1020,7 +1020,7 @@ mod tests {
     }
 
     #[test]
-    fn a_question_of_presence_has_a_call_and_a_comparison() {
+    fn presence_question_call_comparison() {
         let listed: [&[&str]; 2] = [&["x"], &["x", "absent"]];
         let x = || Box::new(path("x"));
         for dependencies in listed {
@@ -1052,7 +1052,7 @@ mod tests {
     }
 
     #[test]
-    fn the_name_absent_alone_is_found_where_it_asks_nothing() {
+    fn absent_alone_parses_as_name() {
         // The parser reads it as a path of one name there, whether or not
         // the binding lists it among its dependencies.
         let listed: [&[&str]; 2] = [&["x"], &["x", "absent"]];
@@ -1085,7 +1085,7 @@ mod tests {
     }
 
     #[test]
-    fn orderings_parse_as_spec_binds_them_and_order_naturals() {
+    fn orderings_parse_order_naturals() {
         assert_eq!(
             parse("count(a) > 0 and b <= 3", &["a", "b"]),
             Ok(Ast::And(
@@ -1141,7 +1141,7 @@ mod tests {
     /// the duration in milliseconds, `1500ms` its text; each orders and
     /// equals values of its own kind only.
     #[test]
-    fn decimal_and_duration_literals_parse_and_order_their_own_kind() {
+    fn decimal_duration_parse_order() {
         assert_eq!(
             parse("a.share >= 0.75", &["a.share"]),
             Ok(Ast::Order(
@@ -1212,7 +1212,7 @@ mod tests {
     /// canonical text and stand among the others as the language orders
     /// numbers (records/console-design.md D243).
     #[test]
-    fn numbers_below_0_and_with_a_fraction_stand_among_the_others() {
+    fn negative_fractional_numbers_order() {
         let real = |x: f64| PVal::Number(Real::of(x).expect("a finite number"));
         let line = [
             PVal::Below(-3),

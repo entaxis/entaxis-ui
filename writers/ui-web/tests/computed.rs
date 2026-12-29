@@ -177,7 +177,7 @@ fn message(answer: &WriterAnswer) -> String {
 }
 
 #[test]
-fn a_page_shows_what_the_unit_computes() {
+fn page_shows_unit_computes() {
     let answer = answer(model(&|_, text| text), state());
     let page = page(&answer);
     let golden = root().join(GOLDEN);
@@ -205,7 +205,7 @@ fn a_page_shows_what_the_unit_computes() {
 /// The page binds nothing live, so a single file holds it, with the elements
 /// and the values of the page of a site. The browser test opens both.
 #[test]
-fn the_page_as_a_single_file_holds_the_same_values() {
+fn single_file_page_matches() {
     let mut request = request(model(&|_, text| text), state());
     request
         .options
@@ -236,7 +236,7 @@ fn the_page_as_a_single_file_holds_the_same_values() {
 /// A page of the unit takes the digest of its request, the one of the model
 /// in Spec 0.3, and another value of the unit is another digest.
 #[test]
-fn a_page_shows_the_digest_of_the_unit() {
+fn page_shows_unit_digest() {
     let shown = |edit: &dyn Fn(&str, String) -> String| {
         let request = request(
             model(&|name, text| edit(name, stamped(name, text))),
@@ -282,7 +282,7 @@ fn replaced(text: &str, from: &str, to: &str) -> String {
 /// The request carries no answer of a query, so a page that reads one is
 /// refused by its name, as over the published protocol (tests/records.rs).
 #[test]
-fn a_page_that_reads_an_answer_is_refused_by_the_missing_answer() {
+fn missing_answer_page_refused() {
     let model = model(&|name, text| match name {
         MODEL => {
             let own = "let blocked: Gap? = null;";
@@ -303,7 +303,7 @@ fn a_page_that_reads_an_answer_is_refused_by_the_missing_answer() {
 /// is refused, and the message gives the rule as a unit in Spec 0.3 writes it:
 /// the text that stands in the model of the page that is built.
 #[test]
-fn a_key_without_its_rule_is_refused_with_the_rule_of_spec_0_3() {
+fn missing_key_rule_refused() {
     let rule = "identity(self.id)";
     let own = format!("#[rules([{rule}])]\n");
     let model = model(&|name, text| match name {
@@ -319,7 +319,7 @@ fn a_key_without_its_rule_is_refused_with_the_rule_of_spec_0_3() {
 }
 
 #[test]
-fn an_optional_let_with_a_value_is_shown() {
+fn optional_let_value_shown() {
     let mut state = state();
     state["gov::progress"]["lets"]["blocked"] = json!({"kind": "ref", "name": "gov::tables"});
     let answer = answer(model(&|_, text| text), state);
@@ -329,7 +329,7 @@ fn an_optional_let_with_a_value_is_shown() {
 /// The four refusals of records/page-values-design.md §9.4, and those of a
 /// value that has no form on a page.
 #[test]
-fn a_value_that_is_not_known_refuses_the_page() {
+fn unknown_value_refuses_page() {
     let error = json!({"error": {
         "code": "index-out-of-range",
         "message": "params.gaps[7]: index 7, length 3",
@@ -386,7 +386,7 @@ fn a_value_that_is_not_known_refuses_the_page() {
 }
 
 #[test]
-fn another_let_that_stops_leaves_the_page() {
+fn stopping_let_leaves_page() {
     let mut state = state();
     state["work::effort"]["lets"]["share"] = json!({"error": {
         "code": "division-by-zero",
@@ -399,7 +399,7 @@ fn another_let_that_stops_leaves_the_page() {
 /// Spec allows a param and a state field of one name, which a path of a page
 /// does not tell apart.
 #[test]
-fn a_name_of_a_param_and_a_state_field_is_refused() {
+fn param_state_name_collision_refused() {
     let model = model(&|name, text| match name {
         MODEL => {
             let own = "frozen: Bool = false;";
@@ -433,7 +433,7 @@ fn noted(note: &str, gov: &str, items: &[Json]) -> WriterAnswer {
 /// the unit puts them unchanged into a record. The page reads each by the
 /// struct declared at its place.
 #[test]
-fn a_map_is_the_record_that_its_place_declares() {
+fn map_matches_declared_record() {
     let answer = answer(model(&|_, text| text), state());
     let page = page_named(&answer, "notes.html");
     let golden = root().join(NOTES);
@@ -450,7 +450,7 @@ fn a_map_is_the_record_that_its_place_declares() {
 /// A field that may be absent and one with a default may be missing in the
 /// map, as in a record that the unit writes.
 #[test]
-fn a_map_takes_the_defaults_of_its_struct() {
+fn map_takes_struct_defaults() {
     let of = "type Note = gov::Note;";
     let gov = "\nstruct Note { at: String?, #[default(\"Tides\")] word: String }\n";
     let answer = noted(of, gov, &[note(&[]), note(&[("word", "Lanterns")])]);
@@ -461,7 +461,7 @@ fn a_map_takes_the_defaults_of_its_struct() {
 /// A map that is no record of the struct refuses the page. The message names
 /// the field that holds the map, and not only the let of the system.
 #[test]
-fn a_map_that_is_not_its_record_is_refused_by_name() {
+fn map_record_mismatch_refused() {
     let own = "struct Note { word: String }";
     let moods = "enum Mood { Calm, Loud } struct Note { word: String, mood: Mood }";
     let tides = || note(&[("word", "Tides")]);
@@ -548,7 +548,7 @@ fn gauges(file: &str, from: &str, to: &str) -> WriterAnswer {
 /// The page describes of the system what it reads and nothing else: neither
 /// the operation nor the sum that no binding names.
 #[test]
-fn a_page_reads_the_lets_of_a_served_program() {
+fn page_reads_program_lets() {
     let answer = gauges(PROGRAM, "", "");
     let page = page_named(&answer, "gauges.html");
     let golden = root().join(GAUGES_PAGE);
@@ -580,7 +580,7 @@ fn a_page_reads_the_lets_of_a_served_program() {
 /// one entry of a map. A type that the model does not declare is refused as
 /// before.
 #[test]
-fn a_page_reads_a_program_of_a_package_with_a_hyphen() {
+fn page_reads_hyphen_package() {
     let hyphen = |station: &str| {
         let edit = |name: &str, text: String| match name {
             PROGRAM => replaced(&text, "package meters;", "package meters-live;"),
@@ -605,7 +605,7 @@ fn a_page_reads_a_program_of_a_package_with_a_hyphen() {
 /// type that no page decodes, and a param and a state field of one name. Each
 /// refuses a page that reads it.
 #[test]
-fn what_no_page_reads_of_a_system_is_refused_when_the_page_reads_it() {
+fn unread_system_member_refused() {
     let cases = [
         (
             "    let mean: Int =",
@@ -633,7 +633,7 @@ fn what_no_page_reads_of_a_system_is_refused_when_the_page_reads_it() {
 /// A name that the types of the program do not have refuses the page, and so
 /// does an answer that is more than one instance or in no form of its values.
 #[test]
-fn a_page_that_a_served_program_cannot_answer_is_refused_by_name() {
+fn unanswerable_page_refused_by_name() {
     let cases = [
         (
             GAUGES_SCREEN,

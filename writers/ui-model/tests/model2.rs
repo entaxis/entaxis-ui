@@ -101,7 +101,7 @@ fn text(name: &str) -> TypeRef {
 }
 
 #[test]
-fn a_lifecycle_document_reads_as_the_console_machine() {
+fn lifecycle_document_reads_console() {
     let doc = door_lifecycle();
     assert_valid("lifecycle", &doc);
     let lifecycle = Lifecycle::from_json(&doc.to_string()).expect("a lifecycle");
@@ -157,7 +157,7 @@ fn a_lifecycle_document_reads_as_the_console_machine() {
 }
 
 #[test]
-fn a_minimal_model2_gives_the_service_view() {
+fn minimal_model2_gives_service_view() {
     let doc = door();
     assert_valid("spec-model", &doc);
     let model: v2::Model = serde_json::from_value(doc).expect("spec-model/2");
@@ -223,7 +223,7 @@ fn a_minimal_model2_gives_the_service_view() {
 }
 
 #[test]
-fn what_the_view_cannot_present_is_refused_by_name() {
+fn view_refuses_unpresentable_name() {
     let lifecycle = Lifecycle::from_json(&door_lifecycle().to_string()).expect("a lifecycle");
 
     let none = Lifecycle {
@@ -270,7 +270,7 @@ fn what_the_view_cannot_present_is_refused_by_name() {
 /// `spec model --lifecycle` is not built yet, so the machine's transitions
 /// are not compared: the stand-in document gives the states alone.
 #[test]
-fn the_embedded_todo_model_reads_as_its_v1_view() {
+fn todo_model_reads_v1_view() {
     let checked = check_sources(&[SourceFile {
         name: "todo.spec".into(),
         text: DOCKER.into(),
@@ -339,7 +339,7 @@ fn renamed(mut view: ServiceView) -> ServiceView {
 /// the member named by its canonical numeral, a duration's seconds as
 /// milliseconds; one that `spec-model/1` cannot hold is refused.
 #[test]
-fn a_decimal_and_a_duration_of_model2_read_as_their_model1_values() {
+fn model2_numbers_match_model1() {
     let decimal = |v: &str| ui_model::value_v1(&v2::Value::Decimal { value: v.into() });
     let member = |n: &str| Ok(Value::Member { name: n.into() });
     assert_eq!(decimal("12.50"), member("12.5"));
@@ -369,7 +369,7 @@ fn a_decimal_and_a_duration_of_model2_read_as_their_model1_values() {
 /// that spec inferred (G11, the document's `inferred`) is the machine of a
 /// system that names none, its field no plain field.
 #[test]
-fn a_served_struct_is_a_record_type_and_an_inferred_lifecycle_is_read() {
+fn served_struct_lifecycle_read() {
     let mut doc = door();
     doc["types"].as_array_mut().expect("types").push(
         json!({"name": "Visit", "kind": "struct", "compat": {"collection": "visits"},

@@ -109,7 +109,7 @@ fn page(files: &[WrittenFile]) -> &str {
 }
 
 #[test]
-fn a_raster_image_is_written_beside_the_page_and_an_svg_into_it() {
+fn raster_page_svg_placement() {
     let m = model(&same);
     let files = render(&m, Output::Site);
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
@@ -161,7 +161,7 @@ fn a_raster_image_is_written_beside_the_page_and_an_svg_into_it() {
 /// The writer's answer to a request with the resources' bytes holds the
 /// PNG as a binary file, base64 on the wire (spec-plugin/3).
 #[test]
-fn the_answer_holds_the_png_as_a_binary_file() {
+fn answer_holds_png_binary() {
     let m = model(&same);
     let mut request = WriterRequest::new("ui-web", m.clone());
     request.resources = common::resources(&m);
@@ -181,7 +181,7 @@ fn the_answer_holds_the_png_as_a_binary_file() {
 /// A single file holds its raster image as a data URL of its bytes, its SVG
 /// as in a site, and writes nothing beside it (D104, D161).
 #[test]
-fn a_single_file_holds_a_raster_image_as_a_data_url() {
+fn single_file_raster_data_url() {
     let m = model(&same);
     let files = render(&m, Output::SingleFile);
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
@@ -204,7 +204,7 @@ fn a_single_file_holds_a_raster_image_as_a_data_url() {
 /// An image without its source, without a name or decorative and named,
 /// and a source on another kind are refused by name.
 #[test]
-fn an_image_is_named_or_decorative_and_shows_its_source() {
+fn image_named_decorative_source() {
     for (edit, why) in [
         (
             (
@@ -250,7 +250,7 @@ fn an_image_is_named_or_decorative_and_shows_its_source() {
 /// would run or style the page, and a path outside the site are refused,
 /// naming the resource.
 #[test]
-fn a_picture_the_build_does_not_ship_as_it_says_is_refused_by_name() {
+fn unshipped_picture_refused_by_name() {
     let m = model(&same);
     let r = refusal(&m, Vec::new());
     assert!(

@@ -45,7 +45,7 @@ fn refused(name: &str) -> (ReaderRequest, ReaderAnswer) {
 }
 
 #[test]
-fn the_screen_reads_into_the_expected_units() {
+fn screen_reads_expected_units() {
     let (request, answer) = answer(DIR);
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.problems(&request), Vec::<String>::new());
@@ -62,7 +62,7 @@ fn the_screen_reads_into_the_expected_units() {
 /// (form Instances); the unit, the model it reads and the page check as one
 /// unit with `.model/`.
 #[test]
-fn the_units_check_with_the_read_kit_the_model_and_the_page() {
+fn read_kit_checks_model_units() {
     let (_, units) = answer(DIR);
     let (_, kit) = answer("kit");
     assert_eq!(kit.diagnostics, vec![]);
@@ -86,7 +86,7 @@ fn spans_hold_what_their_kind_says() {
 /// written as authored; a path through a reference and the count of a list
 /// of references are bindings with their path as the dependency.
 #[test]
-fn parameters_of_record_types_and_paths_through_references_are_written_as_authored() {
+fn record_paths_written_as_authored() {
     let (_, answer) = answer(DIR);
     let unit = &answer.units[0].text;
     let all = instances(unit);
@@ -151,7 +151,7 @@ fn refusal(name: &str) -> (String, String) {
 /// A path that names no field of its record type is refused at the path, as
 /// any path is (records/page-values-design.md §4.2, first row).
 #[test]
-fn a_path_that_names_no_field_of_a_record_type_is_refused_at_the_path() {
+fn unknown_record_field_refused() {
     assert_eq!(
         refusal("NoField.jsx"),
         (
@@ -165,7 +165,7 @@ fn a_path_that_names_no_field_of_a_record_type_is_refused_at_the_path() {
 /// answer of a query reaches a page (records/page-values-design.md §3, last
 /// row).
 #[test]
-fn a_path_that_names_a_query_is_refused_by_the_missing_answer() {
+fn query_path_refused_missing_answer() {
     assert_eq!(
         refusal("Answer.jsx"),
         (
@@ -180,7 +180,7 @@ fn a_path_that_names_a_query_is_refused_by_the_missing_answer() {
 /// The screen that reads a derived field reads: the reader types the path,
 /// and what the field's value is on a page is the writer's.
 #[test]
-fn a_screen_that_reads_a_derived_field_reads_into_its_expected_unit() {
+fn derived_field_reads_expected_unit() {
     let (request, answer) = refused("Ready.jsx");
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.problems(&request), Vec::<String>::new());

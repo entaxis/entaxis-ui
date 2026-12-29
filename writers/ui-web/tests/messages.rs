@@ -190,7 +190,7 @@ fn shown(parts: &Json) -> String {
 }
 
 #[test]
-fn the_german_page_is_its_golden_page() {
+fn german_page_matches_golden() {
     let files = render(&messages(&same));
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, ["messages.html", "app.css", "app.js"]);
@@ -218,7 +218,7 @@ fn the_german_page_is_its_golden_page() {
 /// of every case they meet, its placeholders the runtime fills, and the
 /// label it fills them with.
 #[test]
-fn every_message_is_the_screen_s_text_with_its_placeholders() {
+fn screen_text_message_placeholders() {
     let files = render(&messages(&same));
     let program = live(file(&files, "messages.html"));
     let found: Vec<(String, Vec<(String, String)>)> = messages_by_label(&program)
@@ -438,7 +438,7 @@ fn page_texts(page: &str) -> Vec<String> {
 /// of its own; the kit's English defaults, which the screen overrides,
 /// appear nowhere.
 #[test]
-fn every_word_of_the_german_page_is_a_word_of_the_screen() {
+fn german_page_screen_words() {
     let files = render(&messages(&same));
     let page = file(&files, "messages.html");
     let allowed = text_words(&[
@@ -476,7 +476,7 @@ fn text_words(sources: &[String]) -> BTreeSet<String> {
 /// and its page, or a name the service model declares (a type, a field, a
 /// member, an event, a collection), which the console shows as data.
 #[test]
-fn every_word_of_the_console_is_a_text_of_its_ir_or_a_name_of_its_service() {
+fn console_words_ir_service_names() {
     let files = render(&console(&same));
     let page = file(&files, "index.html");
     let mut sources = spec_files("writers/fixtures/console");
@@ -500,7 +500,7 @@ fn every_word_of_the_console_is_a_text_of_its_ir_or_a_name_of_its_service() {
 /// the writer and its service view hold none of their own
 /// (records/console-design.md D83).
 #[test]
-fn the_console_s_labels_and_messages_follow_the_ir() {
+fn console_labels_follow_ir() {
     let english = render(&console(&same));
     let page = file(&english, "index.html");
     for label in [
@@ -565,7 +565,7 @@ fn the_console_s_labels_and_messages_follow_the_ir() {
 /// placeholder its case does not give is refused, and a message filled when
 /// the page is built takes every placeholder it holds.
 #[test]
-fn a_missing_or_unknown_message_is_refused_by_name() {
+fn missing_unknown_message_refused() {
     let refused = |edit: &dyn Fn(&str, String) -> String| -> String {
         match model_of(
             &[

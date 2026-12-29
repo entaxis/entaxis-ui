@@ -15,7 +15,7 @@ use common::{answer, assert_check, assert_expected_units, assert_spans, instance
 const DIR: &str = "writers/fixtures/jsx/figures";
 
 #[test]
-fn the_screen_reads_into_the_expected_units() {
+fn figures_screen_reads_units() {
     let (request, answer) = answer(DIR);
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.problems(&request), Vec::<String>::new());
@@ -28,7 +28,7 @@ fn the_screen_reads_into_the_expected_units() {
 }
 
 #[test]
-fn the_units_check_with_the_read_kit_and_the_page() {
+fn figures_units_check_kit_page() {
     let (_, units) = answer(DIR);
     let (_, kit) = answer("kit");
     assert_eq!(kit.diagnostics, vec![]);
@@ -47,7 +47,7 @@ fn spans_hold_what_their_kind_says() {
 /// The kit's Badge and KpiTrend bind their parameter `tone` as the tone of
 /// their root, beside its variant; its default is neutral.
 #[test]
-fn the_kit_binds_its_tone_parameter_as_the_appearance_tone() {
+fn kit_binds_tone_appearance() {
     let (_, kit) = answer("kit");
     for name in ["Badge", "KpiTrend"] {
         let unit = kit

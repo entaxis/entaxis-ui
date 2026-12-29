@@ -348,7 +348,7 @@ fn a_machine_is_a_state_graph() {
 /// alone, each labelled by its events once and holding the moves' indices
 /// in the machine; a refusal, which changes no state, draws no edge.
 #[test]
-fn a_machine_s_moves_are_a_state_graph_without_its_refusals() {
+fn machine_moves_state_graph() {
     let text = "spec 0.1\n\n\
         type Why = Late\n\n\
         type Door {\n\

@@ -14,7 +14,7 @@ use common::{answer, assert_check, assert_expected_units, assert_spans, instance
 const DIR: &str = "writers/fixtures/jsx/tones";
 
 #[test]
-fn the_screen_reads_into_the_expected_units() {
+fn tones_screen_reads_units() {
     let (request, answer) = answer(DIR);
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.problems(&request), Vec::<String>::new());
@@ -26,7 +26,7 @@ fn the_screen_reads_into_the_expected_units() {
 }
 
 #[test]
-fn the_units_check_with_the_read_kit_the_transport_and_the_page() {
+fn tones_units_check_kit_page() {
     let (_, units) = answer(DIR);
     let (_, kit) = answer("kit");
     assert_check(
@@ -48,7 +48,7 @@ fn spans_hold_what_their_kind_says() {
 /// maps each tone to itself and any other value to neutral. The screen's
 /// live badge gives the state as `tone` and its mapping as `tones`.
 #[test]
-fn the_kit_binds_its_mapping_and_the_screen_gives_one() {
+fn tones_kit_binds_mapping() {
     let (_, kit) = answer("kit");
     for name in ["Badge", "KpiTrend"] {
         let unit = kit

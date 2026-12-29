@@ -133,7 +133,7 @@ fn tag<'p>(page: &'p str, marker: &str) -> &'p str {
 }
 
 #[test]
-fn the_marks_page_renders_its_graph_in_both_modes() {
+fn marks_page_renders_both_modes() {
     let files = render(&model());
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, ["marks.html", "app.css", "app.js", "routes.json"]);
@@ -169,7 +169,7 @@ fn the_marks_page_renders_its_graph_in_both_modes() {
 /// state; no edge is disabled, since the enabled transitions are not known;
 /// the legend lists the four marks in use and no other; no mark is bound.
 #[test]
-fn known_marks_are_written_and_listed_in_the_legend() {
+fn known_marks_written_in_legend() {
     let files = render(&model());
     let page = file(&files, "marks.html");
     assert_eq!(page.matches("<svg").count(), 1, "one graph");
@@ -219,7 +219,7 @@ fn known_marks_are_written_and_listed_in_the_legend() {
 /// transition are refused by name (D168): the failing guards bound to the
 /// loop's transitions, which are undecided.
 #[test]
-fn two_state_marks_that_share_a_transition_are_refused() {
+fn shared_transition_marks_refused() {
     let model = edited(
         "fixtures/marks/Marks.spec",
         &[
@@ -247,7 +247,7 @@ fn two_state_marks_that_share_a_transition_are_refused() {
 /// A state mark known when the page is built is the indices of transitions:
 /// a text is refused by name, as the other marks are (D166, D168).
 #[test]
-fn a_state_mark_of_another_kind_is_refused() {
+fn state_mark_other_kind_refused() {
     let model = edited(
         "fixtures/marks/Marks.spec",
         &[

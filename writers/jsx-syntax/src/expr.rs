@@ -1193,7 +1193,7 @@ mod tests {
     /// milliseconds; any other number is refused by name, a value spec has
     /// not as inexpressible.
     #[test]
-    fn decimals_and_durations_are_operands_of_a_comparison() {
+    fn comparison_reads_decimal_duration() {
         let right = |text: &str| match p(text) {
             Ok(Expr::Compare { right, .. }) => *right,
             other => panic!("{text}: {other:?}"),
@@ -1302,7 +1302,7 @@ mod tests {
     /// `present(path)` and `absent(path)` (D191) ask of one field path, in a
     /// test, a comparison and an argument of an action.
     #[test]
-    fn a_question_of_presence_reads_one_field_path() {
+    fn presence_reads_one_field_path() {
         for (text, absent, form) in [
             ("present(g.owner)", false, "present"),
             ("absent(g.owner)", true, "absent"),
@@ -1391,7 +1391,7 @@ mod tests {
     /// `count(path, value)` (D178): the value is a name, a field path or a
     /// literal, and the count stands wherever a count of one argument does.
     #[test]
-    fn a_count_reads_the_value_its_items_equal() {
+    fn count_matches_item_value() {
         let value = |t: &str| match p(t).unwrap() {
             Expr::Count {
                 value: Some(v),

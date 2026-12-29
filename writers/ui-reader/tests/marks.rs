@@ -15,7 +15,7 @@ use common::{answer, assert_check, assert_expected_units, assert_spans, instance
 const DIR: &str = "writers/fixtures/jsx/marks";
 
 #[test]
-fn the_screen_reads_into_the_expected_units() {
+fn marks_screen_reads_expected_units() {
     let (request, answer) = answer(DIR);
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.problems(&request), Vec::<String>::new());
@@ -27,7 +27,7 @@ fn the_screen_reads_into_the_expected_units() {
 }
 
 #[test]
-fn the_units_check_with_the_read_kit_and_the_transport() {
+fn marks_units_check_kit_transport() {
     let (_, units) = answer(DIR);
     let (_, kit) = answer("kit");
     assert_eq!(kit.diagnostics, vec![]);
@@ -38,7 +38,7 @@ fn the_units_check_with_the_read_kit_and_the_transport() {
 }
 
 #[test]
-fn coverage_maps_every_construct_and_keeps_the_summary_as_a_comment() {
+fn marks_coverage_maps_constructs() {
     let (_, answer) = answer(DIR);
     let (mapped, comments, refused) = answer.coverage.counts();
     assert_eq!(comments, 1);
@@ -57,7 +57,7 @@ fn spans_hold_what_their_kind_says() {
 /// build-time service type and the two edges the page repeats over, the
 /// maybe and the failing marks among them (D168).
 #[test]
-fn every_mark_is_bound_to_the_type_and_its_edges() {
+fn marks_bound_to_type_edges() {
     let (_, answer) = answer(DIR);
     let all = instances(&answer.units[0].text);
     let call = all

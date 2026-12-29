@@ -464,7 +464,7 @@ fn literals(property: &str, value: &str) -> Vec<String> {
 }
 
 #[test]
-fn the_scan_finds_every_kind_of_literal() {
+fn scan_finds_every_literal() {
     for (p, v) in [
         ("color", "#fff"),
         ("color", "rgb(1 2 3)"),
@@ -589,7 +589,7 @@ fn token_blocks(head: &str) -> Vec<(String, BTreeSet<String>)> {
 }
 
 #[test]
-fn the_fixed_style_sheet_holds_no_literal_outside_the_tokens() {
+fn fixed_style_uses_tokens_only() {
     let mut found = Vec::new();
     for (p, v) in declarations(ui_web::STYLE) {
         assert!(!p.starts_with("--"), "the fixed style sheet defines {p}");
@@ -604,7 +604,7 @@ fn the_fixed_style_sheet_holds_no_literal_outside_the_tokens() {
 /// the query of the narrow page reads, stands in it as its value
 /// (records/console-design.md D184).
 #[test]
-fn a_media_query_holds_the_value_of_the_measure_it_reads() {
+fn media_query_holds_measure() {
     assert_eq!(
         ui_web::STYLE.matches("var(--ui-measure-narrow)").count(),
         1,
@@ -619,7 +619,7 @@ fn a_media_query_holds_the_value_of_the_measure_it_reads() {
 }
 
 #[test]
-fn app_css_is_the_token_blocks_above_the_fixed_style_sheet_and_reads_only_tokens() {
+fn app_css_holds_token_blocks() {
     let css = app_css();
     let head = css
         .strip_suffix(&common::fixed_style())
@@ -645,7 +645,7 @@ fn app_css_is_the_token_blocks_above_the_fixed_style_sheet_and_reads_only_tokens
 /// height, letter spacing, a motion, an elevation of depth 0 as none; a
 /// reader who prefers reduced motion gets a motion of 0 ms.
 #[test]
-fn each_kind_of_token_is_written_as_its_custom_property() {
+fn token_kind_custom_property() {
     let css = app_css();
     for line in [
         "  --ui-ink: rgb(234 241 255);",
@@ -691,7 +691,7 @@ fn refusal_of(edit: &dyn Fn(&str, String) -> String) -> ui_web::Refusal {
 /// name no custom property takes is refused, naming it; so is a font family
 /// that is no name.
 #[test]
-fn a_token_whose_value_does_not_fit_its_kind_is_refused_by_name() {
+fn token_value_kind_mismatch_refused() {
     for (instance, body, why) in [
         (
             "nightSpaceSm",
@@ -740,7 +740,7 @@ fn a_token_whose_value_does_not_fit_its_kind_is_refused_by_name() {
 /// spacing of another value in one mode, and a token one mode lacks, are
 /// refused by name.
 #[test]
-fn the_modes_of_a_theme_share_their_geometry() {
+fn theme_modes_share_geometry() {
     let other_space = |n: &str, t: String| {
         // The light mode is checked where a page takes it (records/console-design.md D114).
         if n == "writers/fixtures/console-01/page.spec" {
@@ -788,7 +788,7 @@ fn the_modes_of_a_theme_share_their_geometry() {
 /// surface of the light mode below 4.5:1 is refused, naming the mode, the
 /// pair and the ratio.
 #[test]
-fn a_color_pair_below_the_contrast_floor_is_refused_by_name() {
+fn low_contrast_color_pair_refused() {
     let edit = |n: &str, t: String| {
         // The light mode is checked where a page takes it
         // (records/console-design.md D114).
@@ -838,7 +838,7 @@ fn page_with(name: &str, text: String, line: &str) -> String {
 /// its name; in the mode System the dark tokens first and the light ones
 /// under `prefers-color-scheme: light`.
 #[test]
-fn a_page_is_dark_by_default_and_keeps_the_mode_it_sets() {
+fn dark_default_page_mode() {
     let css = app_css();
     assert!(
         css.contains("  color-scheme: dark;\n  --ui-background: rgb(9 15 26);"),
@@ -878,7 +878,7 @@ fn a_page_is_dark_by_default_and_keeps_the_mode_it_sets() {
 /// does. A page of the mode System whose theme has one mode is refused by name,
 /// and so is an `other` that is no other mode of the theme.
 #[test]
-fn a_page_of_both_modes_takes_the_theme_that_its_theme_names() {
+fn dual_mode_page_theme_choice() {
     let frozen = "writers/fixtures/model-01/";
     let system = |edit: &dyn Fn(&str, String) -> String| {
         let m = console(&|n, t| edit(n, page_with(n, t, "mode = System")))
@@ -955,7 +955,7 @@ fn a_page_of_both_modes_takes_the_theme_that_its_theme_names() {
 /// A theme that lacks a token the fixed style sheet reads is refused,
 /// naming the token: the page would show without that value.
 #[test]
-fn a_theme_without_a_token_the_style_sheet_reads_is_refused_by_name() {
+fn missing_read_token_refused() {
     let edit = |n: &str, t: String| {
         if n != "writers/fixtures/model-01/theme.spec" {
             return t;
@@ -977,7 +977,7 @@ fn a_theme_without_a_token_the_style_sheet_reads_is_refused_by_name() {
 /// takes the light mode (`mode = Light`, D114); a decorative line has no
 /// floor, so the reference's dark `line`, 1.4:1, is taken.
 #[test]
-fn a_control_outline_below_three_to_one_is_refused_and_a_decorative_line_is_not() {
+fn control_outline_contrast_refused() {
     let edit = |n: &str, t: String| {
         let t = page_with(n, t, "mode = Light");
         if n != "writers/fixtures/model-01/theme.spec" {

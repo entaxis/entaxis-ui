@@ -50,7 +50,7 @@ fn every_screen_is_in_the_slice() {
 /// A field block without `args`, with a summary or empty, is a component
 /// without parameters (corpus row 72); nothing is inferred for it.
 #[test]
-fn a_component_without_args_has_no_parameters() {
+fn component_without_parameters_parses() {
     for (file, summary) in [("Overview", true), ("Footer", false)] {
         let src = text(&format!("writers/fixtures/jsx/parameters/{file}.jsx"));
         let parsed = parse(&src);
@@ -64,7 +64,7 @@ fn a_component_without_args_has_no_parameters() {
 
 /// A parameter of a plain value type keeps its type as written.
 #[test]
-fn a_plain_value_parameter_keeps_its_type() {
+fn plain_value_parameter_keeps_type() {
     let src = text("writers/fixtures/jsx/parameters/Section.jsx");
     let c = parse(&src).component.expect("Section reads");
     let [p] = c.parameters() else {
@@ -138,7 +138,7 @@ fn a_text_parameter_keeps_its_default() {
 /// a `}` outside a placeholder, an entity and a quote inside it stay
 /// refused.
 #[test]
-fn a_default_holds_any_text_a_literal_attribute_holds() {
+fn default_holds_literal_text() {
     let defaults = [
         (
             "colon",
@@ -204,7 +204,7 @@ fn a_default_holds_any_text_a_literal_attribute_holds() {
 }
 
 #[test]
-fn typeview_has_the_spans_of_the_design() {
+fn typeview_keeps_design_spans() {
     let src = text("console/screens/TypeView.jsx");
     let c = parse(&src).component.expect("TypeView reads");
     let at = |s: jsx_syntax::Span| (s.start, s.end);
@@ -419,7 +419,7 @@ fn every_refusal_fixture_is_refused_once() {
 /// RunStatus compose the kit's components under a portable root that binds
 /// `id` and declare no slot (records/run-host-design.md §3.2).
 #[test]
-fn every_kit_component_is_in_the_kit_extension() {
+fn kit_components_in_kit_extension() {
     let mut names = Vec::new();
     for entry in std::fs::read_dir(root().join("kit")).expect("kit/") {
         let name = entry
@@ -610,7 +610,7 @@ fn deep_nesting_is_refused_not_overflowed() {
 /// a call gives a parameter a message filled when the page is built, a call
 /// of named arguments.
 #[test]
-fn messages_hold_placeholders_and_a_call_gives_a_message() {
+fn placeholder_message_from_call() {
     assert!(is_message("negativeMessage") && is_message("httpTextMessage"));
     assert!(!is_message("Message") && !is_message("NegativeMessage") && !is_message("addLabel"));
     assert_eq!(message_code("httpEmptyMessage"), Some("httpEmpty"));

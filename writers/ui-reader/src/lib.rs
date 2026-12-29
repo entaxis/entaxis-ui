@@ -2099,7 +2099,7 @@ fn letters(mut k: usize) -> String {
 }
 
 #[test]
-fn a_number_in_letters_names_one_number() {
+fn spelled_number_names_one_value() {
     let first: Vec<String> = [0, 25, 26, 51, 52, 701, 702].map(letters).into();
     assert_eq!(first, ["a", "z", "aa", "az", "ba", "zz", "aaa"]);
     let all: BTreeSet<String> = (0..20_000).map(letters).collect();

@@ -16,7 +16,7 @@ use common::{answer, assert_check, assert_expected_units, assert_spans, instance
 const DIR: &str = "writers/fixtures/jsx/report";
 
 #[test]
-fn the_screen_reads_into_the_expected_units() {
+fn screen_reads_report_units() {
     let (request, answer) = answer(DIR);
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.problems(&request), Vec::<String>::new());
@@ -28,7 +28,7 @@ fn the_screen_reads_into_the_expected_units() {
 }
 
 #[test]
-fn the_units_check_with_the_read_kit_and_the_transport() {
+fn units_check_read_kit_report() {
     let (_, units) = answer(DIR);
     let (_, kit) = answer("kit");
     assert_eq!(kit.diagnostics, vec![]);
@@ -42,7 +42,7 @@ fn the_units_check_with_the_read_kit_and_the_transport() {
 /// second leaves out `low`, `high` and `optimum`, its parameters of type
 /// `Option<Natural>` (D105); each gives the others once.
 #[test]
-fn a_meter_call_may_leave_out_its_optional_parameters() {
+fn meter_call_omits_optional_params() {
     let (_, answer) = answer(DIR);
     let unit = instances(&answer.units[0].text);
     let meters: Vec<_> = unit
@@ -69,7 +69,7 @@ fn a_meter_call_may_leave_out_its_optional_parameters() {
 }
 
 #[test]
-fn coverage_maps_every_construct_and_keeps_the_summary_as_a_comment() {
+fn coverage_maps_report_summary() {
     let (_, answer) = answer(DIR);
     let (mapped, comments, refused) = answer.coverage.counts();
     assert_eq!(comments, 1);

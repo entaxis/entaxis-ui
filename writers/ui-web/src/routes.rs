@@ -283,7 +283,7 @@ mod tests {
     }
 
     #[test]
-    fn a_template_is_names_and_whole_placeholders_of_the_grammar() {
+    fn template_names_whole_placeholders() {
         assert_eq!(
             template("_/studio/sim/{type}"),
             Ok(vec![
@@ -324,7 +324,7 @@ mod tests {
     }
 
     #[test]
-    fn a_route_of_the_table_on_a_file_or_a_directory_of_the_front_end_is_named() {
+    fn front_route_file_dir_match() {
         let front = FrontEnd::new(["index.html", "admin/index.html", "routes.json"]);
         for (path, taken) in [
             ("/admin", Some("is the path of the directory admin")),
@@ -343,7 +343,7 @@ mod tests {
     }
 
     #[test]
-    fn a_call_on_a_held_path_names_its_class() {
+    fn held_path_names_error_class() {
         let front = FrontEnd::new(["index.html", "_/studio.html", "app.css", "app.js"]);
         for (path, code) in [
             ("health", Some(RESERVED_ROUTE)),

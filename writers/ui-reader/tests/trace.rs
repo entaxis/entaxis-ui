@@ -14,7 +14,7 @@ use common::{answer, assert_check, assert_expected_units, assert_spans, instance
 const DIR: &str = "writers/fixtures/jsx/trace";
 
 #[test]
-fn the_screen_reads_into_the_expected_units() {
+fn trace_screen_reads_units() {
     let (request, answer) = answer(DIR);
     assert_eq!(answer.diagnostics, vec![]);
     assert_eq!(answer.problems(&request), Vec::<String>::new());
@@ -26,7 +26,7 @@ fn the_screen_reads_into_the_expected_units() {
 }
 
 #[test]
-fn the_units_check_with_the_read_kit_and_the_transport() {
+fn trace_units_check_read_kit() {
     let (_, units) = answer(DIR);
     let (_, kit) = answer("kit");
     assert_eq!(kit.diagnostics, vec![]);
@@ -39,7 +39,7 @@ fn the_units_check_with_the_read_kit_and_the_transport() {
 /// `keyBy="index"` is a Repeat keyed by position: `keyBy = Index`, no key
 /// and no key binding; the attribute is covered as a literal.
 #[test]
-fn a_key_by_position_states_key_by_index_and_no_key() {
+fn key_position_becomes_index() {
     let (_, answer) = answer(DIR);
     let unit = instances(&answer.units[0].text);
     let repeats: Vec<_> = unit.iter().filter(|(_, (ty, _))| ty == "Repeat").collect();
@@ -67,7 +67,7 @@ fn a_key_by_position_states_key_by_index_and_no_key() {
 }
 
 #[test]
-fn coverage_maps_every_construct_and_keeps_the_summary_as_a_comment() {
+fn trace_coverage_maps_constructs() {
     let (_, answer) = answer(DIR);
     let (mapped, comments, refused) = answer.coverage.counts();
     assert_eq!(comments, 1);

@@ -270,7 +270,7 @@ fn production(html: &str) -> String {
 }
 
 #[test]
-fn the_console_renders_over_the_synthetic_service() {
+fn console_renders_synthetic_service() {
     let files = render_kinds();
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, ["index.html", "app.css", "app.js", "routes.json"]);
@@ -308,7 +308,7 @@ fn the_console_renders_over_the_synthetic_service() {
 /// build check as one unit beside the IR's own `ui::Route`, and the console
 /// on the table read from that model is the console on the table read apart.
 #[test]
-fn the_route_table_checks_in_the_unit_of_the_service_and_the_ir() {
+fn route_table_unit_checks() {
     let m = console(
         &[KINDS, "writers/fixtures/console-kinds/routes/build.spec"],
         &[],
@@ -332,7 +332,7 @@ fn the_route_table_checks_in_the_unit_of_the_service_and_the_ir() {
 /// ui-web` of the same project writes. Its app.css is the console's, its
 /// app.js the runtime.
 #[test]
-fn the_console_of_the_todo_docker_service_is_its_golden_page() {
+fn todo_service_console_golden() {
     let m = console(&["writers/fixtures/todo-docker/todo.spec"], &[]);
     let files = render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let out = root().join("build/writers/ui-web/todo-docker");
@@ -373,7 +373,7 @@ fn the_console_of_the_todo_docker_service_is_its_golden_page() {
 }
 
 #[test]
-fn the_output_is_deterministic_and_the_runtime_is_the_same_bytes() {
+fn deterministic_output_runtime_bytes() {
     let a = render_kinds();
     let b = render_kinds();
     assert_eq!(a, b);
@@ -385,7 +385,7 @@ fn the_output_is_deterministic_and_the_runtime_is_the_same_bytes() {
 }
 
 #[test]
-fn the_page_holds_the_model_but_none_of_its_instances() {
+fn page_holds_model_without_instances() {
     let files = render_kinds();
     let index = file(&files, "index.html");
     assert!(index.contains("<title>Service console</title>"), "{index}");
@@ -444,7 +444,7 @@ fn field_names(p: &serde_json::Value, ty: &str) -> Vec<String> {
 /// from the model (records/console-design.md D42), and every record type and
 /// closed set they reach; the runtime decodes the answers by them.
 #[test]
-fn the_live_program_declares_the_answer_types_by_their_fields() {
+fn live_program_answer_type_fields() {
     let files = render_kinds();
     let p = live(file(&files, "index.html"));
     let types: Vec<&String> = p["types"].as_object().expect("types").keys().collect();
@@ -556,7 +556,7 @@ fn clauses(p: &serde_json::Value, ty: &str, key: &str) -> Vec<String> {
 /// (records/console-design.md D42). Every clause of the console's answer
 /// types is compiled.
 #[test]
-fn the_check_clauses_of_the_answer_types_are_compiled_or_listed_unchecked() {
+fn answer_type_clauses_compiled() {
     let files = render_kinds();
     let p = live(file(&files, "index.html"));
     assert_eq!(
@@ -660,7 +660,7 @@ type Order {
 
 /// Any record type of the model is an answer type, also one outside the IR.
 #[test]
-fn a_record_type_outside_the_ir_is_an_answer_type() {
+fn external_record_answer_type() {
     let m = model(&[], &[("probe.spec", &query_page("List<Order>", ORDER))]);
     let files = render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     let p = live(file(&files, "index.html"));
@@ -713,7 +713,7 @@ fn a_record_type_outside_the_ir_is_an_answer_type() {
 /// An answer type the runtime cannot decode by its fields is refused by
 /// name, never decoded in part.
 #[test]
-fn an_answer_type_the_runtime_does_not_decode_is_refused_by_name() {
+fn undecodable_answer_type_refused() {
     let cases: [(&str, &str, &str); 4] = [
         ("Text", "", "the answer type Text"),
         (
@@ -752,7 +752,7 @@ fn an_answer_type_the_runtime_does_not_decode_is_refused_by_name() {
 /// The production content is HTML the browser shows without script, and
 /// each live node a template (records/console-design.md §4.1, D33).
 #[test]
-fn the_production_content_is_html_and_each_live_node_a_template() {
+fn production_html_live_templates() {
     let files = render_kinds();
     let index = file(&files, "index.html");
     let html = body(index);
@@ -812,7 +812,7 @@ fn app_css_holds_the_dark_theme_alone() {
 /// (records/console-design.md D160): the writer answers the console's
 /// files, the same as `render_with` gives them on that table.
 #[test]
-fn the_writer_request_writes_the_console_on_its_route_table() {
+fn writer_request_console_routes() {
     let m = console(&[KINDS], &[]);
     let answer = ui_web::write(&request(m));
     assert_eq!(answer.diagnostics, vec![]);
@@ -832,7 +832,7 @@ type Note {
 /// route table (records/console-design.md D160): a request without a table,
 /// a unit without an `Api` or a build of a model, is refused by name.
 #[test]
-fn a_console_without_a_route_table_is_refused() {
+fn console_route_table_refused() {
     let m = console(&[], &[("service.spec", NO_API)]);
     let r = refusal(&m);
     assert_eq!(r.code, "ui-web-invalid", "{}", r.message);
@@ -907,7 +907,7 @@ fn called_paths(p: &serde_json::Value) -> Vec<String> {
 /// route; an event goes to its first `fire T.e` route, else to the first
 /// `fire T` route, whose `{event}` the call fills.
 #[test]
-fn the_console_calls_the_paths_of_its_route_table() {
+fn console_calls_table_paths() {
     let table = todo_routes(&[
         route("todos", "GET", "/todos", "list TodoTask"),
         route("todosAgain", "GET", "/v2/todos", "list TodoTask"),
@@ -961,7 +961,7 @@ fn the_console_calls_the_paths_of_its_route_table() {
 /// no type of the model, and a route on a file of the front end
 /// (`front-end-route`, spec docs/routes.md §3.1, §8.4).
 #[test]
-fn a_table_without_the_routes_the_console_calls_is_refused_by_name() {
+fn missing_console_route_refused() {
     let list = route("todos", "GET", "/todos", "list TodoTask");
     let fire = route("fire", "POST", "/todos/{id}/{event}", "fire TodoTask");
     for (routes, code, parts) in [
@@ -1030,7 +1030,7 @@ fn a_table_without_the_routes_the_console_calls_is_refused_by_name() {
 /// writer writes nothing, with a note, where a model without a page and
 /// without a route table is refused (records/console-design.md D160).
 #[test]
-fn the_served_build_beside_its_front_end_is_written_as_nothing_with_a_note() {
+fn served_build_omitted_with_note() {
     let service = model(&["writers/fixtures/todo-docker/todo.spec"], &[]);
     let mut request = WriterRequest::new("ui-web", service.clone());
     request.routes = Some(todo_table(&[]));
@@ -1090,7 +1090,7 @@ fn write_with(options: &[(&str, &str)]) -> spec_protocol::WriterAnswer {
 /// default, writes what a request without it writes; any other value is
 /// refused by name, and so is any other option beside it.
 #[test]
-fn the_option_output_is_site_or_single_file() {
+fn option_output_site_single_file() {
     let site = write_with(&[("output", "site")]);
     assert_eq!(site.diagnostics, vec![]);
     assert_eq!(site.files, write_with(&[]).files);
@@ -1121,7 +1121,7 @@ fn the_option_output_is_site_or_single_file() {
 /// is served same-origin by the service at `/`. The single file of a page
 /// without live bindings is tests/figures.rs's.
 #[test]
-fn a_single_file_of_a_page_with_live_bindings_is_refused_by_name() {
+fn live_page_single_file_refused() {
     let answer = write_with(&[("output", "single-file")]);
     assert!(answer.files.is_empty());
     assert_eq!(answer.diagnostics.len(), 1);
@@ -1161,7 +1161,7 @@ fn refusal_with(m: &Model, routes: Option<RouteTable>) -> ui_web::Refusal {
 /// A call of a Stack that declares no parameter `id`, as the deleted check
 /// stubs of writers/fixtures/kit-stubs were.
 #[test]
-fn an_argument_the_called_component_does_not_declare_is_refused() {
+fn unknown_component_argument_refused() {
     let unit = probe(
         "Argument, Body, Call, Component, Element, Page, Parameter",
         "probe_n0 : Body {\n    form = Call\n    call = probe_call\n}\n\nprobe_call : Call {\n    component = probeStack\n    arguments = [probe_a_id]\n}\n\nprobe_a_id : Argument {\n    parameter = \"id\"\n    form = Literal\n    literal = \"console\"\n}\n\nprobeStack : Component {\n    symbol = \"Stack\"\n    parameters = [probeStack_p_id]\n    body = probeStack_n0\n}\n\nprobeStack_p_id : Parameter {\n    name = \"id\"\n    valueType = \"Text\"\n}\n\nprobeStack_n0 : Body {\n    form = Element\n    element = probeStack_el\n}\n\nprobeStack_el : Element {\n    id = \"root\"\n    kind = Column\n}\n",
@@ -1227,7 +1227,7 @@ stockFire : Route {
 ";
 
 #[test]
-fn an_input_of_another_type_is_refused_by_type_event_input_and_type() {
+fn wrong_input_type_refused() {
     let m = console(&[], &[("stock.spec", SET)]);
     let r = refusal_with(&m, Some(service_table(SET_ROUTES)));
     assert_eq!(r.code, "ui-web-unsupported");
@@ -1242,7 +1242,7 @@ fn an_input_of_another_type_is_refused_by_type_event_input_and_type() {
 /// element of its error message, empty until the runtime checks the entry;
 /// no native pattern or requirement checks it first.
 #[test]
-fn decimal_and_duration_inputs_are_fields_whose_entries_the_runtime_checks() {
+fn decimal_duration_fields_checked() {
     let files = render_kinds();
     let index = file(&files, "index.html");
     let p = live(index);
@@ -1322,7 +1322,7 @@ fn decimal_and_duration_inputs_are_fields_whose_entries_the_runtime_checks() {
 /// `Option<Decimal>`. Nothing of the entry is production: an option is
 /// absent until it is given.
 #[test]
-fn an_option_input_is_a_fieldset_whose_entry_shows_while_its_checkbox_is_checked() {
+fn option_input_toggle_fieldset() {
     let files = render_kinds();
     let index = file(&files, "index.html");
     let p = live(index);
@@ -1399,7 +1399,7 @@ fn an_option_input_is_a_fieldset_whose_entry_shows_while_its_checkbox_is_checked
 /// radios are everywhere. Nothing of an entry is production: a list is
 /// empty until an item is added.
 #[test]
-fn a_list_input_is_a_fieldset_of_entries_added_and_removed_from_its_template() {
+fn list_input_entry_add_remove() {
     let files = render_kinds();
     let index = file(&files, "index.html");
     let p = live(index);
@@ -1540,7 +1540,7 @@ fn a_list_input_is_a_fieldset_of_entries_added_and_removed_from_its_template() {
 /// entries hold. A closed-set key is a Choice, its radios a group of the
 /// entry's own.
 #[test]
-fn a_map_input_is_a_list_field_of_keys_and_values_with_its_error_message() {
+fn map_input_key_value_errors() {
     let files = render_kinds();
     let index = file(&files, "index.html");
     let p = live(index);
@@ -1691,7 +1691,7 @@ tagList : Route {
 /// does not edit is refused by its part: each by type, event, input, type
 /// and the part (records/console-design.md D77).
 #[test]
-fn an_option_of_an_option_or_of_a_record_is_refused_by_its_part() {
+fn nested_option_refused_by_part() {
     for (file, unit, routes, parts) in [
         (
             "nested.spec",
@@ -1760,7 +1760,7 @@ const ELEMENT: &str = "probe_n0 : Body {
 ";
 
 #[test]
-fn forms_the_writer_does_not_render_are_refused_by_name() {
+fn unrendered_forms_refused_by_name() {
     let cases: [(&str, String, &str, &str); 8] = [
         (
             "a layout request",
@@ -1872,7 +1872,7 @@ fn link(href: &str) -> String {
 }
 
 #[test]
-fn a_link_to_a_document_of_the_site_or_an_anchor_is_written_with_its_href() {
+fn document_link_href_written() {
     for href in ["guide.html", "guide.html#start", "#top"] {
         let m = model(&[], &[("probe.spec", &link(href))]);
         let files = render(&m).unwrap_or_else(|r| panic!("{href}: {}: {}", r.code, r.message));
@@ -1888,7 +1888,7 @@ fn a_link_to_a_document_of_the_site_or_an_anchor_is_written_with_its_href() {
 /// never left out of the page; an address outside the site is an external
 /// destination (tests/document.rs).
 #[test]
-fn a_link_outside_the_site_is_refused_by_name() {
+fn external_link_refused() {
     for href in [
         "https://example.org/guide.html",
         "//example.org",
@@ -1914,7 +1914,7 @@ fn a_link_outside_the_site_is_refused_by_name() {
 }
 
 #[test]
-fn a_page_without_a_service_argument_needs_no_collection() {
+fn page_service_argument_optional() {
     let unit = probe(
         "Body, Component, Element, Page, Run, Semantics, TextRuns",
         &format!(
@@ -1976,7 +1976,7 @@ const COLUMN: &str = "    id = \"item\"\n    kind = Column\n}\n";
 /// A key is a declared identity of the item or its position; a key that
 /// may repeat is refused by name (`writers/fixtures/model-01/ir.spec`, RepeatKey).
 #[test]
-fn a_key_that_is_no_declared_identity_is_refused_by_name() {
+fn undeclared_identity_key_refused() {
     let cases: [(&str, Key, &str); 6] = [
         (
             "a field the item's type does not declare its identity",
@@ -2037,7 +2037,7 @@ fn a_key_that_is_no_declared_identity_is_refused_by_name() {
 /// A declared identity is a key, and a live list keyed by position binds
 /// each item's index as its key.
 #[test]
-fn a_declared_identity_and_a_position_are_keys() {
+fn identity_position_keys() {
     let by_name = model(
         &[],
         &[("probe.spec", &keyed_list(&by_path("instance.name"), COLUMN))],
@@ -2057,7 +2057,7 @@ fn a_declared_identity_and_a_position_are_keys() {
 /// A production list keyed by position takes each item's index as the
 /// segment of its instance path.
 #[test]
-fn a_production_list_keyed_by_position_is_expanded_by_index() {
+fn production_position_list_index() {
     let unit = "spec 0.1
 
 use ui::{Binding, Body, Component, Element, Page, Parameter, Repeat, Run, TextRuns}
@@ -2144,7 +2144,7 @@ probe_v : Binding {
 /// A position is no stable key: a stateful or actionable node in a live
 /// list keyed by position is refused by name, and kept by an identity.
 #[test]
-fn a_stateful_node_in_a_live_list_keyed_by_position_is_refused() {
+fn stateful_position_key_refused() {
     let checkbox = "    id = \"done\"\n    kind = Text\n    semantics = probe_sem\n    field = probe_field\n    text = probe_field\n}\n\nprobe_sem : Semantics {\n    role = Checkbox\n    control = Checkbox\n}\n\nprobe_field : TextRuns {\n    runs = [probe_f0]\n}\n\nprobe_f0 : Run {\n    form = Literal\n    literal = \"done\"\n}\n";
     let m = model(&[], &[("probe.spec", &keyed_list(&BY_INDEX, checkbox))]);
     let r = match render(&m) {
@@ -2270,7 +2270,7 @@ probe_runs : TextRuns {{
 /// the page shows as they are, without script (records/console-design.md
 /// D47).
 #[test]
-fn plain_entry_arguments_are_bound_and_shown_as_they_are() {
+fn plain_entry_arguments_shown() {
     let unit = entry_page(
         &[("title", "Text"), ("limit", "Natural"), ("verbose", "Bool")],
         &[
@@ -2288,7 +2288,7 @@ fn plain_entry_arguments_are_bound_and_shown_as_they_are() {
 }
 
 #[test]
-fn an_entry_without_parameters_takes_no_arguments() {
+fn entry_parameterless_no_arguments() {
     let m = model(&[], &[("probe.spec", &entry_page(&[], &[], &[]))]);
     let files = render(&m).unwrap_or_else(|r| panic!("{}: {}", r.code, r.message));
     assert_eq!(body(file(&files, "index.html")), "<p id=\"root\">Probe</p>");
@@ -2299,7 +2299,7 @@ fn an_entry_without_parameters_takes_no_arguments() {
 /// given twice, one for the service view, one for the model the page is
 /// built from and a parameter of another type.
 #[test]
-fn unknown_mistyped_and_missing_entry_arguments_are_refused_by_name() {
+fn entry_argument_errors_refused() {
     type Case<'c> = (
         &'c str,
         &'c [(&'c str, &'c str)],
@@ -2467,7 +2467,7 @@ fn trace_query_page(
 /// constant or to a field of the use, which the Query gives
 /// (records/console-design.md D48).
 #[test]
-fn a_query_parameter_is_bound_to_a_constant_or_a_field_of_its_use() {
+fn query_param_constant_or_field() {
     let unit = trace_query_page(
         &[
             ("limit", "Natural"),
@@ -2504,7 +2504,7 @@ fn a_query_parameter_is_bound_to_a_constant_or_a_field_of_its_use() {
 /// live program, which then holds the page's text for an unknown value; a
 /// use on spec-model/1 leaves both out.
 #[test]
-fn a_use_on_spec_model_2_names_its_model_and_the_page_its_unknown_text() {
+fn spec_model_use_unknown_text() {
     let unit = trace_query_page(
         &[("limit", "Natural")],
         &[("limit", "Binding", "limit")],
@@ -2534,7 +2534,7 @@ fn a_use_on_spec_model_2_names_its_model_and_the_page_its_unknown_text() {
 /// parameter, is given twice, is missing or is not of the parameter's
 /// type, and a field the Query does not give, are refused by name.
 #[test]
-fn a_query_parameter_that_is_not_bound_once_by_its_type_is_refused_by_name() {
+fn query_parameter_bound_once_refused() {
     type Case<'c> = (
         &'c str,
         &'c [(&'c str, &'c str)],
@@ -2657,7 +2657,7 @@ fn a_query_parameter_that_is_not_bound_once_by_its_type_is_refused_by_name() {
 /// name>]`, and the summary still shows the event alone; the Transitions
 /// disclosure, which gives none, has none.
 #[test]
-fn each_event_disclosure_is_named_by_its_event_and_its_instance() {
+fn event_disclosure_event_instance() {
     let files = render_kinds();
     let index = file(&files, "index.html");
     let html = body(index);
@@ -2715,7 +2715,7 @@ fn each_event_disclosure_is_named_by_its_event_and_its_instance() {
 /// open in the IR (`present` is not evaluated at check time), so the
 /// checker takes a Form that gives one, and the writer refuses it by name.
 #[test]
-fn an_accessible_name_on_another_control_is_refused() {
+fn foreign_accessible_name_refused() {
     let mut rel: Vec<String> = spec_files("writers/fixtures/console");
     rel.push("writers/fixtures/console-01/page.spec".into());
     rel.push("writers/fixtures/console-01/console.spec".into());
@@ -2760,7 +2760,7 @@ fn an_accessible_name_on_another_control_is_refused() {
 /// machine, carry none and say it by their notes (D116). The live program
 /// binds no availability.
 #[test]
-fn an_event_of_a_type_without_a_machine_is_available_without_a_note() {
+fn event_available_without_machine() {
     let files = render_kinds();
     let index = file(&files, "index.html");
     let html = body(index);

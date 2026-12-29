@@ -152,7 +152,7 @@ fn assert_labels_clear(q: &GraphPlaceRequest, p: &GraphPositions) {
 /// between its ends; it bends below Done, the side an edge to the right
 /// bends to, and keeps the radius and the gap off its circle.
 #[test]
-fn an_edge_over_a_node_bends_around_its_circle() {
+fn edge_bends_around_node_circle() {
     let q = request(
         4,
         7,
@@ -185,7 +185,7 @@ fn an_edge_over_a_node_bends_around_its_circle() {
 /// An edge to the left over a node with a self-loop would bend up, across
 /// the loop and its label: it passes below the node instead.
 #[test]
-fn an_edge_passes_below_a_node_with_a_self_loop() {
+fn edge_passes_below_self_loop_node() {
     let q = request(3, 5, vec![link(0, 1, 4), link(1, 1, 5), link(2, 0, 6)]);
     let p = placed(&q);
     assert_no_crossing(&q, &p);
@@ -202,7 +202,7 @@ fn an_edge_passes_below_a_node_with_a_self_loop() {
 /// over two rows, an edge in the second row over a node with a self-loop
 /// and a long diagonal; no arc crosses a circle and every label keeps clear.
 #[test]
-fn no_arc_of_a_dense_machine_crosses_a_circle() {
+fn dense_machine_arcs_avoid_circles() {
     let q = request(
         9,
         9,

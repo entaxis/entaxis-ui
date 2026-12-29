@@ -318,7 +318,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_svg_is_one_svg_element_that_neither_runs_nor_styles_the_page() {
+    fn svg_is_single_inert_element() {
         let ok =
             "<?xml version=\"1.0\"?>\n<!-- a mark -->\n<svg viewBox=\"0 0 1 1\"><rect/></svg>\n";
         assert_eq!(
@@ -347,7 +347,7 @@ mod tests {
     }
 
     #[test]
-    fn a_data_url_holds_the_bytes_in_base64() {
+    fn data_url_holds_base64_bytes() {
         let p = Picture {
             resource: "dot".into(),
             path: "dot.png".into(),

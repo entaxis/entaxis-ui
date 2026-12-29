@@ -89,7 +89,7 @@ fn live(page: &str) -> serde_json::Value {
 }
 
 #[test]
-fn the_trace_page_renders_its_list_keyed_by_position() {
+fn trace_page_renders_positional_list() {
     let files = render();
     let paths: Vec<&str> = files.iter().map(|f| f.path()).collect();
     assert_eq!(paths, ["trace.html", "app.css", "app.js"]);
@@ -118,7 +118,7 @@ fn the_trace_page_renders_its_list_keyed_by_position() {
 /// A repetition keyed by position binds each item's index to `pos`, which
 /// is its key and the segment of its instance path.
 #[test]
-fn a_list_keyed_by_position_binds_the_index_as_its_key() {
+fn positional_list_binds_index() {
     let files = render();
     let page = file(&files, "trace.html");
     let bindings = live(page)["bindings"].clone();
@@ -144,7 +144,7 @@ fn a_list_keyed_by_position_binds_the_index_as_its_key() {
 /// lines with the query parameter `limit`, a field the page's argument
 /// gives, and `initial`, a constant of the use.
 #[test]
-fn the_trace_page_reads_with_its_query_parameters() {
+fn trace_page_reads_query_params() {
     let files = render();
     let page = file(&files, "trace.html");
     assert!(

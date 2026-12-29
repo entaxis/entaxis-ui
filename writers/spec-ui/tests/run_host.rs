@@ -8,7 +8,7 @@ use spec_ui::RUN_HOST;
 /// No file names a path of the machine that built it (HOST-1): each lies on a
 /// site that runs a program.
 #[test]
-fn no_carried_file_names_a_path_of_the_machine_that_built_it() {
+fn carried_files_omit_machine_path() {
     let host = RUN_HOST.expect("the feature run-host");
     for bytes in [
         host.module.as_bytes(),

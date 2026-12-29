@@ -146,7 +146,7 @@ fn given(frame: &str) -> Json {
 }
 
 #[test]
-fn a_page_holds_a_drawing_in_a_frame_that_reaches_nothing() {
+fn drawing_frame_reaches_nothing() {
     let answer = answer_with(&|_, text| text, Some(script()), &[]);
     let page = page(&answer);
     let golden = root().join(GOLDEN);
@@ -202,7 +202,7 @@ fn a_page_holds_a_drawing_in_a_frame_that_reaches_nothing() {
 /// A record the drawing gets stands in the page whole, also a field that no
 /// element of the page shows.
 #[test]
-fn a_page_holds_every_field_of_what_its_drawing_gets() {
+fn page_holds_drawing_fields() {
     let answer = answer_with(&|_, text| text, Some(script()), &[]);
     let page = page(&answer);
     let frame = frame(page);
@@ -287,7 +287,7 @@ fn spotted(shown: &str) -> WriterAnswer {
 /// numbers they are, stand on the page as the language writes them and are
 /// compared as it compares them (records/console-design.md D243).
 #[test]
-fn a_number_below_0_or_with_a_fraction_reaches_the_page_and_its_drawing() {
+fn fractional_number_page_drawing() {
     for (expression, shown) in [
         ("spots.first.x", "-0.5"),
         ("spots.first.y", "0.5"),
@@ -318,7 +318,7 @@ fn a_number_below_0_or_with_a_fraction_reaches_the_page_and_its_drawing() {
 /// No text of the script or the page ends an element of the frame: the frame
 /// gives each back as it was written.
 #[test]
-fn a_text_with_markup_reaches_the_script_as_it_is() {
+fn markup_text_reaches_script() {
     let text = "// </script><script>x</script> &quot; &lt;/script&gt; <!-- \u{2028}\n";
     let answer = answer_with(
         &put(PAGE, "    key: \"travel\";", "    key: \"</script>&lt;\";"),
@@ -351,7 +351,7 @@ fn a_single_file_holds_its_drawing() {
 }
 
 #[test]
-fn a_script_that_is_no_text_of_the_build_is_refused() {
+fn unknown_script_refused() {
     let same = |_: &str, text: String| text;
     for (edit, script, why) in [
         (
@@ -431,7 +431,7 @@ Argument asked_id {{
 /// The script is not trusted, so its page asks no service, and the page sends
 /// it nothing that it learns after the start.
 #[test]
-fn a_drawing_beside_a_request_is_refused() {
+fn drawing_beside_request_refused() {
     let content = "[counter_n1, counter_n2, counter_n3]";
     for (with, body, why) in [
         (
@@ -465,7 +465,7 @@ fn a_drawing_beside_a_request_is_refused() {
 
 /// What a reader can choose in a drawing stands on the page.
 #[test]
-fn an_entry_without_an_element_of_the_page_is_refused() {
+fn entry_missing_page_element() {
     for (from, to, why) in [
         (
             "\"counter.list\"",
@@ -486,7 +486,7 @@ fn an_entry_without_an_element_of_the_page_is_refused() {
 
 /// The page says in words what the drawing shows, and names it and its button.
 #[test]
-fn a_drawing_without_its_words_is_refused() {
+fn drawing_missing_words_refused() {
     for (from, why) in [
         (
             "\"The kettles beside each other\"",
