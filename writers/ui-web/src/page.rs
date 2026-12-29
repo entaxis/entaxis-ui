@@ -756,16 +756,33 @@ pub(crate) fn app_css(themes: &[Tokens], fonts: &str, fixed: &str) -> String {
          {{\n"
     );
     let schemes: Vec<&str> = themes.iter().map(|t| t.scheme.as_str()).collect();
+    let first = themes[0].scheme.as_str();
+    let toggle = themes.len() > 1;
     out.push_str(&format!("  color-scheme: {};\n", schemes.join(" ")));
     block(themes[0].tokens.iter(), "  ", &mut out);
     out.push_str("}\n");
     for t in &themes[1..] {
+        let selector = if toggle {
+            format!(":root:not([data-theme=\"{first}\"])")
+        } else {
+            ":root".to_string()
+        };
         out.push_str(&format!(
-            "\n@media (prefers-color-scheme: {}) {{\n  :root {{\n",
+            "\n@media (prefers-color-scheme: {}) {{\n  {selector} {{\n",
             t.scheme
         ));
         block(t.tokens.iter().filter(|t| t.per_mode()), "    ", &mut out);
         out.push_str("  }\n}\n");
+    }
+    if toggle {
+        for t in themes {
+            out.push_str(&format!(
+                "\n:root[data-theme=\"{}\"] {{\n  color-scheme: {};\n",
+                t.scheme, t.scheme
+            ));
+            block(t.tokens.iter().filter(|t| t.per_mode()), "  ", &mut out);
+            out.push_str("}\n");
+        }
     }
     let motions: Vec<&Token> = themes[0]
         .tokens

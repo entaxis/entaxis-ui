@@ -4809,3 +4809,39 @@ if (typeof document !== "undefined") {
     })
   }
 }
+
+;(() => {
+  if (typeof document === "undefined") return
+  const KEY = "entaxis-theme"
+  const root = document.documentElement
+  const saved = (() => {
+    try {
+      const value = localStorage.getItem(KEY)
+      return value === "light" || value === "dark" ? value : null
+    } catch {
+      return null
+    }
+  })()
+  if (saved) root.dataset.theme = saved
+  const toggle = () => {
+    const shown = root.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+    const next = shown === "dark" ? "light" : "dark"
+    root.dataset.theme = next
+    try {
+      localStorage.setItem(KEY, next)
+    } catch {}
+  }
+  const mount = () => {
+    const header = document.querySelector("header.kit-header")
+    if (!header) return
+    const button = document.createElement("button")
+    button.type = "button"
+    button.className = "kit-theme-toggle"
+    button.setAttribute("aria-label", "Toggle color theme")
+    button.textContent = "◐"
+    button.addEventListener("click", toggle)
+    header.append(button)
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount)
+  else mount()
+})()

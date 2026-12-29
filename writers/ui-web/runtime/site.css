@@ -845,3 +845,25 @@ a.kit-action:hover {
     grid-template-columns: 1fr;
   }
 }
+
+.kit-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-md);
+  color: var(--ui-muted);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.kit-theme-toggle:hover {
+  color: var(--ui-ink);
+  background: var(--ui-control-hover);
+}
