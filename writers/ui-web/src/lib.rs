@@ -1190,12 +1190,13 @@ fn render_pages(
             schemes,
             language,
         };
-        let program = compile::Compiler::new(ir, &root, &front, &pictures, single)
-            .with_ground(&ground)
-            .with_brand(fill.as_ref())
-            .with_digest(options.digest.as_deref())
-            .with_runs(&runs)
-            .page(p, &mut cached)?;
+        let program =
+            compile::Compiler::new(ir, &root, &front, &pictures, &options.resources, single)
+                .with_ground(&ground)
+                .with_brand(fill.as_ref())
+                .with_digest(options.digest.as_deref())
+                .with_runs(&runs)
+                .page(p, &mut cached)?;
         // A page that runs a program needs a cross-origin isolated page and
         // the run host (records/run-host-design.md §5.2, §6).
         let host = if program.runs.is_empty() {

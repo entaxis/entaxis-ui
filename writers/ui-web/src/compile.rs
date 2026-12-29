@@ -101,6 +101,7 @@ use crate::diagram;
 use crate::expr::{self, Ast, NO_ABSENT, PVal, from_truth};
 use crate::figure;
 use crate::images::Picture;
+use crate::markdown;
 use crate::messages;
 use crate::model::{Ir, Obj};
 use crate::records::{self, NO_UNKNOWN, Unread};
@@ -109,6 +110,7 @@ use crate::routes::{self, FrontEnd, INVALID_ROUTE, Segment, held};
 use crate::run::Runs;
 use crate::stage::{self, Ground};
 use crate::types;
+use spec_protocol::BinaryFile;
 
 /// Calls nest at most this deep; a component that calls itself is refused.
 const MAX_DEPTH: usize = 64;
@@ -589,6 +591,8 @@ pub(crate) struct Compiler<'m, 'i> {
     /// The pictures of the model's Images, by resource instance
     /// (records/console-design.md D161).
     pictures: &'i BTreeMap<String, Picture>,
+    /// The resource bytes carried by the writer request (markdown documents, etc.).
+    resources: &'i [BinaryFile],
     /// Whether the page is written as a single file, whose raster images
     /// are data URLs (D104, D161).
     single: bool,
@@ -652,6 +656,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         root: &str,
         front: &'i FrontEnd,
         pictures: &'i BTreeMap<String, Picture>,
+        resources: &'i [BinaryFile],
         single: bool,
     ) -> Self {
         Compiler {
@@ -661,6 +666,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             file: String::new(),
             front,
             pictures,
+            resources,
             single,
             vars: 0,
             uses: BTreeMap::new(),
@@ -4233,6 +4239,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
             }
         }
         let meter = kind == "Text" && role == Some("Meter");
+        let markdown = kind == "Text" && role.is_some_and(|r| r.eq_ignore_ascii_case("markdown"));
         // A code editor's and a code view's markers, lines and file, the Tab
         // key's indentation and a draft's first text (D129, D131, D134 to D136).
         let code = CodeRefs {
@@ -4463,6 +4470,7 @@ impl<'m, 'i> Compiler<'m, 'i> {
         if value.is_some()
             && !matches!(control, "Option" | "CopyButton")
             && !meter
+            && !markdown
             && !matches!(kind, "Bar" | "RingPart")
         {
             return Err(el.invalid(
@@ -5624,6 +5632,29 @@ impl<'m, 'i> Compiler<'m, 'i> {
                     Some(fill) => brand_nodes(fill),
                     None => text_nodes(),
                 };
+            }
+            ("Text", "") if role.is_some_and(|r| r.eq_ignore_ascii_case("markdown")) => {
+                if place.live {
+                    return Err(el.unsupported(
+                        "a Markdown document known only at run time: markdown is rendered when the \
+                         page is built",
+                    ));
+                }
+                let doc_ref = match value.as_ref() {
+                    Some(Json::String(r)) if !r.trim().is_empty() => r.as_str(),
+                    _ => {
+                        return Err(el.invalid(
+                            "a Markdown Text needs its document resource reference (`value`)",
+                        ));
+                    }
+                };
+                let (text, _) = markdown::read(self.ir, doc_ref, self.resources, el)?;
+                let html = markdown::render_html(text);
+                node.tag = "div";
+                if variant.is_some() {
+                    node.attr("class", variant_class(&[]));
+                }
+                node.kids = vec![json!({ "raw": html })];
             }
             ("Text", "") => {
                 let phrase = matches!(place.parent, Some(Parent::Summary));
