@@ -12,7 +12,7 @@ package ui;
 // Log is a polite live region whose new lines are read and old ones are not,
 // the lines a run in the page writes.
 #[seq(117)]
-enum Role { Link, Button, Heading, Subheading, Paragraph, Code, Group, Collection, Dialog, Choice, Option, Field, Checkbox, Status, Image, Meter, Header, Footer, Main, Navigation, Brand, Log }
+enum Role { Link, Button, Heading, Subheading, Paragraph, Code, Group, Collection, Dialog, Choice, Option, Field, Checkbox, Status, Image, Meter, Header, Footer, Main, Navigation, Brand, Log, Markdown }
 
 // The behavior a control has (0.6.x UiControl, and NaturalField, DecimalField
 // and DurationField, the fields whose value is a natural number, a decimal and
