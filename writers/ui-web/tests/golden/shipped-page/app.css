@@ -1886,6 +1886,57 @@ body:has(.kit-site) { padding: 0; }
    whose lines are gone, a ruled row wraps its parts, a row a person opens has its badges below its
    text (D197), and a table's first column scrolls with the others, because it could fill the page
    (D193). */
+/* A markdown text (Entaxis): its blocks flow on the page's tokens, its code blocks and tables scroll
+   sideways in their own box, and its pictures stay inside their column. */
+.ui-markdown {
+  max-inline-size: -webkit-fill-available;
+  max-inline-size: stretch;
+  overflow-wrap: anywhere;
+}
+
+.ui-markdown > :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: var(--ui-weight-heading);
+  line-height: var(--ui-leading-heading);
+}
+
+.ui-markdown > h1 { font-size: var(--ui-text-h1); }
+.ui-markdown > h2 { font-size: var(--ui-text-h2); }
+.ui-markdown > h3 { font-size: var(--ui-text-h3); }
+.ui-markdown > :is(h4, h5, h6) { font-size: var(--ui-text-h4); }
+.ui-markdown > :is(p, ul, ol, blockquote, hr) { margin: 0; }
+.ui-markdown > * + * { margin-block-start: var(--ui-space-md); }
+.ui-markdown > :is(ul, ol) { padding-inline-start: var(--ui-space-xl); }
+
+.ui-markdown > blockquote {
+  padding-inline-start: var(--ui-space-lg);
+  border-inline-start: var(--ui-border-strong) solid var(--ui-line);
+  color: var(--ui-muted);
+}
+
+.ui-markdown > hr { border: 0; border-block-start: var(--ui-border) solid var(--ui-line); }
+
+.ui-markdown :not(pre) > code {
+  padding: var(--ui-space-2xs) var(--ui-space-xs);
+  color: var(--ui-code-ink);
+  background: var(--ui-code-surface);
+  border-radius: var(--ui-radius-sm);
+  font-family: var(--ui-font-code);
+  font-size: var(--ui-text-small);
+}
+
+.ui-markdown :is(img, svg) {
+  max-inline-size: -webkit-fill-available;
+  max-inline-size: stretch;
+  block-size: auto;
+}
+
+.ui-md-pre, .ui-md-table {
+  overflow-x: auto;
+  max-inline-size: -webkit-fill-available;
+  max-inline-size: stretch;
+  min-inline-size: 0;
+}
+
 @media (width < 720px) {
   table { scroll-padding-inline-start: 0; }
   th:first-child, td:first-child { position: static; }
@@ -1928,4 +1979,13 @@ body:has(.kit-site) { padding: 0; }
   .kit-site .kit-rows > li > .kit-inline { flex-wrap: wrap; gap: var(--ui-space-xs) var(--ui-space-md); }
   .kit-site .kit-rows > li > .kit-inline > .kit-label:first-child { flex: auto; inline-size: min-content; }
   .kit-site .kit-rows > li > .kit-inline > .kit-label:first-child + * { order: 1; flex-basis: 100%; }
+
+  .ui-markdown > * + * { margin-block-start: var(--ui-space-sm); }
+  .ui-markdown > :is(ul, ol) { padding-inline-start: var(--ui-space-lg); }
+  .ui-markdown a, .ui-markdown :not(pre) > code { overflow-wrap: anywhere; }
+  .ui-md-pre, .ui-md-table {
+    overflow-x: auto;
+    max-inline-size: -webkit-fill-available;
+    max-inline-size: stretch;
+  }
 }

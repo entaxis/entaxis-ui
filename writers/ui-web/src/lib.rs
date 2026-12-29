@@ -132,6 +132,7 @@ mod html;
 mod images;
 mod line;
 mod lowering;
+pub mod markdown;
 mod messages;
 mod model;
 mod page;
