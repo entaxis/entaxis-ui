@@ -553,6 +553,11 @@ export function pageTimes(clock, changed) {
  * its result to `onData` and a failure to `onError`. Loads never overlap: a reload asked for during
  * one runs once after it, unless `stop` came first. `ended` waits for the load at hand and the one
  * asked for after it. `timers` holds setTimeout and clearTimeout.
+ *
+ * Live updates: a served API that exposes GET /_events (text/event-stream, `id: <n>` and
+ * `data: <step-json>`) is followed with the browser's EventSource, which resumes with Last-Event-ID
+ * itself. Each committed event refreshes the query at once and the polling timer is not set while
+ * the source is open; the timer is only the fallback when SSE is unavailable or was not configured.
  */
 export function poller({load, onData, onError, every = POLL_MS, timers = globalThis}) {
   let started = false
@@ -582,10 +587,24 @@ export function poller({load, onData, onError, every = POLL_MS, timers = globalT
     running = run().finally(() => {
       running = null
       if (again) return reload()
-      if (started && every !== null) timer = timers.setTimeout(() => { timer = null; reload() }, every)
+      schedule()
     })
     return running
   }
+  function schedule() {
+    if (started && every !== null && !liveUpdates.active) {
+      timer = timers.setTimeout(() => { timer = null; reload() }, every)
+    }
+  }
+  const release = liveUpdates.follow({
+    connected(value) {
+      if (value) cancel()
+      else if (started && running === null) schedule()
+    },
+    refresh() {
+      if (started) reload()
+    },
+  })
   return {
     start() {
       if (started) return running ?? Promise.resolve()
@@ -595,12 +614,47 @@ export function poller({load, onData, onError, every = POLL_MS, timers = globalT
     stop() {
       started = false
       again = false
+      release()
       cancel()
     },
     reload,
     ended: () => running ?? Promise.resolve(),
   }
 }
+
+/**
+ * The page's live-update source: when the browser offers EventSource and the page is served by an
+ * API that exposes GET /_events (text/event-stream), its committed events refresh each query right
+ * away. The browser sends Last-Event-ID from the last `id:` it heard on reconnect, so the stream
+ * resumes after the event the page last saw. Without SSE, or while it is down, `active` is false
+ * and the queries fall back to their polling timers.
+ */
+const liveUpdates = (() => {
+  let active = false
+  const watchers = new Set()
+  const connected = value => {
+    if (active === value) return
+    active = value
+    for (const watch of [...watchers]) watch.connected(value)
+  }
+  if (typeof EventSource === "function") {
+    const source = new EventSource('/_events')
+    source.addEventListener("open", () => connected(true))
+    source.addEventListener("message", () => {
+      connected(true)
+      for (const watch of [...watchers]) watch.refresh()
+    })
+    source.addEventListener("error", () => connected(false))
+  }
+  return {
+    get active() { return active },
+    follow(watch) {
+      watchers.add(watch)
+      if (active) watch.connected(true)
+      return () => watchers.delete(watch)
+    },
+  }
+})()
 
 // ---- The live program (schema ui-web/12) ---------------------------------------------------------
 
