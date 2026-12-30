@@ -179,19 +179,20 @@ function nativeBrowserJourneys(model, policies = {}) {
         : (e.per != null || unsupportedArg || (usesRow && rowKey == null)) ? "Needs a bound fixture"
         : (policy.partial === true || !complete) ? "Needs a complete entry policy"
         : ""
-      const steps = gap ? [] : [
-        { verb: "open", how: "open", target: { screen: screen.id } },
-        { verb: "expect", how: "screen", target: { screen: screen.id } },
+      const rawSteps = gap ? [] : [
+        { verb: "open", how: "open", screen: screen.id },
+        { verb: "expect", how: "screen", screen: screen.id },
         ...entries.map(k => {
           const arg = args[k]
           const rawT = String(arg?.type ?? "").replace(/\?/g, "").toLowerCase()
-          if (arg.from === "choice") return { verb: "act", how: "choose", target: { role: "combobox", name: k }, value: fields[k].samples.change }
-          if (rawT === "bool") return { verb: "act", how: "toggle", target: { role: "checkbox", name: k }, value: fields[k].samples.change }
-          return { verb: "act", how: "enter", target: { role: "textbox", name: k }, value: String(fields[k].samples.change) }
+          if (arg.from === "choice") return { verb: "act", how: "choose", target: { role: "combobox", name: k }, option: String(fields[k].samples.change) }
+          if (rawT === "bool") return { verb: "act", how: "toggle", target: { role: "checkbox", name: k }, checked: Boolean(fields[k].samples.change) }
+          return { verb: "act", how: "enter", target: { role: "textbox", name: k }, text: String(fields[k].samples.change) }
         }),
         { verb: "act", how: "press", target: { role: "button", name: e.id } },
-        { verb: "expect", how: "ran", target: { operation: name, times: 1 } },
+        { verb: "expect", how: "ran", ran: { operation: name, times: 1 } },
       ]
+      const steps = rawSteps.map((st, at) => ({ at, ...st }))
       sites.push({
         screen: screen.id,
         element: e.id,

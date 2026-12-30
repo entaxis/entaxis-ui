@@ -147,6 +147,7 @@ async function act(node,how,value) {
   if (how === "press") await node.click()
   else if (how === "enter" && typeof value === "string") await node.fill(value)
   else if (how === "choose" && value != null) await node.selectOption(String(value))
+  else if (how === "toggle" && typeof value === "boolean") await node.setChecked(value)
   else throw new Error("Unsupported control action")
 }
 
@@ -176,7 +177,7 @@ export async function runJourney({page,steps,root=page,open,screen,resolve,secre
         if (s.verb === "act") {
           if (s.target.value != null) ensure(await node.inputValue() === s.target.value,"Unexpected value")
           if(keyboard && s.how==="press") await keyboardSubmit(page,node)
-          else await act(node,s.how,s.secret!=null ? await secret(s.secret) : s.text ?? s.option)
+          else await act(node,s.how,s.secret!=null ? await secret(s.secret) : s.text ?? s.option ?? s.checked)
         } else if (s.verb === "expect" && ["shows","absent","focus"].includes(s.how)) {
           if (s.how === "absent") {
             if (s.target.value == null) await node.waitFor({state:"hidden"})
