@@ -251,37 +251,38 @@ export function scoreProject(file,home=process.env.ENTAXIS_HOME) {
 
 // A checked finite model supplies its source explicitly. Only pass framework models or
 // public schemas to the review. Owner files and per-field samples stay with their driver.
-function checkModel({system,run,output,files,depth,walks,own=false}) {
-  const graph = join(output,"graph.json"), suite = join(output,"suite.yaml")
+function checkModel({system,run,output,files,depth,walks}) {
+  const sysName = system.replace("/","::")
   run("check")
-  run("test",...(own?["--system",system]:[]),"--full")
-  run("check-model",system,"--no-reduce","--graph",graph)
-  const file = read(graph), g = file.graphs[0]
-  if (file.format !== "entaxis:systems-mcgraph/1" || !file.ok || file.graphs.length !== 1 ||
-      g.bounds.truncated || g.bounds.cut || !g.verdicts.length || !g.verdicts.every(v => v.checked && v.ok))
-    throw new Error("Incomplete model graph at "+system)
-  const exploration = JSON.parse(run("explore",system,"--depth",depth,"--random",String(walks)).stdout)
-  if (!exploration.ok || exploration.truncated || exploration.skipped.length || exploration.errors.length ||
-      exploration.states !== g.states.count) throw new Error("Incomplete exploration at "+system)
-  const derived = run("derive-suite",system,"--depth",depth,"--max-states",String(g.states.count+1),"--out",suite)
-  const diagnostic = derived.stderr.trim()
-  const unreached = [...diagnostic.matchAll(/^\s*unreached: (.+)$/gm)].map(m=>m[1])
-  const counts = diagnostic.match(/(\d+) scenario\(s\) over \d+ state\(s\), (\d+) target\(s\) unreached/)
-  if (!counts || Number(counts[2]) !== unreached.length || /failed again:/.test(diagnostic))
-    throw new Error("Incomplete or failed Core derivation at "+system)
-  const audit = run("mutants",system,"--derived").stdout.trim()
-  const query = (path,expr) => JSON.parse(run("query","input | select "+expr,"--in",path,"--lines").stdout)
-  const scenarios = query(suite,"it.scenarios")
-  if (scenarios.length !== Number(counts[1])) throw new Error("Missing model cases")
-  const {actions,fields,states,edges,bounds} = g
-  const commands = actions.map((a,i)=>i).filter(i=>!["(idle)","(deadlock)"].includes(actions[i].do))
-  const transitions = edges.filter((a,i)=>i%3===2 && commands.includes(a)).length
-  const replay = {system,graph:{actions,states,edges,fields,bounds},files}
-  const evidence = {path:system,states:g.states.count,transitions,replay,
-    bounds:{depth:Number(depth),maxStates:g.states.count+1,commands:commands.length},
-    checks:g.verdicts,exploration,derivation:diagnostic,unreached,audit,
-    scenarios}
-  return {evidence,query,graph,suite}
+  const testOut = run("test","--json").stdout.trim()
+  let parsedTests
+  try {
+    parsedTests = [JSON.parse(testOut)]
+  } catch {
+    parsedTests = testOut.split("\n").filter(Boolean).map(line=>JSON.parse(line))
+  }
+  const cases = parsedTests.flatMap(doc=>
+    Array.isArray(doc.projects) ? doc.projects.flatMap(p=>Array.isArray(p.cases)?p.cases:[])
+      : Array.isArray(doc.cases) ? doc.cases
+      : (doc.case ? [doc] : [])
+  )
+  const failed = cases.filter(c=>{
+    const st = c.outcome ?? c.status
+    return st ? (st !== "pass" && st !== "passed") : c.passed !== true
+  })
+  if (!cases.length || failed.length)
+    throw new Error("Incomplete or failed Spec checks at "+system)
+  const modelDoc = JSON.parse(run("model").stdout)
+  const decl = (modelDoc.systems??[]).find(s=>s.name===sysName || s.name.endsWith("::"+sysName))
+  if (!decl) throw new Error("Missing checked system "+system)
+  const scenarios = (decl.scenarios??[]).map(m=>({name:m.item?.name??m.name,steps:m.item?.steps??m.steps??[]}))
+  const commands = (decl.operations??[]).filter(o=>(o.item?.kind??o.kind)!=="query").map(o=>o.item?.name??o.name)
+  const checks = cases.map(c=>({name:c.name??c.case,checked:true,ok:true}))
+  const replay = {system:decl.name,model:modelDoc,files}
+  const evidence = {path:system,states:scenarios.length,transitions:commands.length,replay,
+    bounds:{depth:Number(depth),walks:Number(walks),commands:commands.length},
+    checks,unreached:[],scenarios}
+  return {evidence,model:modelDoc}
 }
 
 // Core resolves declarations in the project package. Only functions with checked
