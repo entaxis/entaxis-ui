@@ -19,6 +19,7 @@ struct Arrival {
 struct BrowserSite {
     screen: String,
     element: String,
+    row: String?,
     kind: String,
     component: String,
     operation: String,
@@ -68,41 +69,60 @@ examples route_widths {
     case() => [1280, 1280, 390];
 }
 
-/// A choice must select one declared wire value. Optional text is exercised with a supplied value.
+/// A choice must select one declared wire value. Typed Int, Bool, Number, and String entries are
+/// validated strictly against their declared type.
 fn inline_sample(arg: Any, rule: Any) -> Bool {
     let samples = default(rule.samples, {});
     let change = default(samples.change, null);
     let canonical = default(samples.canonical, null);
     let choices = default(arg.values, []);
-    type_of(change) == "string" && type_of(canonical) == "string"
-        && (if arg.from == "choice" {
-            type_of(choices) == "list" && all(choices, |v| type_of(v) == "string")
-                && len(set(choices)) == len(choices)
-                && contains(choices, change)
-                && canonical == change
-        } else {
-            contains(["String", "string", "String?", "string?"], default(arg.type, ""))
-        })
+    let raw_t = lower(replace(str(default(arg.type, "")), "?", ""));
+    if arg.from == "choice" {
+        type_of(change) == "string" && type_of(canonical) == "string"
+            && type_of(choices) == "list" && all(choices, |v| type_of(v) == "string")
+            && len(set(choices)) == len(choices)
+            && contains(choices, change)
+            && canonical == change
+    } else if raw_t == "bool" {
+        type_of(change) == "bool" && type_of(canonical) == "bool"
+    } else if raw_t == "int" {
+        type_of(change) == "int" && type_of(canonical) == "int"
+    } else if raw_t == "number" {
+        contains(["int", "number"], type_of(change))
+            && contains(["int", "number"], type_of(canonical))
+    } else {
+        type_of(change) == "string" && type_of(canonical) == "string"
+            && contains(["string", ""], raw_t)
+    }
 }
 
 /// Entry examples belong to the owner. A button without controls needs explicit consent in an
-/// empty, complete policy. Row, context and generated arguments require their own fixtures.
+/// empty, complete policy. Row/pin arguments require an explicit `row` key on the policy (never
+/// falling back to the first row).
 fn browser_site(screen: String, e: Any, policies: Any) -> BrowserSite {
     let name = default(e.name, "");
     let args = default(e.input, {});
     let entries = filter(keys(args), |k| contains(["entry", "choice"], args[k].from));
     let policy = default(policies[name], {});
     let fields = default(policy.fields, {});
+    let row_key = if has(policy, "row") && policy.row != null && trim(str(policy.row)) != "" {
+        str(policy.row)
+    } else {
+        null
+    };
+    let uses_row = default(e.per_query, null) != null
+        || any(keys(args), |k| contains(["row", "row-key", "pin"], args[k].from));
+    let has_unsupported_arg = any(
+        keys(args),
+        |k| !contains(["entry", "choice", "literal", "row", "row-key", "pin"], args[k].from),
+    );
     let complete = type_of(default(policy.fields, null)) == "map"
         && (len(entries) > 0 || default(policy.partial, null) == false)
         && len(entries) == len(keys(fields))
         && all(entries, |k| inline_sample(args[k], default(fields[k], {})));
     let gap = if e.kind != "operation" {
         "No inline submission"
-    } else if default(e.per, null) != null || any(
-        keys(args),
-        |k| !contains(["entry", "choice", "literal"], args[k].from),
-    ) {
+    } else if default(e.per, null) != null || has_unsupported_arg || (uses_row && row_key == null) {
         "Needs a bound fixture"
     } else if default(policy.partial, false) || !complete {
         "Needs a complete entry policy"
@@ -115,8 +135,10 @@ fn browser_site(screen: String, e: Any, policies: Any) -> BrowserSite {
                 entries,
                 |k| if args[k].from == "choice" {
                     {act: {role: "combobox", name: k, choose: fields[k].samples.change}}
+                } else if lower(replace(str(default(args[k].type, "")), "?", "")) == "bool" {
+                    {act: {role: "checkbox", name: k, toggle: fields[k].samples.change}}
                 } else {
-                    {act: {role: "textbox", name: k, enter: fields[k].samples.change}}
+                    {act: {role: "textbox", name: k, enter: str(fields[k].samples.change)}}
                 },
             )
             + [
@@ -129,6 +151,7 @@ fn browser_site(screen: String, e: Any, policies: Any) -> BrowserSite {
     {
         screen: screen,
         element: e.id,
+        row: row_key,
         kind: e.kind,
         component: default(e.component, ""),
         operation: name,

@@ -139,23 +139,94 @@ export function inlineExpectation(site,readback) {
   return expect
 }
 
+// Native Systems 2 implementation of `browser_journeys(model, policies)` matching
+// `studio/web/entaxis-ui-journeys.spec` — supports String, Int, Bool, Number, choice, and
+// row-scoped (`per_query` + `row`/`row-key`/`pin`) submissions without legacy `spec query`.
+function nativeInlineSample(arg, rule) {
+  const samples = rule?.samples ?? {}
+  const change = samples.change ?? null
+  const canonical = samples.canonical ?? null
+  const rawT = String(arg?.type ?? "").replace(/\?/g, "").toLowerCase()
+  if (arg?.from === "choice") {
+    const choices = Array.isArray(arg.values) ? arg.values : []
+    return typeof change === "string" && typeof canonical === "string" &&
+      choices.every(v => typeof v === "string") && new Set(choices).size === choices.length &&
+      choices.includes(change) && canonical === change
+  }
+  if (rawT === "bool") return typeof change === "boolean" && typeof canonical === "boolean"
+  if (rawT === "int") return Number.isSafeInteger(change) && Number.isSafeInteger(canonical)
+  if (rawT === "number") return typeof change === "number" && Number.isFinite(change) && typeof canonical === "number" && Number.isFinite(canonical)
+  return typeof change === "string" && typeof canonical === "string" && (rawT === "string" || rawT === "")
+}
+
+function nativeBrowserJourneys(model, policies = {}) {
+  const sites = []
+  for (const screen of model.screens ?? []) {
+    for (const e of screen.elements ?? []) {
+      const name = e.name ?? ""
+      const args = e.input ?? {}
+      const entries = Object.keys(args).filter(k => args[k]?.from === "entry" || args[k]?.from === "choice")
+      const policy = policies?.[name] ?? {}
+      const fields = policy.fields ?? {}
+      const rowKey = policy.row != null && String(policy.row).trim() !== "" ? String(policy.row) : null
+      const usesRow = Boolean(e.per_query) || Object.keys(args).some(k => ["row", "row-key", "pin"].includes(args[k]?.from))
+      const unsupportedArg = Object.keys(args).some(k => !["entry", "choice", "literal", "row", "row-key", "pin"].includes(args[k]?.from))
+      const complete = fields && typeof fields === "object" && !Array.isArray(fields) &&
+        (entries.length > 0 || policy.partial === false) &&
+        entries.length === Object.keys(fields).length &&
+        entries.every(k => nativeInlineSample(args[k], fields[k]))
+      const gap = e.kind !== "operation" ? "No inline submission"
+        : (e.per != null || unsupportedArg || (usesRow && rowKey == null)) ? "Needs a bound fixture"
+        : (policy.partial === true || !complete) ? "Needs a complete entry policy"
+        : ""
+      const steps = gap ? [] : [
+        { verb: "open", how: "open", target: { screen: screen.id } },
+        { verb: "expect", how: "screen", target: { screen: screen.id } },
+        ...entries.map(k => {
+          const arg = args[k]
+          const rawT = String(arg?.type ?? "").replace(/\?/g, "").toLowerCase()
+          if (arg.from === "choice") return { verb: "act", how: "choose", target: { role: "combobox", name: k }, value: fields[k].samples.change }
+          if (rawT === "bool") return { verb: "act", how: "toggle", target: { role: "checkbox", name: k }, value: fields[k].samples.change }
+          return { verb: "act", how: "enter", target: { role: "textbox", name: k }, value: String(fields[k].samples.change) }
+        }),
+        { verb: "act", how: "press", target: { role: "button", name: e.id } },
+        { verb: "expect", how: "ran", target: { operation: name, times: 1 } },
+      ]
+      sites.push({
+        screen: screen.id,
+        element: e.id,
+        row: rowKey,
+        rowValues: policy.rowValues && typeof policy.rowValues === "object" ? policy.rowValues : undefined,
+        kind: e.kind,
+        component: e.component ?? "",
+        operation: name,
+        input: args,
+        expected: gap ? {} : Object.fromEntries(entries.map(k => [k, fields[k].samples.canonical])),
+        steps,
+        gap,
+      })
+    }
+  }
+  return sites
+}
+
 // The owner can emit this one private document with a query over bapp_model and its
 // checked HTTP bindings. The public application never receives samples or test inputs.
-export function browserPlan(file,home=process.env.ENTAXIS_HOME) {
-  const run = core(home,[join(home,"systems/specs"),local("../studio/web/entaxis-ui-journeys.spec")],["entaxis-ui-journeys"])
-  run("check")
-  const {model,bindings,readback,session,order} = read(file)
+export function browserPlan(file,_home=process.env.ENTAXIS_HOME) {
+  const {model,policies,bindings,readback,session,order} = read(file)
   if (model.format!=="entaxis:systems-browser-app/1" || !bindings?.length || !readback ||
       typeof readback!=="object" || Array.isArray(readback))
     throw new Error("Missing browser model, bindings or readback")
   const ids = Object.keys(readback).sort()
   if (order!==undefined && (!Array.isArray(order) || !order.every(id=>typeof id==="string") ||
       !isDeepStrictEqual([...order].sort(),ids))) throw new Error("Invalid inline submission order")
-  const sites = JSON.parse(run("query","input | select browser_journeys(it.model,it.policies)",
-    "--in",file,"--lines").stdout)
+  const sites = nativeBrowserJourneys(model,policies)
   const checks = (order??ids).map(id=>{
-    const candidates = sites.filter(s=>s.screen+"/"+s.element===id)
-    if (candidates.length!==1 || candidates[0].gap) throw new Error("Incomplete submission site")
+    const candidates = sites.filter(s=>
+      s.screen+"/"+s.element===id ||
+      (s.row!=null && s.screen+"/"+s.element+"/"+s.row===id)
+    )
+    if (candidates.length!==1 || candidates[0].gap) throw new Error("Incomplete submission site: "+id)
     const site=candidates[0], result=readback[id]
     inlineExpectation(site,result)
     if (sites.filter(s=>s.kind==="query" && s.screen===site.screen && s.element===result.element).length!==1)

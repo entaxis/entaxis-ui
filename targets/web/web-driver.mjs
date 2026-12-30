@@ -300,10 +300,24 @@ async function guardReads(page,owners,run,onBlocked) {
   }
 }
 
+function inlineButton(screen,site) {
+  const esc = s=>JSON.stringify(String(s))
+  const rowSel = site.row!=null && String(site.row)!==""
+    ? "[data-row="+esc(site.row)+"]"
+    : ""
+  return screen.locator("button[data-element="+esc(site.element)+"]"+rowSel)
+}
+
 function inlineField(page,screen,site,step) {
-  const button=page.locator("button[data-element="+JSON.stringify(site.element)+"]")
+  const esc = s=>JSON.stringify(String(s))
   const tag=step.how==="choose"?"select":"input"
-  return screen.locator(".bapp-op").filter({has:button}).locator(tag+"[name="+JSON.stringify(step.target.name)+"]")
+  if (site.row!=null && String(site.row)!=="") {
+    return screen.locator(
+      tag+"[data-element="+esc(site.element)+"][data-row="+esc(site.row)+"][data-field="+esc(step.target.name)+"]"
+    )
+  }
+  const button=inlineButton(screen,site)
+  return screen.locator(".bapp-op").filter({has:button}).locator(tag+"[name="+esc(step.target.name)+"]")
 }
 
 // Bind a catalog operation to one checked HTTP route. Literal path arguments come from
@@ -322,8 +336,11 @@ function endpoint(bindings,site,method,origin) {
     new URL(path,origin).href===origin+path,"Invalid request path")
   const body = Object.fromEntries(route.body.filter(k=>Object.hasOwn(site.input,k)).map(k=>{
     const arg = site.input[k]
-    return [k,arg.from==="literal" ? arg.value : site.expected[k]]
-  }))
+    if (arg.from==="literal") return [k,arg.value]
+    if (Object.hasOwn(site.expected??{},k)) return [k,site.expected[k]]
+    if (site.rowValues && Object.hasOwn(site.rowValues,k)) return [k,site.rowValues[k]]
+    return [k,undefined]
+  }).filter(([,v])=>v!==undefined))
   return {path,body,keys:route.body}
 }
 
@@ -423,12 +440,13 @@ export async function runInline({page,origin,sites,site,bindings,readback,open,r
   }
   const escape = s=>JSON.stringify(s)
   const screen = page.locator("main[data-screen="+escape(site.screen)+"]")
-  const button = screen.locator("button[data-element="+escape(site.element)+"]")
+  const button = inlineButton(screen,site)
   const panel = screen.locator("[data-element="+escape(readback.element)+"]")
   ensure(Object.keys(site.expected).every(k=>Object.hasOwn(write.body,k)),"Unbound entry")
   await open(site.screen)
   await screen.waitFor()
   await panel.waitFor()
+  ensure((await button.count())===1,"Ambiguous or missing submission button for "+site.screen+"/"+site.element+(site.row!=null?"/"+site.row:""))
   guard()
   const before=await ownerRead(get.path)
   const {visible,contains}=inlineReadback({site,readback,session,identity},before)
