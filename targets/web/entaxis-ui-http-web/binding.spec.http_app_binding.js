@@ -103,7 +103,19 @@ async function request(name, input, method) {
   }
   let value;
   try {
-    value = await response.json();
+    const raw = await response.text();
+    // Fail closed if an unquoted JSON integer exceeds JS exact safe integer bounds (e.g. 9007199254740993).
+    const stripped = raw.replace(/"(?:\\.|[^"\\])*"/g, '""');
+    for (const m of stripped.matchAll(/(?<![\d.eE+-])-?\d+(?![.\deE])/g)) {
+      const tok = m[0];
+      if (tok.length >= 16) {
+        const bi = BigInt(tok);
+        if (bi < BigInt(Number.MIN_SAFE_INTEGER) || bi > BigInt(Number.MAX_SAFE_INTEGER)) {
+          return failure(name, 'unsafe integer in reply');
+        }
+      }
+    }
+    value = JSON.parse(raw);
   } catch {
     return failure(name, response.ok ? 'invalid JSON reply' : 'HTTP ' + response.status);
   }
