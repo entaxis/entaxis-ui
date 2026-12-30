@@ -295,8 +295,11 @@ async function capture(browser,route,viewport,root,project,projection,trial,css,
         assert(response.ok() && page.url()===origin+dest)
         // Bound both the visible shell and its asynchronous publication.
         // A visible main alone cannot establish the interaction inventory.
-        await page.locator(ready).and(page.locator(':not([aria-busy="true"],:has([aria-busy="true"]))'))
-          .waitFor({state:"visible"})
+        await page.locator(ready).waitFor({state:"visible"})
+        await page.waitForFunction(sel=>{
+          const el=document.querySelector(sel)
+          return Boolean(el && el.getAttribute("aria-busy")!=="true" && !el.querySelector('[aria-busy="true"]'))
+        },ready)
         if(css && !hooks.candidateRoot) {
           await page.evaluate(key=>{document.body.dataset.entaxisPage=key},path.slice(1))
           await page.addStyleTag({content:css})
