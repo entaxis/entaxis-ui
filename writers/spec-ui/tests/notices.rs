@@ -30,7 +30,7 @@ fn the_notices_list_the_linked_crates() {
     let listed = include_str!("../../../THIRD-PARTY-NOTICES")
         .lines()
         .skip_while(|line| !line.starts_with("3. The crates linked"))
-        .take_while(|line| !line.starts_with("Text "))
+        .take_while(|line| !line.starts_with("Text ") && !line.starts_with("4. "))
         .filter_map(|line| line.strip_prefix("   - "))
         .map(str::to_owned)
         .collect();
