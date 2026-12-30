@@ -195,6 +195,14 @@ func run(args []string) error {
 	if flags.NArg() > 0 {
 		return fmt.Errorf("unexpected argument %q", flags.Arg(0))
 	}
+	if action == "dev" && *ui {
+		if _, err := os.Stat(filepath.Join(dir, "build", "static-review.json")); err == nil {
+			return serveLocalReview(dir, *port, !*noOpen)
+		}
+		if _, err := release(); err != nil {
+			return serveLocalReview(dir, *port, !*noOpen)
+		}
+	}
 	root, err := release()
 	if err != nil {
 		return err

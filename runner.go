@@ -16,12 +16,15 @@ import (
 )
 
 //go:embed studio/web/entaxis-ui-runner.spec
-//go:embed runner/assets/* website/assets/interpreter.js website/assets/site.css website/assets/mark.svg
+//go:embed runner/assets/* website/assets/site.css website/assets/mark.svg
 //go:embed website/assets/inter-deck.woff2 website/assets/OFL.txt
 var runner embed.FS
 
-//go:embed website/runtime/entaxis_systems.wasm.gz
+//go:embed website/runtime/spec_sim_web.wasm.gz
 var interpreter []byte
+
+//go:embed website/runtime/spec-sim-web.js
+var simWebLoader []byte
 
 func (h commandHost) runUI(dir, out string, world []string, p project) error {
 	root, work := h.root, h.work
