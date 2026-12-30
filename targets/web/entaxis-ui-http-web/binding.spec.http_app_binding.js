@@ -25,6 +25,7 @@ function leave() {
   S.sent = 0;
   S.picks = {};
   S.open = {};
+  S.drafts = {};
   S.made = 0;
   S.last = null;
   log.length = 0;
@@ -170,20 +171,53 @@ if (check.read) {
   }
 }
 
-// Refresh preserves the current form only for the same screen and verified person.
+// Refresh preserves only dirty fields keyed strictly by (screen, element, row, field) —
+// NEVER by DOM ordinal — so reordered or removed rows can never cross-contaminate drafts.
 async function refreshScreen() {
   const screen = document.body.dataset.screen;
   const controls = () => Array.from(root.querySelectorAll('input[name], select[name]'));
-  const draft = controls().map(field => ({name: field.name, value: field.value, checked: field.checked}));
+  const keyOf = field => {
+    const sc = field.dataset.screen || screen || '';
+    const elId = field.dataset.element || '';
+    const rowId = field.dataset.row ?? '';
+    const fname = field.dataset.field || field.name || '';
+    if (!elId || !fname) return null;
+    return JSON.stringify([sc, elId, rowId, fname]);
+  };
+  const before = controls();
+  const counts = new Map();
+  for (const f of before) {
+    const k = keyOf(f);
+    if (k) counts.set(k, (counts.get(k) || 0) + 1);
+  }
+  const saved = new Map();
+  for (const f of before) {
+    const k = keyOf(f);
+    if (!k || counts.get(k) !== 1) continue;
+    // For keyed/prefilled rows managed by S.drafts, only preserve explicitly dirty fields.
+    const isRowScoped = (f.dataset.row ?? '') !== '';
+    if (isRowScoped && f.dataset.dirty !== 'true') continue;
+    saved.set(k, {type: f.type, value: f.value, checked: f.checked, dirty: f.dataset.dirty === 'true'});
+  }
   await draw();
   if (gone || screen !== document.body.dataset.screen) return;
-  controls().forEach((field, i) => {
-    if (draft[i]?.name !== field.name) return;
-    if (field.type === 'checkbox') field.checked = draft[i].checked;
-    else if (!field.options || Array.from(field.options).some(o => o.value === draft[i].value)) {
-      field.value = draft[i].value;
+  const after = controls();
+  const afterCounts = new Map();
+  for (const f of after) {
+    const k = keyOf(f);
+    if (k) afterCounts.set(k, (afterCounts.get(k) || 0) + 1);
+  }
+  for (const field of after) {
+    const k = keyOf(field);
+    if (!k || afterCounts.get(k) !== 1) continue;
+    const prev = saved.get(k);
+    if (!prev) continue;
+    if (field.type === 'checkbox') field.checked = prev.checked;
+    else if (!field.options || Array.from(field.options).some(o => o.value === prev.value)) {
+      field.value = prev.value;
     }
-  });
+    if (prev.dirty) field.dataset.dirty = 'true';
+  }
 }
 
 // Calls are serialized by the renderer. Keep an in-flight button from being

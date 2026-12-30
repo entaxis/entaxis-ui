@@ -5,5 +5,5 @@
 data-input http_app_binding {
     file: "binding.spec.http_app_binding.js";
     type: "string";
-    digest: "e8edc4a7bcd3c7ac2e4654e0829af1d558322ba271d4d198964352bc3a832251";
+    digest: "34528f99383e8168813745d330cd19198233f5f5f1f5c0409f009e123b9d35fc";
 }
