@@ -110,7 +110,7 @@ function planOf(input,root) {
   return {...input,viewports}
 }
 
-const SIM_WASM_SHA256="e21f37595c4baf6d9b8091ba9885354d161d6761c35a5123f24e8e4719115d92"
+const SIM_WASM_SHA256="f151bed8407eff3406cb928b0a8ebbf51d5802160d39f8283e5741c94f129cea"
 let compiledSim
 async function scenarioRunner(system,model,_source,livePreview=false) {
   const wasmGz=readFileSync(new URL("../../website/runtime/spec_sim_web.wasm.gz",import.meta.url))

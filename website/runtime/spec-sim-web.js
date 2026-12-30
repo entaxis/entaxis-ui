@@ -25,6 +25,22 @@ export async function loadSpecSimWeb(wasmSource) {
     return decoder.decode(new Uint8Array(ex.memory.buffer, ptr, len));
   }
 
+  function call2(fn, a, b) {
+    const [p1, l1] = writeUtf8(a);
+    const [p2, l2] = writeUtf8(b);
+    try {
+      const rc = fn(p1, l1, p2, l2);
+      const text = readResult();
+      if (rc !== 0) {
+        throw new Error(text);
+      }
+      return JSON.parse(text);
+    } finally {
+      ex.dealloc(p1, l1);
+      ex.dealloc(p2, l2);
+    }
+  }
+
   function call3(fn, a, b, c) {
     const [p1, l1] = writeUtf8(a);
     const [p2, l2] = writeUtf8(b);
@@ -47,6 +63,10 @@ export async function loadSpecSimWeb(wasmSource) {
     version() {
       ex.version();
       return readResult();
+    },
+    describeSystem(modelJson, system) {
+      const m = typeof modelJson === "string" ? modelJson : JSON.stringify(modelJson);
+      return call2(ex.describe_system, m, system);
     },
     runMemberTimeline(modelJson, system, scenario) {
       const m = typeof modelJson === "string" ? modelJson : JSON.stringify(modelJson);

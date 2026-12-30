@@ -1,6 +1,7 @@
+systems 2
+
 /// A data-free model of one inline submission and its subsequent layout review.
 package entaxis-ui-inline;
-layer world;
 
 /// Readback precedes observation. Each additional viewport reuses the same submission.
 domain inline;
@@ -22,9 +23,8 @@ system Review {
     invariant state.phase == "verified" || len(state.captured) == 0;
     invariant len(state.captured) <= 3;
 
-    measure writes = if state.phase == "ready" { 0 } else { 1 };
-
-    measure observations = len(state.captured);
+    let writes: Int = if state.phase == "ready" { 0 } else { 1 };
+    let observations: Int = len(state.captured);
 
     operation submit() {
         require state.phase == "ready" else already-submitted;
@@ -78,6 +78,15 @@ system Review {
 
     explore {
         depth: 6;
-        seed: 104729;
     }
+}
+
+/// Number of write submissions recorded by the inline review (0 before submit, 1 after).
+Measure writes {
+    of: Review.let.writes;
+}
+
+/// Number of distinct viewports observed after readback verification.
+Measure observations {
+    of: Review.let.observations;
 }
