@@ -268,28 +268,30 @@ async function capture(browser,route,viewport,root,project,projection,trial,css,
   const errors=new Set(),assets=new Map()
   // Keep storage, history, focus and disclosure state independent for each gesture.
   async function visit(run) {
-    const page=await browser.newPage({viewport,offline:true,serviceWorkers:"block",reducedMotion:"reduce",
+    const ctx=await browser.newContext({viewport,offline:true,serviceWorkers:"block",reducedMotion:"reduce",
       colorScheme:hooks.colorScheme??"light"})
-    // Each wait ends on its own event. The review's one bound ends a page that never gets there.
-    page.setDefaultTimeout(0)
-    await page.addInitScript(timerHold)
-    page.on("pageerror",()=>errors.add("page"))
-    page.on("popup",other=>{errors.add("popup");other.close()})
-    let downloads=0
-    page.on("download",()=>downloads++)
-    await page.context().route("**/*",async intercept=>{
-      try {
-        const req=intercept.request(),url=new URL(req.url())
-        assert(url.origin===origin && req.method()==="GET")
-        const key=decodeURIComponent(url.pathname).slice(1)
-        const path=realpathSync(join(root,key))
-        assert(!relative(root,path).split(sep).includes("..") && statSync(path).isFile())
-        if(req.isNavigationRequest())assert(url.pathname===route.path && req.frame()===page.mainFrame())
-        assets.set(key,path)
-        await intercept.fulfill({path})
-      } catch {errors.add("resource");await intercept.abort()}
-    })
+    let failed=false
     try {
+      const page=await ctx.newPage()
+      // Each wait ends on its own event. The review's one bound ends a page that never gets there.
+      page.setDefaultTimeout(0)
+      await page.addInitScript(timerHold)
+      page.on("pageerror",()=>errors.add("page"))
+      page.on("popup",other=>{errors.add("popup");other.close()})
+      let downloads=0
+      page.on("download",()=>downloads++)
+      await ctx.route("**/*",async intercept=>{
+        try {
+          const req=intercept.request(),url=new URL(req.url())
+          assert(url.origin===origin && req.method()==="GET")
+          const key=decodeURIComponent(url.pathname).slice(1)
+          const path=realpathSync(join(root,key))
+          assert(!relative(root,path).split(sep).includes("..") && statSync(path).isFile())
+          if(req.isNavigationRequest())assert(url.pathname===route.path && req.frame()===page.mainFrame())
+          assets.set(key,path)
+          await intercept.fulfill({path})
+        } catch {errors.add("resource");await intercept.abort()}
+      })
       const open=async dest=>{
         const response=await page.goto(origin+dest)
         assert(response.ok() && page.url()===origin+dest)
@@ -310,7 +312,12 @@ async function capture(browser,route,viewport,root,project,projection,trial,css,
       const result=await run(page,open)
       assert(!downloads || downloads===1 && result.kind==="download","Unexpected download during static review")
       return result
-    } finally {await page.close()}
+    } catch(error) {
+      failed=true
+      throw error
+    } finally {
+      await ctx.close().catch(closeErr=>{if(!failed)throw closeErr})
+    }
   }
   const signature=elements=>elements.evaluate(async nodes=>{
     // Reusing a position across widths requires the same element sequence
@@ -470,28 +477,33 @@ export async function review(file,directory,project,candidate,hooks={}) {
   mkdirSync(project,{mode:0o700})
   write(join(project,model),source)
   const {chromium}=createRequire(import.meta.url)("playwright")
-  const browser=await chromium.launch({executablePath:process.env.CHROME || undefined})
+  const browser=await chromium.launch({
+    executablePath:process.env.CHROME || undefined,
+    args:["--disable-dev-shm-usage","--disable-gpu"],
+  })
   const run=bounded(browser,hooks.deadline)
   const samples=[],stagedRoutes=[],projection=plan.preview?new Map():undefined
+  let reviewFailed=false
   try {
     for(const route of plan.pages) {
       const captures=[],proposals=[]
-      // Each width and each publication has its own pages and contexts. Capture them all at
-      // once, then pair and stage them in plan order.
-      const pairs=await Promise.all(plan.viewports.map(viewport=>Promise.all([
-        capture(browser,route,viewport,root,project,projection,options.compare?null:trial,null,discover,options),
-        options.compare && capture(browser,route,viewport,options.candidateRoot??root,project,projection,null,trial.css,discover,options),
-      ])))
-      for(const [c,next] of pairs) {
+      // Capture one viewport at a time so Chromium holds at most one full-page renderer
+      // and Node retains at most one component tree in memory before staging it to disk.
+      // Cross-width responsive classification runs once all viewports of the page finish.
+      for(const viewport of plan.viewports) {
+        const c=await capture(browser,route,viewport,root,project,projection,options.compare?null:trial,null,discover,options)
         if(options.compare) {
+          const next=await capture(browser,route,viewport,options.candidateRoot??root,project,projection,null,trial.css,discover,options)
           next.comparison=compare(c,next)
           c.observation.trial={...trial,...next.observation}
           delete next.observation
+          delete next.components
           proposals.push(next)
         }
         stagedRoutes.push(stageArrival(project,{...c.meta,name:route.name,expected:route.name,
           elapsedMs:c.elapsedMs,observation:c.observation}))
         delete c.observation
+        delete c.components
         captures.push(c)
       }
       for (const [i,c] of captures.entries()) {
@@ -500,8 +512,11 @@ export async function review(file,directory,project,candidate,hooks={}) {
         samples.push(sample)
       }
     }
-  } catch(error) {run.fail(error)}
-  finally {run.end();await browser.close()}
+  } catch(error) {reviewFailed=true;run.fail(error)}
+  finally {
+    run.end()
+    await browser.close().catch(closeErr=>{if(!reviewFailed)throw closeErr})
+  }
   const totals={pages:plan.pages.length,samples:samples.length}
   for(const key of ["components","raw","activated","inactive","scroll","actionable"])
     totals[key]=samples.reduce((n,row)=>n+row[key],0)
@@ -649,8 +664,8 @@ async function screenProof(browser,model,project,candidateRoot,colorScheme) {
     if(existsSync(sheet))assets["theme.css"]+="\n"+read(sheet)
     return (await replayScreen(browser,assets,plan,{colorScheme})).results
   }
-  // The two replays share no page. Run them at once.
-  const [current,proposed]=await Promise.all([capture(project),candidateRoot && capture(candidateRoot)])
+  const current=await capture(project)
+  const proposed=candidateRoot?await capture(candidateRoot):null
   // Only identical pairs can reuse a reading. Keep every visit in the ordered evidence.
   const unique=new Map(),observations=[],baseline=[],groups=[]
   const group=visits=>{
@@ -797,7 +812,11 @@ export async function runStateful({project=process.cwd(),colorScheme="light",rep
     }
     if(target==="served" || input.screens?.length) {
       const {chromium}=createRequire(import.meta.url)("playwright")
-      browser=await chromium.launch({executablePath:process.env.CHROME || undefined,ignoreDefaultArgs:["--hide-scrollbars"]})
+      browser=await chromium.launch({
+        executablePath:process.env.CHROME || undefined,
+        ignoreDefaultArgs:["--hide-scrollbars"],
+        args:["--disable-dev-shm-usage","--disable-gpu"],
+      })
       run=bounded(browser,deadline)
     }
     if(input.screens?.length) {
