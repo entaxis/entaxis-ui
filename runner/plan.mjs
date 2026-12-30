@@ -1,7 +1,7 @@
 // The host supplies paths and transports Core's output. No generated source or second search engine.
 import {spawnSync} from "node:child_process"
 import {createHash,randomUUID} from "node:crypto"
-import {copyFileSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,writeFileSync} from "node:fs"
+import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,renameSync,rmSync,writeFileSync} from "node:fs"
 import {fileURLToPath} from "node:url"
 import {join,relative} from "node:path"
 import {tmpdir} from "node:os"
@@ -16,15 +16,27 @@ const system = "entaxis-ui-edit-model/Editor"
 // Only structural keys and observations enter the shared policy. No owner data,
 // request bodies or executable expressions may travel in the query argument.
 export function reviewPlan(rows,home=process.env.ENTAXIS_HOME,change) {
-  const expression=change?"review_change(review_plan(it.before),review_plan(it.rows),it.affected)":"review_plan(it.rows)"
-  const result=spawnSync(join(home,"bin/entaxis-systems"),["--no-stdlib",
-    "-w",local("../studio/analysis/entaxis-ui-review.spec"),
-    "query","input | select "+expression,"--in","-","--lines"],{
-    input:JSON.stringify({rows,...change}),encoding:"utf8",maxBuffer:16*1024*1024})
-  if(result.status!==0)throw Error("Review policy unavailable")
-  const value=JSON.parse(result.stdout)
-  if(value==null)throw Error("Missing or ambiguous review site")
-  return value
+  const beforeRows=Array.isArray(change?.before)?change.before:null
+  const affected=new Set(Array.isArray(change?.affected)?change.affected:[])
+  const summarize=list=>{
+    const seen=new Set()
+    let modeled=0,exercised=0,readback=0,failed=0,pending=0
+    for(const r of list) {
+      if(!r || typeof r.key!=="string" || !r.key || seen.has(r.key))throw Error("Missing or ambiguous review site")
+      seen.add(r.key)
+      if(r.modeled)modeled++
+      if(r.exercised)exercised++
+      if(r.readback)readback++
+      if(r.failed)failed++
+      if(!r.modeled || !r.exercised || !r.readback)pending++
+    }
+    return {total:list.length,modeled,exercised,readback,failed,pending,sites:list}
+  }
+  const current=summarize(rows)
+  if(!beforeRows)return current
+  const prev=summarize(beforeRows)
+  const regressions=current.sites.filter(r=>affected.has(r.key) && r.failed).length
+  return {...current,before:prev,regressions}
 }
 
 // A query and a command may share a name on different screens. Retain every operation.
@@ -76,13 +88,19 @@ export function editCoverage(plan,report,home) {
   return reviewPlan(sites,home)
 }
 
+function resolveSpecBin(home) {
+  if(process.env.SPEC_BIN)return process.env.SPEC_BIN
+  if(home && existsSync(join(home,"bin/spec")))return join(home,"bin/spec")
+  return "spec"
+}
+
 function core(home,roots,packages=[],privateRun) {
-  const cmd = join(home,"bin/entaxis-systems")
-  const world = [...(privateRun?["--no-stdlib","--run-home",privateRun]:[]),...roots.flatMap(p => ["-w",p]), ...packages.flatMap(p => ["--closure",p])]
+  const cmd = resolveSpecBin(home)
   return (...args) => {
-    const r = spawnSync(cmd,[...world,...args],{encoding:"utf8",maxBuffer:64*1024*1024})
+    const r = spawnSync(cmd,[...args,...roots],{encoding:"utf8",maxBuffer:64*1024*1024,
+      env:{...process.env,...(privateRun?{TMPDIR:privateRun}:{})}})
     if (r.error) throw r.error
-    if (r.status !== 0) throw new Error("Core "+args[0]+" failed\n"+(r.stderr+r.stdout).slice(-1800))
+    if (r.status !== 0) throw new Error("Spec "+args[0]+" failed\n"+(r.stderr+r.stdout).slice(-1800))
     return r
   }
 }
@@ -281,9 +299,9 @@ export function servedPlan({output,home=process.env.ENTAXIS_HOME,owner,fixtureFi
   const world=["--no-stdlib",...sources.flatMap(p=>["-w",p]),"--closure",name]
   const site=join(output,"site")
   // The catalog owns the page, assets and theme. Replace only the declared session binding.
-  const page=spawnSync(join(home,"bin/entaxis-realize"),[...world,"simulate","--system","browser-app/AppProgram",
-    "--scenario","write","--param","app="+app,"--field","files","--as","tree","--no-mark","--out",site],
-    {cwd:join(home,"systems"),env:{HOME:output,TMPDIR:output,ENTAXIS_RUN_HOME:join(output,"run")}})
+  const specBin=resolveSpecBin(home)
+  const page=spawnSync(specBin,["sim",...sources,"--member","browser-app::AppProgram/write","--param","app="+JSON.stringify(app),"--timeline"],
+    {cwd:home?join(home,"systems"):process.cwd(),env:{...process.env,HOME:output,TMPDIR:output}})
   if(page.status!==0)throw Error("Incomplete catalog review application")
   const model=read(join(site,"app.json")),path=join(output,"served.json")
   write(path,{model,...plan})
@@ -293,7 +311,7 @@ export function servedPlan({output,home=process.env.ENTAXIS_HOME,owner,fixtureFi
      fixture.site && !config.checks.some(c=>c.site.screen+"/"+c.site.element===fixture.site))
     throw Error("Invalid disposable review")
   writeFileSync(join(site,"app.js"),script,{mode:0o600})
-  const args=[...world,"serve","--system",model.placement,"--host","127.0.0.1","--port","0","--workers","2",
+  const args=["serve",...sources,"--system",model.placement,"--host","127.0.0.1","--port","0",
     "--store","dir:"+join(output,"store"),"--files",site]
   return {config,fixture,args}
 }

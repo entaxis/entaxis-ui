@@ -1,6 +1,7 @@
+systems 2
+
 /// Local Studio job lifecycle and comparable measurements for IDE clients.
 package entaxis-ui-jobs;
-layer world;
 
 /// One project and its latest checked run.
 domain studio-jobs;
@@ -172,7 +173,6 @@ examples job_decision {
 
 /// The workspace host supplies facts about the last local run. A worker receives no URL,
 /// credential, source path or shell command from a client.
-#[domain(studio-jobs)]
 system LocalJob {
     params {
         action: String = "inspect";

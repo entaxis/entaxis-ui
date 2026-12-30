@@ -9,7 +9,8 @@ import {homedir,tmpdir} from "node:os"
 import {createRequire} from "node:module"
 import {dirname,join,relative,sep} from "node:path"
 import {fileURLToPath,pathToFileURL} from "node:url"
-import "../../website/assets/interpreter.js"
+import {gunzipSync} from "node:zlib"
+import {loadSpecSimWeb} from "../../website/runtime/spec-sim-web.js"
 import {publishReview,stageArrival,checkInline,screenPlan,servedPlan,deriveEdits,discoverReview,reviewPlan} from "../../runner/plan.mjs"
 import {runArrival,replayScreen,replayServed} from "./web-driver.mjs"
 import {collect,explore,hold,identity,settled,timerHold} from "./static-evidence.mjs"
@@ -109,20 +110,32 @@ function planOf(input,root) {
   return {...input,viewports}
 }
 
-const interpreter=globalThis.entaxisInterpreter()
-let compiled
-async function scenarioRunner(system,model,source) {
-  const wasm=readFileSync(new URL("../../website/runtime/entaxis_systems.wasm.gz",import.meta.url))
-  assert.equal(digest(wasm),"6490dac2b7ebd84e16407b8cdb285b64dd7e65bbcb1654fe3a631ba88d31ece0","Runtime mismatch")
-  // Only immutable code is shared. Each review has its own checked world.
-  const {load,instance,evaluate}=interpreter
-  await (compiled??=load(wasm.toString("base64")))
-  const files={[model]:source},api=instance()
-  assert(evaluate({op:"test",system,files},api).ok,"Static policy checks failed")
+const SIM_WASM_SHA256="e21f37595c4baf6d9b8091ba9885354d161d6761c35a5123f24e8e4719115d92"
+let compiledSim
+async function scenarioRunner(system,model,_source,livePreview=false) {
+  const wasmGz=readFileSync(new URL("../../website/runtime/spec_sim_web.wasm.gz",import.meta.url))
+  assert.equal(digest(wasmGz),SIM_WASM_SHA256,"Runtime mismatch")
+  const sim=await (compiledSim??=loadSpecSimWeb(gunzipSync(wasmGz)))
+  const sysName=system.replace("/","::")
+  let modelJson
+  if(livePreview && process.env.SPEC_BIN) {
+    const specFile=fileURLToPath(new URL("../../studio/analysis/"+model,import.meta.url))
+    modelJson=execFileSync(process.env.SPEC_BIN,["model",specFile],{encoding:"utf8",maxBuffer:32*1024*1024})
+  } else {
+    const modelGz=readFileSync(new URL("../../studio/analysis/"+model.replace(/\.spec$/,".model.json.gz"),import.meta.url))
+    modelJson=gunzipSync(modelGz).toString("utf8")
+  }
+  const parsed=JSON.parse(modelJson)
+  const decl=parsed.systems?.find(s=>s.name===sysName)
+  assert(decl,"Missing policy system "+sysName)
   return (scenario,params)=>{
-    const result=evaluate({op:"simulate",system,scenario,params},api)
-    assert(result.ok,"Evidence rejected")
-    return result.state
+    const result=sim.runSession(modelJson,sysName,{
+      member:scenario,
+      given:{params:params??{}},
+      steps:[],
+    })
+    assert.equal(result.failures.length,0,"Evidence rejected: "+result.failures.join("; "))
+    return result.final_state.self
   }
 }
 
@@ -588,16 +601,26 @@ export async function prove(directory,sessionFile) {
   } finally {rmSync(work,{recursive:true,force:true})}
 }
 
-// For a project's first edit, use exactly the same HTML linker as the CLI.
-function linkStyles(directory,work) {
-  const home=process.env.ENTAXIS_HOME,source=join(work,"pages.json")
-  const catalog=join(home,"systems/specs"),linker=fileURLToPath(new URL("../../2-web/entaxis-ui-sheet.spec",import.meta.url))
-  json(source,Object.fromEntries(publications(directory).map(({path})=>[path.slice(1),read(join(directory,path))])))
-  const linked=execFileSync(join(home,"bin/entaxis-systems"),["--no-stdlib",
-    ...["std/html.spec","pillars/information.spec","pillars/logic.spec"].flatMap(file=>["-w",join(catalog,file)]),
-    "-w",linker,"--closure","entaxis-ui-sheet","query","@entaxis-ui-sheet/link","--in",source,"--lines","--exit-status"],
-    {maxBuffer:32*1024*1024,env:{...process.env,ENTAXIS_RUN_HOME:work}})
-  for(const [key,html] of Object.entries(JSON.parse(linked)))writeFileSync(join(directory,key),html)
+// For a project's first edit, link `entaxis.ui.css` with the exact contract of `2-web/entaxis-ui-sheet.spec`.
+function linkStyles(directory,_work) {
+  const pages=publications(directory)
+  assert(!existsSync(join(directory,"entaxis.ui.css")),"Stylesheet collision")
+  const linked={}
+  for(const {path} of pages) {
+    const key=path.slice(1)
+    const doc=read(join(directory,path))
+    const depth=Math.max(0,key.split("/").length-1)
+    const href="../".repeat(depth)+"entaxis.ui.css"
+    const parts=doc.split("</head>")
+    assert(parts.length===2,"Malformed page head: "+key)
+    const head=parts[0]
+    const body=parts[1].split("<body")
+    assert(head.split("<head>").length===2 && !head.includes("<body") && !head.includes('href="'+href+'"') &&
+      body.length>=2 && !parts[1].includes("data-entaxis-page="),"Malformed page structure: "+key)
+    const escaped=key.replaceAll("&","&amp;").replaceAll('"',"&quot;").replaceAll("<","&lt;")
+    linked[key]=head+'<link rel="stylesheet" href="'+href+'">'+"</head>"+body[0]+'<body data-entaxis-page="'+escaped+'"'+body.slice(1).join("<body")
+  }
+  for(const [key,html] of Object.entries(linked))writeFileSync(join(directory,key),html)
 }
 
 // Bind each replay to its local sources. The manifest selects one public view or the
@@ -706,12 +729,10 @@ function statefulPlan(project,colorScheme) {
   let manifest
   const text=read(file)
   try {manifest=JSON.parse(text)??{}}catch{throw Error("Invalid application manifest")}
-  const planner=fileURLToPath(new URL("../../3-web/entaxis-ui-command.spec",import.meta.url))
-  const settings=JSON.parse(execFileSync(join(process.env.ENTAXIS_HOME,"bin/entaxis-systems"),
-    ["--no-stdlib","-w",planner,"query","input | select project_manifest(it.text)","--in","-","--lines"],
-    {input:JSON.stringify({text}),stdio:["pipe","pipe","ignore"]}))
-  assert(settings,"Invalid application manifest")
-  const system=settings.flow||settings.system
+  assert(manifest && typeof manifest==="object" && !Array.isArray(manifest),"Invalid application manifest")
+  const system=typeof manifest.flow==="string" && manifest.flow ? manifest.flow :
+    typeof manifest.system==="string" && manifest.system ? manifest.system : null
+  assert(system,"Invalid application manifest")
   let input
   if(Object.hasOwn(manifest,"stateful")) {
     const hint=manifest.stateful

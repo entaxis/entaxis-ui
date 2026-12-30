@@ -3,6 +3,7 @@
 import "../../runner/assets/observation.js"
 import assert from "node:assert/strict"
 import {spawn} from "node:child_process"
+import {existsSync} from "node:fs"
 import {createInterface} from "node:readline"
 import {once} from "node:events"
 import {join} from "node:path"
@@ -2080,8 +2081,9 @@ export async function replayScreen(browser,files,plan,{audit,probe,colorScheme="
 // starts when it prints its address or fails when it exits; only the job's bound ends a
 // start that does neither.
 async function withService(home,work,args,visit,deadline) {
-  const child=spawn(join(home,"bin/entaxis-realize"),args,{cwd:work,
-    env:{HOME:work,TMPDIR:work,ENTAXIS_RUN_HOME:join(work,"run")},stdio:["ignore","ignore","pipe"]})
+  const bin=process.env.SPEC_BIN || (home && existsSync(join(home,"bin/spec")) ? join(home,"bin/spec") : "spec")
+  const child=spawn(bin,args,{cwd:work,
+    env:{...process.env,HOME:work,TMPDIR:work},stdio:["ignore","ignore","pipe"]})
   const lines=createInterface({input:child.stderr})
   const stopped=once(child,"exit")
   let timer

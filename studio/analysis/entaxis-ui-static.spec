@@ -1,6 +1,7 @@
+systems 2
+
 /// One inspected component can own many distinct labels or scroll regions.
 package entaxis-ui-static;
-layer world;
 
 /// State-dependent observations in a published site.
 domain static-review;
@@ -176,7 +177,6 @@ examples classify {
 }
 
 /// A fresh browser capture is the only source of evidence. A review does not modify the site.
-#[domain(static-review)]
 system Review {
     params {
         evidence: List<Evidence> = [];
